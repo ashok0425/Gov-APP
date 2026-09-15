@@ -12,28 +12,15 @@ class Blog extends Model
     use HasFactory;
     use SoftDeletes;
 
-    /** The posts this user may see in the admin list. */
+    /**
+     * The posts this user may see in the admin list: their own. Only a super
+     * admin sees what other people wrote — an admin or employee never sees
+     * the super admin's posts, whatever menu nodes they are pinned to.
+     */
     public function scopeAccessibleBy($query, $user)
     {
         if ($user->isSuperAdmin()) {
             return $query;
-        }
-
-        // An employee pinned to menu nodes sees only what is filed under them.
-        if (($scopes = $user->scopedCategories())->isNotEmpty()) {
-            return $query->where(function ($q) use ($scopes) {
-                foreach ($scopes as $scope) {
-                    $q->orWhere(fn ($under) => $under->inCategory($scope->id));
-                }
-            });
-        }
-
-        if ($user->role == 2) {
-            return $query;
-        }
-
-        if ($user->role == 3) {
-            return $query->where('business_id', $user->business_id);
         }
 
         return $query->where('user_id', $user->id);

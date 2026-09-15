@@ -578,7 +578,11 @@ button {
 /* ------------------------------------------------------------- bottom nav
    White bar, five equal tabs, the active one green under a short indicator. */
 .bottom-nav {
-    height: var(--navbar-h);
+    /* viewport-fit=cover lets the page run under the phone's own navigation
+       bar (three buttons or the gesture pill). Pad the tabs up above it, or
+       the buttons sit exactly on top of ours and nothing can be tapped. */
+    height: calc(var(--navbar-h) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     background: var(--white);
     border-top: 1px solid var(--line);
     border-radius: 16px 16px 0 0;
@@ -793,7 +797,7 @@ button {
 .fab-contact {
     position: absolute;
     right: 16px;
-    bottom: 20px;
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
     width: 56px;
     height: 56px;
     padding: 0;
@@ -841,7 +845,7 @@ button {
     transform: translate(-50%, 100%);
     background: var(--scaffold);
     border-radius: 28px 28px 0 0;
-    padding: 0 16px 12px;
+    padding: 0 16px calc(12px + env(safe-area-inset-bottom, 0px));
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     z-index: 41;
 }
@@ -1115,6 +1119,15 @@ button {
     border-radius: 4px;
 }
 
+/* Pictures open full screen on tap, where they can be pinched to zoom. The
+   page itself is locked at 1x (a native-app feel), so this is the only way
+   to read the small print on a scanned notice. */
+.rich img,
+.appbar-cover img {
+    cursor: zoom-in;
+}
+
+
 .rich table {
     width: 100%;
     border-collapse: collapse;
@@ -1201,4 +1214,61 @@ button {
         'GRAD' 0,
         'opsz' 24;
     user-select: none;
+}
+
+/* -------------------------------------------------------------- lightbox
+   Full-screen picture viewer: pinch to zoom, drag to pan, double-tap to
+   toggle 2.5x, tap the picture (at 1x) or the cross to close. */
+.lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgba(0, 0, 0, 0.94);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.lightbox.is-open {
+    display: flex;
+}
+
+.lightbox img {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    display: block;
+    transform-origin: 0 0;
+    will-change: transform;
+    -webkit-user-drag: none;
+}
+
+.lightbox-close {
+    position: absolute;
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    right: 8px;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.15);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    z-index: 1;
+}
+
+.lightbox-close .material-symbols-rounded {
+    font-size: 26px;
+}
+
+/* No page scroll behind the viewer. */
+body.lightbox-open {
+    overflow: hidden;
 }

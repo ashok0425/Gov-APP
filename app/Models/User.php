@@ -59,9 +59,9 @@ class User extends Authenticatable implements MustVerifyEmail
 
     /**
      * The nodes this user is confined to — exactly what was ticked on the
-     * employee form, every level included. They may see posts filed under
-     * them and file posts only at them. Empty means unrestricted: super
-     * admins, and anyone with nothing assigned.
+     * employee form, every level included. They may file posts only at
+     * them (the post list itself shows only their own posts). Empty means
+     * unrestricted: super admins, and anyone with nothing assigned.
      */
     public function scopedCategories()
     {
