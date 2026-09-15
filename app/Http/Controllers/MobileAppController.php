@@ -41,7 +41,7 @@ class MobileAppController extends Controller
 
         return view('mobile.home', [
             'banners' => $this->banners(1, 1),
-            'breaking' => $this->breakingBlogs(),
+            'ticker' => $this->tickerItems(),
             'organizations' => $this->menuOrganizations(),
             'blogs' => $blogs,
             'locationText' => optional(Cms::settings())->location_text,
@@ -363,6 +363,36 @@ class MobileAppController extends Controller
             ->select('id', 'title', 'thumbnail', 'slug')
             ->take(10)
             ->get();
+    }
+
+    /**
+     * What slides along the सूचना ticker under the home banner: the notices
+     * the admin sent out (newest first), followed by the posts ticked as
+     * breaking news. Each item is a title and where a tap goes; a notice
+     * that carries its own link opens that instead of the notice screen.
+     */
+    protected function tickerItems()
+    {
+        $notices = Notice::published()
+            ->latestFirst()
+            ->select('id', 'title', 'link', 'published_at', 'created_at')
+            ->take(6)
+            ->get()
+            ->map(fn ($notice) => (object) [
+                'title' => $notice->title,
+                'url' => $notice->link ?: route('m.notice', $notice->id),
+                'external' => filled($notice->link),
+            ]);
+
+        $breaking = $this->breakingBlogs()
+            ->take(6)
+            ->map(fn ($post) => (object) [
+                'title' => $post->title,
+                'url' => route('m.blog', $post->id),
+                'external' => false,
+            ]);
+
+        return $notices->concat($breaking)->values();
     }
 
     /**

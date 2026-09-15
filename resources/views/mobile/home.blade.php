@@ -44,7 +44,7 @@
 
     {{-- सूचना runs as one scrolling line here rather than as a second picture
          slider, and stays stuck under the banner while you scroll. --}}
-    @include('mobile.partials.news-ticker', ['posts' => $breaking])
+    @include('mobile.partials.news-ticker', ['items' => $ticker])
 
     {{-- Organizations come first: the first eight in the admin's order, and
          a ninth tile that opens the full list — a tidy 3x3 grid. Each one
