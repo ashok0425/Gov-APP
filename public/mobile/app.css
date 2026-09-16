@@ -28,8 +28,9 @@
     /* Room for the phone's own navigation zone under the bar. Capped: some
        phones (Redmi under MIUI/HyperOS among them) report an inset far taller
        than their pill or buttons, which left a blank strip under the tabs.
-       34px still clears a gesture pill and all but a sliver of 3-button bars. */
-    --inset-b: min(env(safe-area-inset-bottom, 0px), 34px);
+       48px is Android's 3-button bar, so back/home/recents never cover the
+       tabs; a gesture pill reports less and is untouched by the cap. */
+    --inset-b: min(env(safe-area-inset-bottom, 0px), 48px);
     --cover-max-h: 180px;
     --shell: 480px;
 }
