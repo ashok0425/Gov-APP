@@ -7,16 +7,16 @@
 @foreach ($blogs as $blog)
     <a class="blog-row {{ $compact ? 'blog-row-compact' : '' }}" href="{{ route('m.blog', $blog->id) }}">
         {{-- The post's own thumbnail. Without one — or when it will not
-             load — a document glyph holds the slot, as on the menu tiles. --}}
+             load — the menu tiles' category glyph holds the slot. --}}
         @if (filled($blog->thumbnail))
             <img src="{{ asset('storage/' . $blog->thumbnail) }}"
                  alt=""
                  loading="lazy"
-                 data-fallback-icon="article"
+                 data-fallback-icon="category"
                  data-fallback-wrap="blog-row-glyph">
         @else
             <span class="blog-row-glyph">
-                <span class="material-symbols-rounded">article</span>
+                <span class="material-symbols-rounded">category</span>
             </span>
         @endif
 
