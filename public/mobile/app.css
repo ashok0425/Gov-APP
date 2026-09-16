@@ -24,7 +24,6 @@
     --alert: #f2131c;
     --text-body: #252525;
 
-    --navbar: #8390ba;
     --navbar-h: 70px;
     --cover-max-h: 180px;
     --shell: 480px;
@@ -587,16 +586,15 @@ button {
 }
 
 /* ------------------------------------------------------------- bottom nav
-   Slate-blue bar, five equal tabs in white, the active one brighter under a
-   short indicator. The colour marks where the scrolling list ends, so a row
-   cut by the bar's top edge reads as scrolled away, not as broken. */
+   White bar, five equal tabs, the active one dark under a short indicator. */
 .bottom-nav {
     /* viewport-fit=cover lets the page run under the phone's own navigation
        bar (three buttons or the gesture pill). Pad the tabs up above it, or
        the buttons sit exactly on top of ours and nothing can be tapped. */
     height: calc(var(--navbar-h) + env(safe-area-inset-bottom, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: var(--navbar);
+    background: var(--white);
+    border-top: 1px solid var(--line);
     border-radius: 16px 16px 0 0;
     display: flex;
     align-items: stretch;
@@ -613,14 +611,14 @@ button {
     flex-direction: column;
     align-items: center;
     gap: 2px;
-    color: rgba(255, 255, 255, 0.78);
+    color: var(--grey);
     font-size: 13px;
     font-weight: 500;
     text-align: center;
 }
 
 .nav-tab.is-active {
-    color: var(--white);
+    color: var(--green);
     font-weight: 700;
 }
 
@@ -634,7 +632,7 @@ button {
     width: 34px;
     height: 3px;
     border-radius: 0 0 3px 3px;
-    background: var(--white);
+    background: var(--green);
 }
 
 /* Home rides in the middle as an ordinary tab — just the logo, no label,
@@ -675,7 +673,6 @@ button {
     font-size: 10px;
     line-height: 18px;
     text-align: center;
-    box-shadow: 0 0 0 2px var(--navbar);
 }
 
 /* ------------------------------------------------------------------ search */
