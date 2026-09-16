@@ -31,6 +31,7 @@
        48px is Android's 3-button bar, so back/home/recents never cover the
        tabs; a gesture pill reports less and is untouched by the cap. */
     --inset-b: min(env(safe-area-inset-bottom, 0px), 48px);
+    --inset-t: env(safe-area-inset-top, 0px);
     --cover-max-h: 180px;
     --shell: 480px;
 }
@@ -89,7 +90,7 @@ button {
     /* viewport-fit=cover runs the page up under the phone's status bar too.
        Start the app bar below it, or the clock, camera and battery icons sit
        on top of the banner. The white shell fills the strip behind them. */
-    padding-top: env(safe-area-inset-top, 0px);
+    padding-top: var(--inset-t);
     /* The shadow alone sets the column apart on a desktop. Side borders would
        sit inside it and inset every screen — banner included — by a pixel. */
     box-shadow: 0 0 24px rgba(0, 0, 0, 0.12);
@@ -1305,7 +1306,7 @@ button {
 
 .lightbox-close {
     position: absolute;
-    top: calc(8px + env(safe-area-inset-top, 0px));
+    top: calc(8px + var(--inset-t));
     right: 8px;
     width: 44px;
     height: 44px;
