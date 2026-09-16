@@ -29,13 +29,11 @@ class MobileAppController extends Controller
 
     public function home()
     {
-        // Home is a teaser: the four newest posts, title only, marked with
-        // the icon of the organization each was filed under. The full list
-        // lives behind the categories and search.
+        // Home is a teaser: the four newest posts, title and thumbnail only.
+        // The full list lives behind the categories and search.
         $blogs = Blog::latest()
             ->where('status', 1)
-            ->select('id', 'title', 'category_id', 'slug')
-            ->with(['category:id,organization_id', 'category.organization:id,thumbnail'])
+            ->select('id', 'title', 'thumbnail', 'slug')
             ->take(4)
             ->get();
 

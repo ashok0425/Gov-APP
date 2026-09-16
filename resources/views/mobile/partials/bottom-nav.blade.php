@@ -1,4 +1,4 @@
-{{-- Five tabs on a white bar. Home sits in the middle at the same level as
+{{-- Five tabs on a slate-blue bar. Home sits in the middle at the same level as
      the others — the logo drawn tab-icon size instead of a raised FAB. --}}
 <nav class="bottom-nav">
     <a href="{{ route('m.search') }}"

@@ -74,10 +74,10 @@
     </h2>
 
     @if ($blogs->isNotEmpty())
-        {{-- Just a taste — the four newest, title only, each marked with its
-             organization's icon. The rest is a category tap away. --}}
+        {{-- Just a taste — the four newest, title and thumbnail only. The
+             rest is a category tap away. --}}
         <div class="blog-list blog-list-card">
-            @include('mobile.partials.blog-rows', ['blogs' => $blogs, 'orgIcon' => true])
+            @include('mobile.partials.blog-rows', ['blogs' => $blogs, 'compact' => true])
         </div>
     @else
         <div class="blog-list">
