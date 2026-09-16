@@ -85,6 +85,10 @@ button {
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    /* viewport-fit=cover runs the page up under the phone's status bar too.
+       Start the app bar below it, or the clock, camera and battery icons sit
+       on top of the banner. The white shell fills the strip behind them. */
+    padding-top: env(safe-area-inset-top, 0px);
     /* The shadow alone sets the column apart on a desktop. Side borders would
        sit inside it and inset every screen — banner included — by a pixel. */
     box-shadow: 0 0 24px rgba(0, 0, 0, 0.12);

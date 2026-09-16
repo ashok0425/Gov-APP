@@ -576,7 +576,7 @@
         if (!/[?&]debug=viewport(&|$)/.test(location.search)) return;
 
         var probe = document.createElement('div');
-        probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom, 0px)';
+        probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom, 0px);width:env(safe-area-inset-top, 0px)';
         document.body.appendChild(probe);
 
         var nav = document.querySelector('.bottom-nav');
@@ -587,6 +587,7 @@
             'inner      ' + window.innerWidth + ' x ' + window.innerHeight,
             'screen     ' + screen.width + ' x ' + screen.height,
             'dpr        ' + window.devicePixelRatio,
+            'inset-t    ' + getComputedStyle(probe).width,
             'inset-b    ' + getComputedStyle(probe).height,
             'nav height ' + (nav ? nav.getBoundingClientRect().height + 'px' : 'n/a'),
             'standalone ' + window.matchMedia('(display-mode: standalone)').matches,
