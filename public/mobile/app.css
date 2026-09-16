@@ -25,6 +25,11 @@
     --text-body: #252525;
 
     --navbar-h: 70px;
+    /* Room for the phone's own navigation zone under the bar. Capped: some
+       phones (Redmi under MIUI/HyperOS among them) report an inset far taller
+       than their pill or buttons, which left a blank strip under the tabs.
+       34px still clears a gesture pill and all but a sliver of 3-button bars. */
+    --inset-b: min(env(safe-area-inset-bottom, 0px), 34px);
     --cover-max-h: 180px;
     --shell: 480px;
 }
@@ -591,8 +596,8 @@ button {
     /* viewport-fit=cover lets the page run under the phone's own navigation
        bar (three buttons or the gesture pill). Pad the tabs up above it, or
        the buttons sit exactly on top of ours and nothing can be tapped. */
-    height: calc(var(--navbar-h) + env(safe-area-inset-bottom, 0px));
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    height: calc(var(--navbar-h) + var(--inset-b));
+    padding-bottom: var(--inset-b);
     background: var(--white);
     border-top: 1px solid var(--line);
     border-radius: 16px 16px 0 0;
@@ -807,7 +812,7 @@ button {
 .fab-contact {
     position: absolute;
     right: 16px;
-    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(20px + var(--inset-b));
     width: 56px;
     height: 56px;
     padding: 0;
@@ -855,7 +860,7 @@ button {
     transform: translate(-50%, 100%);
     background: var(--scaffold);
     border-radius: 28px 28px 0 0;
-    padding: 0 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    padding: 0 16px calc(12px + var(--inset-b));
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     z-index: 41;
 }
