@@ -566,6 +566,36 @@
         });
     }
 
+    /* ------------------------------------------------------ viewport probe
+       Open any page with ?debug=viewport to read, on the phone itself, the
+       numbers that size the bottom bar: the viewport, the safe-area inset
+       the phone reports, and whether the page runs in a browser, a home
+       screen shortcut or an app's WebView. For chasing layout gaps that only
+       show on one device. */
+    function initViewportProbe() {
+        if (!/[?&]debug=viewportb/.test(location.search)) return;
+
+        var probe = document.createElement('div');
+        probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom, 0px)';
+        document.body.appendChild(probe);
+
+        var nav = document.querySelector('.bottom-nav');
+        var box = document.createElement('pre');
+        box.style.cssText = 'position:fixed;left:8px;top:8px;z-index:9999;margin:0;padding:8px 10px;' +
+            'background:rgba(0,0,0,.85);color:#fff;font:12px/1.5 monospace;border-radius:6px;white-space:pre-wrap';
+        box.textContent = [
+            'inner      ' + window.innerWidth + ' x ' + window.innerHeight,
+            'screen     ' + screen.width + ' x ' + screen.height,
+            'dpr        ' + window.devicePixelRatio,
+            'inset-b    ' + getComputedStyle(probe).height,
+            'nav height ' + (nav ? nav.getBoundingClientRect().height + 'px' : 'n/a'),
+            'standalone ' + window.matchMedia('(display-mode: standalone)').matches,
+            'webview    ' + /; wv\)/.test(navigator.userAgent),
+            'ua         ' + navigator.userAgent,
+        ].join('\n');
+        document.body.appendChild(box);
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('.carousel').forEach(initCarousel);
         initSheet('contact-sheet', 'contact-scrim', 'contact-open');
@@ -574,5 +604,6 @@
         initImageFallbacks();
         initEmbeds();
         initImageViewer();
+        initViewportProbe();
     });
 })();
