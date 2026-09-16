@@ -572,25 +572,22 @@
        has nothing to pad for and the tabs end up under back/home/recents.
        Chrome on the same phone keeps the page clear of the bars itself.
        Spot the case — insets 0 yet the page as tall as the whole screen —
-       and pad for Android's usual bars instead. */
+       and pad for Android's usual button bar instead. */
     function initSystemBarFallback() {
         if (!window.matchMedia('(pointer: coarse)').matches) return;
 
         var probe = document.createElement('div');
-        probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom, 0px);width:env(safe-area-inset-top, 0px)';
+        probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom, 0px)';
         document.body.appendChild(probe);
 
         function apply() {
-            var cs = getComputedStyle(probe);
-            var reported = parseFloat(cs.height) > 0 || parseFloat(cs.width) > 0;
+            var reported = parseFloat(getComputedStyle(probe).height) > 0;
             var fullScreen = screen.height - window.innerHeight < 20
                 && window.innerHeight > window.innerWidth;
             var root = document.documentElement.style;
             if (!reported && fullScreen) {
-                root.setProperty('--inset-t', '28px');
                 root.setProperty('--inset-b', '48px');
             } else {
-                root.removeProperty('--inset-t');
                 root.removeProperty('--inset-b');
             }
         }
@@ -609,7 +606,7 @@
         if (!/[?&]debug=viewport(&|$)/.test(location.search)) return;
 
         var probe = document.createElement('div');
-        probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom, 0px);width:env(safe-area-inset-top, 0px)';
+        probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom, 0px)';
         document.body.appendChild(probe);
 
         var nav = document.querySelector('.bottom-nav');
@@ -620,7 +617,6 @@
             'inner      ' + window.innerWidth + ' x ' + window.innerHeight,
             'screen     ' + screen.width + ' x ' + screen.height,
             'dpr        ' + window.devicePixelRatio,
-            'inset-t    ' + getComputedStyle(probe).width,
             'inset-b    ' + getComputedStyle(probe).height,
             'fallback   ' + (document.documentElement.style.getPropertyValue('--inset-b') ? 'on' : 'off'),
             'nav height ' + (nav ? nav.getBoundingClientRect().height + 'px' : 'n/a'),
