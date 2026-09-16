@@ -463,11 +463,16 @@ button {
 }
 
 /* Doubled class to outrank the base .blog-row img rule further down. */
-.blog-row.blog-row-compact img {
+.blog-row.blog-row-compact img,
+.blog-row.blog-row-compact .blog-row-glyph {
     width: 48px;
     height: 48px;
     object-fit: cover;
     border-radius: 1px;
+}
+
+.blog-row.blog-row-compact .blog-row-glyph .material-symbols-rounded {
+    font-size: 26px;
 }
 
 .blog-row-compact .blog-row-title {
@@ -512,12 +517,25 @@ button {
     gap: 6px;
 }
 
-.blog-row img {
+.blog-row img,
+.blog-row-glyph {
     width: 60px;
     height: 60px;
     object-fit: cover;
     border-radius: 1px;
     flex: none;
+}
+
+/* No picture on the post — the same kind of glyph the menu tiles fall back
+   to, centred in the thumbnail's box. */
+.blog-row-glyph {
+    display: grid;
+    place-items: center;
+}
+
+.blog-row-glyph .material-symbols-rounded {
+    font-size: 30px;
+    color: var(--green);
 }
 
 .blog-row-body {
@@ -1123,10 +1141,25 @@ button {
 }
 
 
+/* CKEditor saves every table inside <figure class="table" style="width:28%">
+   — the width the author dragged it to on a desktop. On a phone that leaves
+   a sliver of a table floating in the middle, so the figure spans the
+   column and the table fills it; the <colgroup> keeps the column ratio. */
+.rich figure.table {
+    width: 100% !important;
+    max-width: 100%;
+    margin: 8px 0;
+    display: block;
+}
+
 .rich table {
-    width: 100%;
+    width: 100% !important;
     border-collapse: collapse;
     margin: 8px 0;
+}
+
+.rich figure.table table {
+    margin: 0;
 }
 
 .rich thead {
@@ -1144,9 +1177,29 @@ button {
     border: 1px solid #ccc;
 }
 
+/* Whole words in cells: .rich breaks anywhere so a long URL cannot widen the
+   page, but in a table that turns a squeezed column into one letter per line.
+   The scroller below takes the width instead. */
+.rich td,
+.rich th {
+    overflow-wrap: normal;
+}
+
 /* Tables stay inside their own scroller so the page never pans sideways. */
 .rich .table-scroll {
     overflow-x: auto;
+}
+
+/* Four columns or more never fit a phone. Rather than crush them, the table
+   grows to what its cells need and the scroller pans across it. */
+.rich .table-scroll.is-wide table {
+    width: auto !important;
+    min-width: 100%;
+}
+
+.rich .table-scroll.is-wide td,
+.rich .table-scroll.is-wide th {
+    min-width: 110px;
 }
 
 .rich a {

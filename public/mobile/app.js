@@ -322,10 +322,21 @@
         });
 
         // Wide tables scroll on their own rather than stretching the page.
+        // One with four columns or more is marked so its cells keep a
+        // readable width and the scroller, not the wrapping, absorbs it.
         document.querySelectorAll('.rich table').forEach(function (table) {
             if (table.parentElement.classList.contains('table-scroll')) return;
             var wrap = document.createElement('div');
             wrap.className = 'table-scroll';
+
+            var cols = table.querySelectorAll('colgroup col').length;
+            if (!cols) {
+                table.querySelectorAll('tr').forEach(function (row) {
+                    cols = Math.max(cols, row.children.length);
+                });
+            }
+            if (cols >= 4) wrap.classList.add('is-wide');
+
             table.parentNode.insertBefore(wrap, table);
             wrap.appendChild(table);
         });
