@@ -573,7 +573,7 @@
        screen shortcut or an app's WebView. For chasing layout gaps that only
        show on one device. */
     function initViewportProbe() {
-        if (!/[?&]debug=viewportb/.test(location.search)) return;
+        if (!/[?&]debug=viewport(&|$)/.test(location.search)) return;
 
         var probe = document.createElement('div');
         probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom, 0px)';
