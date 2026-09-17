@@ -28,6 +28,8 @@
             rel="stylesheet"
             href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css"
         />
+        {{-- CKEditor 5 (official npm package, public/vendor/ckeditor5) --}}
+        <link href="{{ asset('vendor/ckeditor5/ckeditor5.css') }}?v=48.5.1" rel="stylesheet" />
     </head>
 
     <style>
@@ -189,15 +191,31 @@
         <script src="https://cdn.jsdelivr.net/npm/popper.js@1.12.9/dist/umd/popper.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.0.0/dist/js/bootstrap.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
-        <script src="{{ asset('ckeditor/ckeditor2.js') }}"></script>
+        <script src="{{ asset('vendor/ckeditor5/ckeditor5.umd.js') }}?v=48.5.1"></script>
         @stack('scripts')
 
         <script>
       /* CKEditor 5 — full toolbar. Applies to any <textarea id="summernote*">. */
       document.addEventListener('DOMContentLoaded', function () {
-          if (typeof ClassicEditor === 'undefined') {
+          if (typeof CKEDITOR === 'undefined') {
               return;
           }
+
+          var C = CKEDITOR;
+          var plugins = [
+              C.Essentials, C.Paragraph, C.Heading, C.Alignment, C.Autoformat, C.AutoLink,
+              C.Bold, C.Italic, C.Underline, C.Strikethrough, C.Subscript, C.Superscript, C.Code,
+              C.Link, C.List, C.Indent, C.IndentBlock, C.RemoveFormat,
+              C.FontSize, C.FontColor, C.FontBackgroundColor, C.Highlight,
+              C.HorizontalLine, C.PageBreak, C.BlockQuote, C.CodeBlock, C.HtmlEmbed,
+              C.Image, C.ImageCaption, C.ImageStyle, C.ImageToolbar, C.ImageResize,
+              C.ImageTextAlternative, C.ImageUpload, C.ImageInsert, C.AutoImage, C.LinkImage,
+              C.SimpleUploadAdapter,
+              C.Table, C.TableToolbar, C.TableProperties, C.TableCellProperties,
+              C.TableCaption, C.TableColumnResize,
+              C.MediaEmbed, C.PasteFromOffice, C.TextTransformation,
+              C.SourceEditing, C.GeneralHtmlSupport, C.FindAndReplace, C.WordCount
+          ];
 
           var tokenTag = document.querySelector('meta[name="csrf-token"]');
           var token = tokenTag ? tokenTag.content : '';
@@ -208,8 +226,37 @@
               var wasRequired = el.required;
               el.required = false;
 
-              ClassicEditor.create(el, {
-                  licenseKey: '',
+              C.ClassicEditor.create(el, {
+                  licenseKey: 'GPL',
+                  plugins: plugins,
+                  toolbar: {
+                      items: [
+                          'heading', 'fontSize', '|', 'alignment', 'bold', 'italic', 'underline',
+                          'strikethrough', 'link', 'bulletedList', 'numberedList', '|',
+                          'outdent', 'indent', 'removeFormat', 'fontBackgroundColor', 'fontColor',
+                          'highlight', 'horizontalLine', '|', 'insertImage', 'blockQuote',
+                          'insertTable', 'mediaEmbed', 'undo', 'redo', '-',
+                          'subscript', 'superscript', 'pageBreak', 'htmlEmbed', 'code',
+                          'codeBlock', 'sourceEditing', 'findAndReplace'
+                      ],
+                      shouldNotGroupWhenFull: true
+                  },
+                  fontSize: {
+                      options: ['default', 10, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48],
+                      supportAllValues: true
+                  },
+                  image: {
+                      toolbar: [
+                          'imageTextAlternative', 'toggleImageCaption', 'imageStyle:inline',
+                          'imageStyle:block', 'imageStyle:side', 'linkImage'
+                      ]
+                  },
+                  table: {
+                      contentToolbar: [
+                          'tableColumn', 'tableRow', 'mergeTableCells', 'tableCellProperties',
+                          'tableProperties'
+                      ]
+                  },
                   simpleUpload: {
                       uploadUrl: '{{ route('summernote.upload') }}',
                       withCredentials: true,
