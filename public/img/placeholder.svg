@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Stands in wherever no picture was uploaded, and wherever one will not
      load. Material's filled "category" glyph — the same mark the app's post
-     rows and category tiles fall back to — on the grey the tiles use. -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"
-     width="300" height="300" role="img" aria-label="No image">
-  <rect width="300" height="300" rx="12" fill="#eceff1"/>
-  <g transform="translate(78 78) scale(5.75)" fill="#607d8b">
+     rows and category tiles fall back to — and nothing behind it, so a row
+     with no picture reads as an icon rather than as an empty photo. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
+     width="24" height="24" role="img" aria-label="No image">
+  <g fill="#90a4ae">
     <path d="M12 2 5.5 12h13Z"/>
     <rect x="3" y="13.5" width="8" height="8"/>
     <circle cx="17.5" cy="17.5" r="4.5"/>
