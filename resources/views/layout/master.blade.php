@@ -385,6 +385,26 @@
 </script>
 
 
+<script>
+    /* A picture that will not load leaves the same grey tile the tables show
+       when none was uploaded, so a dead file never reads as a broken page. */
+    (function () {
+        var placeholder = @json(placeholderImage());
+
+        window.addEventListener('error', function (event) {
+            var img = event.target;
+
+            if (!img || img.tagName !== 'IMG') return;
+            if (img.dataset.placeholderApplied) return;
+            if (img.getAttribute('src') === placeholder) return;
+
+            img.dataset.placeholderApplied = '1';
+            img.src = placeholder;
+        }, true);
+    })();
+</script>
+
+
         @include('partials.password-toggle')
     </body>
 </html>

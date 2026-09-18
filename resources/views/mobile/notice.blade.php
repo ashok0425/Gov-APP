@@ -17,7 +17,7 @@
         <p class="notice-date">{{ $notice->sent_at?->format('Y-m-d H:i') }}</p>
 
         @if (filled($notice->thumbnail))
-            <img src="{{ asset('storage/' . $notice->thumbnail) }}" alt="">
+            <img src="{{ asset('storage/' . $notice->thumbnail) }}" alt="" data-fallback-hide>
         @endif
 
         @if (filled($notice->description))
