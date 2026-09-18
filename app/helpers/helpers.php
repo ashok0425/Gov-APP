@@ -31,7 +31,7 @@ if (! function_exists('placeholderImage')) {
     /** The grey "no picture" tile the admin shows in place of an image. */
     function placeholderImage()
     {
-        return asset('img/placeholder.svg');
+        return asset('img/placeholder.png');
     }
 }
 
