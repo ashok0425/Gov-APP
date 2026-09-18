@@ -27,14 +27,6 @@ if (! function_exists('cms')) {
 }
 
 
-if (! function_exists('placeholderImage')) {
-    /** The grey "no picture" tile the admin shows in place of an image. */
-    function placeholderImage()
-    {
-        return asset('img/placeholder.png');
-    }
-}
-
 function getImage($image_file, $static = false)
 {
     if ($static) {
@@ -45,5 +37,5 @@ function getImage($image_file, $static = false)
         return Storage::disk('local')->url($image_file);
     }
 
-    return placeholderImage();
+    return '';
 }

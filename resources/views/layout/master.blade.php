@@ -386,21 +386,23 @@
 
 
 <script>
-    /* A picture that will not load leaves the same grey tile the tables show
-       when none was uploaded, so a dead file never reads as a broken page. */
+    /* A row with no picture shows no picture. An img with nothing behind it —
+       never uploaded, or a file that has since gone — takes itself off the
+       page instead of leaving the browser's broken-image mark. */
     (function () {
-        var placeholder = @json(placeholderImage());
+        function drop(img) {
+            if (img && img.tagName === 'IMG') img.remove();
+        }
 
         window.addEventListener('error', function (event) {
-            var img = event.target;
-
-            if (!img || img.tagName !== 'IMG') return;
-            if (img.dataset.placeholderApplied) return;
-            if (img.getAttribute('src') === placeholder) return;
-
-            img.dataset.placeholderApplied = '1';
-            img.src = placeholder;
+            drop(event.target);
         }, true);
+
+        document.addEventListener('DOMContentLoaded', function () {
+            document.querySelectorAll('img').forEach(function (img) {
+                if (!img.getAttribute('src')) drop(img);
+            });
+        });
     })();
 </script>
 
