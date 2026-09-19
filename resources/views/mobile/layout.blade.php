@@ -2,8 +2,10 @@
 <html lang="ne">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#ffffff">
+    {{-- No viewport-fit=cover and no theme-color: the phone's own status bar
+         and back/home/recents bar keep their default look instead of taking
+         the app's white. The page is laid out above them, not under them. --}}
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>@yield('title', 'बारबर्दिया नगरपालिका')</title>
     <link rel="icon" href="{{ cms('fevicon') ? getImage(cms('fevicon')) : asset('mobile/img/app-logo.png') }}">
     <link rel="apple-touch-icon" href="{{ cms('fevicon') ? getImage(cms('fevicon')) : asset('mobile/img/app-logo.png') }}">

@@ -25,11 +25,11 @@
     --text-body: #252525;
 
     --navbar-h: 70px;
-    /* Room for the phone's own navigation zone under the bar. Capped: some
-       phones (Redmi under MIUI/HyperOS among them) report an inset far taller
-       than their pill or buttons, which left a blank strip under the tabs.
-       48px is Android's 3-button bar, so back/home/recents never cover the
-       tabs; a gesture pill reports less and is untouched by the cap. */
+    /* Normally 0: the page is laid out above the phone's navigation bar, not
+       under it, so the bar keeps its own default colour. This only bites for
+       app WebViews that go edge-to-edge whatever the viewport says — there it
+       is room for the buttons, capped at 48px (Android's 3-button bar) so a
+       phone that over-reports its inset can't leave a blank strip. */
     --inset-b: min(env(safe-area-inset-bottom, 0px), 48px);
     --cover-max-h: 180px;
     --shell: 480px;
@@ -594,9 +594,9 @@ button {
 /* ------------------------------------------------------------- bottom nav
    White bar, five equal tabs, the active one dark under a short indicator. */
 .bottom-nav {
-    /* viewport-fit=cover lets the page run under the phone's own navigation
-       bar (three buttons or the gesture pill). Pad the tabs up above it, or
-       the buttons sit exactly on top of ours and nothing can be tapped. */
+    /* Zero on a phone that lays the page out above its navigation bar. On an
+       app WebView that draws under the bar regardless, pad the tabs up above
+       it, or the buttons sit on top of ours and nothing can be tapped. */
     height: calc(var(--navbar-h) + var(--inset-b));
     padding-bottom: var(--inset-b);
     background: var(--white);
