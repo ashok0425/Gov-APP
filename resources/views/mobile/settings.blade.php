@@ -53,7 +53,7 @@
                 class="tile"
                 id="share-app"
                 style="width:100%;text-align:left"
-                data-url="https://play.google.com/store/apps/details?id=com.yaldmoon.barbardiya">
+                data-url="https://play.google.com/store/apps/details?id=com.yaldmoon.nepalconnect">
             <span class="material-symbols-rounded">share</span>
             <span>
                 <span class="tile-title" style="display:block">Share App</span>

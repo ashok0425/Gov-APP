@@ -257,6 +257,23 @@ button {
     }
 }
 
+/* Icon font still on its way (or never came): keep the ligature's name off
+   the screen and hold the icon's own square, shimmering while it loads. */
+.icons-loading .material-symbols-rounded,
+.icons-missing .material-symbols-rounded {
+    width: 1em;
+    height: 1em;
+    overflow: hidden;
+    color: transparent !important;
+}
+
+.icons-loading .material-symbols-rounded {
+    border-radius: 50%;
+    background: linear-gradient(90deg, #e0e0e0 25%, #f5f5f5 50%, #e0e0e0 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s infinite;
+}
+
 /* ---------------------------------------------------------- location bar
    The line under home's banner, e.g. "लुम्बिनी प्रदेश › बर्दिया › बारबर्दिया". */
 .blog-row-meta {

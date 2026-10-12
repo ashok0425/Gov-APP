@@ -12,7 +12,23 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,1,0&display=swap">
+          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,1,0&display=block">
+    {{-- Until the icon font arrives, each icon is a ligature with nothing to
+         draw it, so a slow connection would print its name ("category",
+         "search"...) in plain text. Hold every icon as a shimmering dot until
+         the font is in, and as an empty slot if it never comes. --}}
+    <script>
+        (function (d) {
+            if (!d.fonts || !d.fonts.load) return;
+            var root = d.documentElement;
+            function settle(faces) {
+                root.classList.remove('icons-loading');
+                if (!faces || !faces.length) root.classList.add('icons-missing');
+            }
+            root.classList.add('icons-loading');
+            d.fonts.load('24px "Material Symbols Rounded"', 'category').then(settle, function () { settle(); });
+        })(document);
+    </script>
     {{-- Versioned by the file's own timestamp, so a deploy busts every
          browser's cache without anyone remembering to bump a number. --}}
     <link rel="stylesheet" href="{{ asset('mobile/app.css') }}?v={{ filemtime(public_path('mobile/app.css')) }}">
