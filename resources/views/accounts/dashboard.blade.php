@@ -1,0 +1,202 @@
+@extends('layout.master')
+@section('main-content')
+<div class="container-fluid p-0">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap:8px">
+        <h3 class="mb-0">{{ __('Accounts') }} <small class="text-muted h5">— {{ $period->label() }}</small></h3>
+        <form method="GET" class="d-flex flex-wrap align-items-center acc-filter" style="gap:6px">
+            <select name="period" class="form-control form-control-sm" style="width:auto" onchange="this.form.submit()">
+                @foreach (\App\Support\Accounts\Period::presetLabels() as $key => $label)
+                    <option value="{{ $key }}" @selected($period->preset === $key)>{{ __($label) }}</option>
+                @endforeach
+            </select>
+            @can('accounts:create')
+                <a href="{{ route('accounts.invoices.create', ['type' => 'income']) }}" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> {{ __('Income') }}</a>
+                <a href="{{ route('accounts.invoices.create', ['type' => 'expense']) }}" class="btn btn-danger btn-sm"><i class="fas fa-plus"></i> {{ __('Expense') }}</a>
+            @endcan
+        </form>
+    </div>
+
+    <div class="row">
+        <div class="col-6 col-md-3">
+            <div class="card shadow-sm border-0">
+                <a href="{{ route('accounts.invoices.index', ['type' => 'income', 'period' => $period->preset]) }}" class="card-body text-dark text-decoration-none d-block">
+                    <small class="text-muted">{{ __('Income') }}</small>
+                    <h4 class="mb-0 mt-1">{{ money($summary['income']) }}</h4>
+                    <small class="text-muted">{{ __('Received') }}: {{ money($summary['received']) }}</small>
+                </a>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card shadow-sm border-0">
+                <a href="{{ route('accounts.invoices.index', ['type' => 'expense', 'period' => $period->preset]) }}" class="card-body text-dark text-decoration-none d-block">
+                    <small class="text-muted">{{ __('Expense') }}</small>
+                    <h4 class="mb-0 mt-1">{{ money($summary['expense']) }}</h4>
+                    <small class="text-muted">{{ __('Paid out') }}: {{ money($summary['paid_out']) }}</small>
+                </a>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <small class="text-muted">{{ $summary['net'] >= 0 ? __('Net profit') : __('Net loss') }}</small>
+                    <h4 class="mb-0 mt-1 {{ $summary['net'] < 0 ? 'text-danger' : '' }}">{{ money($summary['net']) }}</h4>
+                    <small class="text-muted">{{ __('Cash flow') }}: {{ money($summary['cash_flow']) }}</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card shadow-sm border-0">
+                <a href="{{ route('accounts.parties.index', ['type' => 'customer', 'due' => 'due']) }}" class="card-body text-dark text-decoration-none d-block">
+                    <small class="text-muted">{{ __('To receive') }}</small>
+                    <h4 class="mb-0 mt-1">{{ money($outstanding['receivable']) }}</h4>
+                    <small class="text-muted">{{ __('To pay') }}: {{ money($outstanding['payable']) }}</small>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-xl-8">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>{{ __('Income vs expense') }} — {{ __('Last 12 months') }}</span>
+                </div>
+                <div class="card-body">
+                    <div style="position:relative;height:280px"><canvas id="accChart" role="img" aria-label="{{ __('Income vs expense') }}"></canvas></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-4">
+            <div class="card">
+                <div class="card-header">{{ __('Income by category') }}</div>
+                <div class="card-body p-0">
+                    <table class="table table-sm mb-0">
+                        @forelse ($incomeCategories as $row)
+                            <tr><td>{{ $row['name'] }}</td><td class="num">{{ money($row['amount']) }}</td></tr>
+                        @empty
+                            <tr><td class="text-muted text-center">{{ __('Nothing in this period.') }}</td></tr>
+                        @endforelse
+                    </table>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header">{{ __('Expense by category') }}</div>
+                <div class="card-body p-0">
+                    <table class="table table-sm mb-0">
+                        @forelse ($expenseCategories as $row)
+                            <tr><td>{{ $row['name'] }}</td><td class="num">{{ money($row['amount']) }}</td></tr>
+                        @empty
+                            <tr><td class="text-muted text-center">{{ __('Nothing in this period.') }}</td></tr>
+                        @endforelse
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-xl-7">
+            <div class="card">
+                <div class="card-header">{{ __('Recent transactions') }}</div>
+                <div class="card-body table-responsive">
+                    <table class="table table-sm">
+                        <thead><tr><th>{{ __('Number') }}</th><th>{{ __('Date') }}</th><th>{{ __('Name') }}</th><th class="num">{{ __('Total') }}</th><th>{{ __('Status') }}</th></tr></thead>
+                        <tbody>
+                            @forelse ($recent as $invoice)
+                                <tr>
+                                    <td><a href="{{ route('accounts.invoices.show', $invoice) }}" class="{{ $invoice->type === 'income' ? 'text-income' : 'text-expense' }}">{{ $invoice->number }}</a></td>
+                                    <td>{{ $invoice->date->format('Y-m-d') }}</td>
+                                    <td>{{ $invoice->party?->name ?? __('Walk-in') }}</td>
+                                    <td class="num">{{ money($invoice->total, false) }}</td>
+                                    <td>@include('accounts.partials.status')</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="5" class="text-center text-muted">{{ __('No transactions yet.') }}</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-5">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>{{ __('Highest dues') }}</span>
+                    <a href="{{ route('accounts.parties.index', ['type' => 'customer', 'due' => 'due']) }}" class="small">{{ __('View all') }}</a>
+                </div>
+                <div class="card-body table-responsive">
+                    <table class="table table-sm">
+                        @forelse ($topDues as $party)
+                            <tr>
+                                <td><a href="{{ route('accounts.parties.show', $party) }}">{{ $party->name }}</a> <small class="text-muted">{{ $party->code }}</small></td>
+                                <td class="num text-danger">{{ money($party->balance) }}</td>
+                            </tr>
+                        @empty
+                            <tr><td class="text-center text-muted">{{ __('Nobody owes anything.') }}</td></tr>
+                        @endforelse
+                    </table>
+                </div>
+            </div>
+
+            @if ($overdue->isNotEmpty())
+                <div class="card">
+                    <div class="card-header text-danger">{{ __('Overdue') }}</div>
+                    <div class="card-body table-responsive">
+                        <table class="table table-sm">
+                            @foreach ($overdue as $invoice)
+                                <tr>
+                                    <td><a href="{{ route('accounts.invoices.show', $invoice) }}">{{ $invoice->number }}</a><br><small class="text-muted">{{ $invoice->party?->name ?? __('Walk-in') }}</small></td>
+                                    <td><small>{{ __('Due') }} {{ $invoice->due_date->format('Y-m-d') }}</small></td>
+                                    <td class="num">{{ money($invoice->due) }}</td>
+                                </tr>
+                            @endforeach
+                        </table>
+                    </div>
+                </div>
+            @endif
+        </div>
+    </div>
+</div>
+@endsection
+
+@push('scripts')
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+    (function () {
+        var el = document.getElementById('accChart');
+        if (!el || typeof Chart === 'undefined') return;
+
+        var currency = @json(\App\Models\InvoiceSetting::current()->currency);
+        var rows = @json($chart->values());
+
+        new Chart(el, {
+            type: 'bar',
+            data: {
+                labels: rows.map(function (r) { return r.label; }),
+                datasets: [
+                    { label: @json(__('Income')), data: rows.map(function (r) { return r.income; }), backgroundColor: '#2f7de1', borderRadius: 3, maxBarThickness: 20 },
+                    { label: @json(__('Expense')), data: rows.map(function (r) { return r.expense; }), backgroundColor: '#e0474c', borderRadius: 3, maxBarThickness: 20 }
+                ]
+            },
+            options: {
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { position: 'bottom', labels: { boxWidth: 12 } },
+                    tooltip: {
+                        callbacks: {
+                            label: function (ctx) {
+                                return ' ' + ctx.dataset.label + ': ' + currency + ' ' + Number(ctx.parsed.y).toLocaleString(undefined, { minimumFractionDigits: 2 });
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true } },
+                    y: { beginAtZero: true, grid: { color: '#eee' } }
+                }
+            }
+        });
+    })();
+</script>
+@endpush

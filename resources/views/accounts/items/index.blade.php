@@ -1,0 +1,91 @@
+@extends('layout.master')
+@section('main-content')
+<div class="container-fluid p-0">
+    <div class="card">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center bg-dark" style="gap:6px">
+            <h5 class="card-title text-white mb-0">{{ __('Items') }}</h5>
+            <div>
+                @can('accounts:create')
+                    <a href="{{ route('accounts.items.create', ['type' => $type, 'category' => request('category')]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('Add Item') }}</a>
+                @endcan
+            </div>
+        </div>
+        <div class="card-body">
+            <ul class="nav nav-tabs mb-3">
+                <li class="nav-item">
+                    <a class="nav-link {{ $type === 'income' ? 'active' : '' }}" href="{{ route('accounts.items.index', ['type' => 'income']) }}">{{ __('Income Items') }}</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {{ $type === 'expense' ? 'active' : '' }}" href="{{ route('accounts.items.index', ['type' => 'expense']) }}">{{ __('Expense Items') }}</a>
+                </li>
+            </ul>
+
+            <form method="GET" class="row acc-filter mb-2">
+                <input type="hidden" name="type" value="{{ $type }}">
+                <div class="col-md-4 mb-2">
+                    <select name="category" class="form-control" onchange="this.form.submit()">
+                        <option value="">{{ __('All categories') }}</option>
+                        @foreach ($categories as $category)
+                            <option value="{{ $category->id }}" @selected(request('category') == $category->id)>{{ $category->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-4 mb-2">
+                    <input type="search" name="q" class="form-control" value="{{ request('q') }}" placeholder="{{ __('Search') }}">
+                </div>
+                <div class="col-md-4 mb-2">
+                    <button class="btn btn-primary">{{ __('Search') }}</button>
+                    <a href="{{ route('accounts.items.index', ['type' => $type]) }}" class="btn btn-secondary">{{ __('Reset') }}</a>
+                </div>
+            </form>
+
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>{{ __('Item') }}</th>
+                            <th>{{ __('Category') }}</th>
+                            <th class="num">{{ __('Rate') }}</th>
+                            <th>{{ __('Unit') }}</th>
+                            <th>{{ __('Status') }}</th>
+                            <th>{{ __('Action') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($items as $item)
+                            <tr>
+                                <td>{{ $items->firstItem() + $loop->index }}</td>
+                                <td>{{ $item->name }}@if ($item->description)<br><small class="text-muted">{{ $item->description }}</small>@endif</td>
+                                <td>{{ $item->category->name }}</td>
+                                <td class="num">{{ money($item->rate, false) }}</td>
+                                <td>{{ $item->unit }}</td>
+                                <td>
+                                    @if ($item->status)
+                                        <span class="badge bg-success">{{ __('Active') }}</span>
+                                    @else
+                                        <span class="badge bg-secondary">{{ __('Inactive') }}</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <div class="btn-group" role="group">
+                                        @can('accounts:edit')
+                                            <a href="{{ route('accounts.items.edit', $item) }}" class="btn btn-primary"><i class="far fa-edit"></i></a>
+                                        @endcan
+                                        @can('accounts:delete')
+                                            <a href="{{ route('accounts.items.destroy', $item) }}" class="btn btn-danger delete_btn"><i class="fas fa-trash"></i></a>
+                                        @endcan
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="7" class="text-center text-muted">{{ __('No items yet.') }}</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {{ $items->links() }}
+</div>
+@endsection

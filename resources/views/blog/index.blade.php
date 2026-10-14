@@ -4,7 +4,7 @@
         <form action="" class="mb-3 card">
             <div class="row card-body">
                 <div class="col-md-3 mb-2">
-                    <input type="search" name="keyword" value="{{request()->query('keyword')}}" class="form-control" placeholder="search...">
+                    <input type="search" name="keyword" value="{{request()->query('keyword')}}" class="form-control" placeholder="{{ __('Search...') }}">
                 </div>
                 @include('partials.category-cascade', [
                     'categoryTree' => $categoryTree,
@@ -14,9 +14,9 @@
                 ])
                 <div class="col-md-2 mb-2">
                         <select name="status" id="status" class="form-control form-select">
-                            <option value="" selected>All</option>
-                            <option value="1" {{ request()->query('status')? 'selected' : '' }}>Publish</option>
-                            <option value="0" {{ request()->query('status')!=''&&request()->query('status')==0 ? 'selected' : '' }}>Draft</option>
+                            <option value="" selected>{{ __('All') }}</option>
+                            <option value="1" {{ request()->query('status')? 'selected' : '' }}>{{ __('Publish') }}</option>
+                            <option value="0" {{ request()->query('status')!=''&&request()->query('status')==0 ? 'selected' : '' }}>{{ __('Draft') }}</option>
                         </select>
                     </div>
                     {{-- <div class="col-md-2 mb-2">
@@ -30,13 +30,13 @@
         <div class="card">
             <div class="card-header d-flex justify-content-between bg-dark">
                 <div>
-                    <h5 class="card-title text-white">Post List</h5>
+                    <h5 class="card-title text-white">{{ __('Post List') }}</h5>
                 </div>
                 <div>
                     @can('post:create')
                         <a href="{{ route('blogs.create') }}" class="btn btn-info btn-sm">
                             <o class="fas fa-plus"></o>
-                            Add Post
+                            {{ __('Add Post') }}
                         </a>
                     @endcan
                 </div>
@@ -47,13 +47,13 @@
                     <thead>
                         <tr>
                             <th>#</th>
-                            <th>Title</th>
-                            <th>Thumbnail</th>
-                            <th>Author</th>
-                            <th>Created At</th>
-                            <th>Status</th>
+                            <th>{{ __('Title') }}</th>
+                            <th>{{ __('Thumbnail') }}</th>
+                            <th>{{ __('Author') }}</th>
+                            <th>{{ __('Created At') }}</th>
+                            <th>{{ __('Status') }}</th>
 
-                            <th>Action</th>
+                            <th>{{ __('Action') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -69,13 +69,13 @@
 
                                 <td>
                                     @if ($post->status == 1)
-                                        <a class="badge bg-success">Publish</a>
+                                        <a class="badge bg-success">{{ __('Publish') }}</a>
                                     @else
-                                        <a class="badge bg-danger">Draft</a>
+                                        <a class="badge bg-danger">{{ __('Draft') }}</a>
                                     @endif
 
                                     @if ($post->is_breaking)
-                                        <a class="badge bg-warning text-dark">Breaking</a>
+                                        <a class="badge bg-warning text-dark">{{ __('Breaking') }}</a>
                                     @endif
                                 </td>
                                 <td>

@@ -5,13 +5,13 @@
     @endphp
 
     <div class="container-fluid p-0">
-        <h1 class="h3 mb-3">Profile</h1>
+        <h1 class="h3 mb-3">{{ __('Profile') }}</h1>
 
         <div class="row">
             <div class="col-md-4 col-xl-3">
                 <div class="card mb-3">
                     <div class="card-header bg-dark text-light">
-                        <h5 class="card-title mb-0 text-light">Profile Details</h5>
+                        <h5 class="card-title mb-0 text-light">{{ __('Profile Details') }}</h5>
                     </div>
                     <div class="card-body text-center">
                         <img
@@ -26,7 +26,7 @@
                             <input
                                 type="submit"
                                 class="btn btn-danger"
-                                value="logout"
+                                value="{{ __('Logout') }}"
                                 style="width: 200px"
                             />
                         </form>
@@ -47,7 +47,7 @@
                     @endif
 
                     <div class="card-header bg-dark text-light">
-                        <h3 class="mb-0 card-title text-light">Edit profile</h3>
+                        <h3 class="mb-0 card-title text-light">{{ __('Edit Profile') }}</h3>
                     </div>
                     <div class="card-body">
                         <form
@@ -58,7 +58,7 @@
                             @csrf
 
                             <div class="form-group">
-                                <div class="file-upload-wrapper" data-text="Select your file!">
+                                <div class="file-upload-wrapper" data-text="{{ __('Select your file!') }}">
                                     <input
                                         name="file"
                                         type="file"
@@ -88,7 +88,7 @@
                             <div class="form-group mt-2">
                                 <input
                                     type="text"
-                                    value="updated at: {{ carbon\carbon::parse(Auth::user()->updated_at)->diffForHumans() }}"
+                                    value="{{ __('Updated at') }}: {{ carbon\carbon::parse(Auth::user()->updated_at)->diffForHumans() }}"
                                     class="form-control"
                                     readonly
                                 />
@@ -96,7 +96,7 @@
                             <div class="form-group mt-2">
                                 <input
                                     type="submit"
-                                    value="save"
+                                    value="{{ __('Save') }}"
                                     class="form-control btn btn-primary"
                                 />
                             </div>
@@ -105,13 +105,13 @@
                     <hr />
 
                     <div class="card-header bg-dark text-light">
-                        <h3 class="card-title text-light">Change Password</h3>
+                        <h3 class="card-title text-light">{{ __('Change Password') }}</h3>
                     </div>
                     <div class="card-body">
                         <form action="{{ route('password') }}" method="POST">
                             @csrf
                             <div class="form-group mt-2">
-                                <label for="">Current password</label>
+                                <label for="">{{ __('Current Password') }}</label>
                                 <input
                                     type="password"
                                     value=""
@@ -121,7 +121,7 @@
                                 />
                             </div>
                             <div class="form-group mt-2">
-                                <label for="">New password</label>
+                                <label for="">{{ __('New Password') }}</label>
                                 <input
                                     type="password"
                                     value=""
@@ -131,7 +131,7 @@
                                 />
                             </div>
                             <div class="form-group mt-2">
-                                <label for="">Confirm password</label>
+                                <label for="">{{ __('Confirm Password') }}</label>
                                 <input
                                     type="password"
                                     value=""
@@ -143,7 +143,7 @@
                             <div class="form-group mt-2">
                                 <input
                                     type="submit"
-                                    value="save"
+                                    value="{{ __('Save') }}"
                                     class="form-control btn btn-primary"
                                 />
                             </div>

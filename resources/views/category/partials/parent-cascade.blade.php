@@ -11,21 +11,19 @@
 
 <div class="row">
     <div class="col-md-12">
-        <label class="form-label mb-0"><b>Parent</b></label>
+        <label class="form-label mb-0"><b>{{ __('Parent') }}</b></label>
 
         @if ($requiredDepth > 0)
             <p class="text-muted small mb-2">
-                Pick which branch of the menu this sits under.
+                {{ __('Pick which branch of the menu this sits under.') }}
             </p>
         @elseif ($levels > 0)
             <p class="text-muted small mb-2">
-                Filed under the deepest level you choose — leave them all empty to create a
-                main category.
+                {{ __('Filed under the deepest level you choose — leave them all empty to create a main category.') }}
             </p>
         @else
             <p class="text-info small mb-2">
-                Nothing can hold this one without pushing the menu past
-                {{ \App\Models\Category::MAX_DEPTH }} levels, so it stays where it is.
+                {{ __('Nothing can hold this one without pushing the menu past :depth levels, so it stays where it is.', ['depth' => \App\Models\Category::MAX_DEPTH]) }}
             </p>
         @endif
     </div>

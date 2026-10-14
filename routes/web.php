@@ -6,6 +6,14 @@ use Illuminate\Support\Facades\Route;
 // Admin sign-in. The public face of the site lives at "/" — see the group below.
 Route::get('/login', [\App\Http\Controllers\AuthController::class, 'index'])->name('login');
 Route::post('/login', [\App\Http\Controllers\AuthController::class, 'store']);
+// The admin's language. Open to guests too, so the sign-in page can switch.
+Route::get('/locale/{locale}', function ($locale) {
+    if (array_key_exists($locale, config('app.admin_locales'))) {
+        session(['locale' => $locale]);
+    }
+
+    return back();
+})->name('locale.switch');
 //admin guard middleware
 Route::middleware('auth')->group(function () {
 
@@ -39,6 +47,30 @@ Route::middleware('auth')->group(function () {
     Route::resource('cms', \App\Http\Controllers\CmsController::class);
     Route::get('users/index', [\App\Http\Controllers\ManageAccessController::class,'users'])->middleware('can:do anything')->name('users');
 
+
+    // The books: income, expenses, customers and suppliers, reports. Each
+    // controller checks accounts:* itself.
+    Route::prefix('accounts')->name('accounts.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Accounts\DashboardController::class, 'index'])->name('dashboard');
+        Route::resource('categories', \App\Http\Controllers\Accounts\CategoryController::class)->except(['show']);
+        Route::post('items/quick', [\App\Http\Controllers\Accounts\ItemController::class, 'quick'])->name('items.quick');
+        Route::resource('items', \App\Http\Controllers\Accounts\ItemController::class)->except(['show']);
+        Route::get('parties/export', [\App\Http\Controllers\Accounts\PartyController::class, 'export'])->name('parties.export');
+        Route::resource('parties', \App\Http\Controllers\Accounts\PartyController::class);
+        Route::get('invoices/export', [\App\Http\Controllers\Accounts\InvoiceController::class, 'export'])->name('invoices.export');
+        // Posted from the new/edit form (PUT when editing) — nothing is saved.
+        Route::match(['post', 'put'], 'invoices/preview', [\App\Http\Controllers\Accounts\InvoiceController::class, 'preview'])->name('invoices.preview');
+        Route::get('invoices/{invoice}/print', [\App\Http\Controllers\Accounts\InvoiceController::class, 'print'])->name('invoices.print');
+        Route::resource('invoices', \App\Http\Controllers\Accounts\InvoiceController::class);
+        Route::post('payments', [\App\Http\Controllers\Accounts\PaymentController::class, 'store'])->name('payments.store');
+        Route::delete('payments/{payment}', [\App\Http\Controllers\Accounts\PaymentController::class, 'destroy'])->name('payments.destroy');
+        Route::get('reports', [\App\Http\Controllers\Accounts\ReportController::class, 'index'])->name('reports.index');
+        Route::get('reports/export', [\App\Http\Controllers\Accounts\ReportController::class, 'export'])->name('reports.export');
+        Route::get('settings', [\App\Http\Controllers\Accounts\SettingController::class, 'edit'])->name('settings.edit');
+        Route::put('settings', [\App\Http\Controllers\Accounts\SettingController::class, 'update'])->name('settings.update');
+        // Posted from the settings form (PUT) — shows a sample invoice, saves nothing.
+        Route::match(['post', 'put'], 'settings/preview', [\App\Http\Controllers\Accounts\SettingController::class, 'preview'])->name('settings.preview');
+    });
 
     Route::group(['prefix' => 'manage-access'], function () {
         Route::get('/', [App\Http\Controllers\ManageAccessController::class, 'index'])->name('access.index');

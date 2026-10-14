@@ -5,7 +5,7 @@
         <div class="card">
             <div class="card-header d-flex justify-content-between bg-dark">
                 <div>
-                    <h5 class="card-title text-white">User List</h5>
+                    <h5 class="card-title text-white">{{ __('User List') }}</h5>
                 </div>
 
             </div>
@@ -15,11 +15,11 @@
                     <tr>
                         <th>#</th>
 
-                        <th>Name</th>
-                        <th>Email</th>
-                        <th>Phone</th>
-                        <th>Address</th>
-                        <th>Register on</th>
+                        <th>{{ __('Name') }}</th>
+                        <th>{{ __('Email') }}</th>
+                        <th>{{ __('Phone') }}</th>
+                        <th>{{ __('Address') }}</th>
+                        <th>{{ __('Register on') }}</th>
                     </tr>
                 </thead>
                 <tbody>

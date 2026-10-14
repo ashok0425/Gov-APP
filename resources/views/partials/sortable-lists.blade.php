@@ -31,12 +31,12 @@
                     }).then(function (response) {
                         if (!window.toastr) return;
                         if (response.ok) {
-                            toastr.success('Order saved');
+                            toastr.success(@json(__('Order saved')));
                         } else {
-                            toastr.error('Could not save the order');
+                            toastr.error(@json(__('Could not save the order')));
                         }
                     }).catch(function () {
-                        if (window.toastr) toastr.error('Could not save the order');
+                        if (window.toastr) toastr.error(@json(__('Could not save the order')));
                     });
                 },
             });

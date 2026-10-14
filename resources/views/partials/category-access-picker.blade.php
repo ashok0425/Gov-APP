@@ -16,8 +16,8 @@
     @foreach ($names as $index => $name)
         <div class="mb-3 col-md-{{ $columns }}">
             <label class="form-label">
-                {{ \App\Models\Category::LEVEL_NAMES[$index + 1] }}
-                <small class="text-info">(optional)</small>
+                {{ __(\App\Models\Category::LEVEL_NAMES[$index + 1]) }}
+                <small class="text-info">{{ __('(optional)') }}</small>
             </label>
 
             <select name="{{ $name }}[]"
@@ -25,7 +25,7 @@
                     class="form-control form-select access-level"
                     data-level="{{ $index }}"
                     data-selected="{{ implode(',', (array) old($name, $selectedLevels->get($index, []))) }}"
-                    data-placeholder="select {{ Str::lower(\App\Models\Category::LEVEL_NAMES[$index + 1]) }}">
+                    data-placeholder="{{ __('select :item', ['item' => Str::lower(__(\App\Models\Category::LEVEL_NAMES[$index + 1]))]) }}">
             </select>
         </div>
     @endforeach

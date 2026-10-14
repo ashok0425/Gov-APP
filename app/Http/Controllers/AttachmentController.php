@@ -56,7 +56,7 @@ class AttachmentController extends Controller
         $attachment->save();
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Attachment  Added',
+            'message' => __('Attachment Added'),
         ];
 
         return redirect()->back()->with($notification);
@@ -93,7 +93,7 @@ class AttachmentController extends Controller
 
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Attachment  updated',
+            'message' => __('Attachment updated'),
 
         ];
 
@@ -120,7 +120,7 @@ class AttachmentController extends Controller
         $attachment->delete();
         $notification = [
           'alert-type' => 'success',
-          'message' => 'Attachment   Deleted',
+          'message' => __('Attachment Deleted'),
       ];
 
       return redirect()->back()->with($notification);

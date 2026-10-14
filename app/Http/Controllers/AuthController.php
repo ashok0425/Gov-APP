@@ -37,7 +37,7 @@ class AuthController extends Controller
         ]);
         if (! Auth::attempt($request->only('email', 'password'), $request->filled('remember'))) {
             $notification = [
-                'message' => 'Invalid username or password',
+                'message' => __('Invalid username or password'),
                 'alert-type' => 'error',
             ];
             return redirect('/login')->with($notification);
@@ -45,7 +45,7 @@ class AuthController extends Controller
 
         if(!Auth::user()->status){
             $notification = [
-                'message' => 'Your account has been block.Please contact administration',
+                'message' => __('Your account has been block.Please contact administration'),
                 'alert-type' => 'error',
             ];
           Auth::logout();
@@ -70,7 +70,7 @@ class AuthController extends Controller
         $admin->save();
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Profile  updated',
+            'message' => __('Profile updated'),
 
         ];
 
@@ -94,7 +94,7 @@ class AuthController extends Controller
                 session()->flush();
                 $notification = [
                     'alert-type' => 'success',
-                    'message' => 'Password updated',
+                    'message' => __('Password updated'),
 
                 ];
 
@@ -103,7 +103,7 @@ class AuthController extends Controller
             } else {
                 $notification = [
                     'alert-type' => 'error',
-                    'message' => 'Password not match',
+                    'message' => __('Password not match'),
 
                 ];
 
@@ -112,7 +112,7 @@ class AuthController extends Controller
         } else {
             $notification = [
                 'alert-type' => 'error',
-                'message' => 'Inccorect Password',
+                'message' => __('Inccorect Password'),
 
             ];
 
@@ -127,7 +127,7 @@ class AuthController extends Controller
         session()->flush();
         $notification = [
             'alert-type' => 'success',
-            'message' => 'successfully logout !',
+            'message' => __('successfully logout !'),
 
         ];
 

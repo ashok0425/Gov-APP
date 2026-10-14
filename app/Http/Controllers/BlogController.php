@@ -107,7 +107,7 @@ class BlogController extends Controller
 
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Post  Added',
+            'message' => __('Post Added'),
 
         ];
 
@@ -123,7 +123,7 @@ class BlogController extends Controller
         if (! $this->canManage($post)) {
             return redirect()->route('blogs.index')->with([
                 'alert-type' => 'error',
-                'message' => 'You can only edit posts you created.',
+                'message' => __('You can only edit posts you created.'),
             ]);
         }
 
@@ -143,7 +143,7 @@ class BlogController extends Controller
         if (! $this->canManage($post)) {
             return redirect()->route('blogs.index')->with([
                 'alert-type' => 'error',
-                'message' => 'You can only edit posts you created.',
+                'message' => __('You can only edit posts you created.'),
             ]);
         }
 
@@ -188,7 +188,7 @@ class BlogController extends Controller
         $post->save();
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Post  updated',
+            'message' => __('Post updated'),
 
         ];
 
@@ -202,7 +202,7 @@ class BlogController extends Controller
 
         if(!Auth::user()->can('do:anything')){
             if($post->business_id!=Auth::user()->business_id){
-                return redirect()->back()->with('error','You are not allowed to delete this blog');
+                return redirect()->back()->with('error',__('You are not allowed to delete this blog'));
                 }
 
         }
@@ -219,14 +219,14 @@ class BlogController extends Controller
         if (! $this->canManage($post)) {
             return redirect()->route('blogs.index')->with([
                 'alert-type' => 'error',
-                'message' => 'You can only delete posts you created.',
+                'message' => __('You can only delete posts you created.'),
             ]);
         }
 
         $post->delete();
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Post  Deleted',
+            'message' => __('Post Deleted'),
         ];
 
         return redirect()->route('blogs.index')->with($notification);

@@ -1,0 +1,427 @@
+@extends('layout.master')
+@php
+    $isIncome = $type === 'income';
+    $partyType = $isIncome ? 'customer' : 'supplier';
+    $partyLabel = \App\Models\Party::label($partyType);
+    $title = $invoice->exists
+        ? __('Edit :number', ['number' => $invoice->number])
+        : ($isIncome ? __('New Income') : __('New Expense'));
+@endphp
+@section('main-content')
+<div class="card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center bg-dark" style="gap:6px">
+        <h5 class="card-title text-white mb-0">
+            {{ $title }}
+            @unless ($invoice->exists)<small class="text-white-50">— {{ $invoice->number }}</small>@endunless
+        </h5>
+        <a href="{{ $invoice->exists ? route('accounts.invoices.show', $invoice) : route('accounts.invoices.index', ['type' => $type]) }}" class="btn btn-info btn-sm">{{ __('Back') }}</a>
+    </div>
+
+    <div class="card-body">
+        <form method="POST" id="invoiceForm" action="{{ $invoice->exists ? route('accounts.invoices.update', $invoice) : route('accounts.invoices.store') }}">
+            @csrf
+            @if ($invoice->exists)
+                @method('PUT')
+                <input type="hidden" name="redirect_to" value="{{ request('back') }}">
+                <input type="hidden" name="invoice_id" value="{{ $invoice->id }}">
+            @endif
+            <input type="hidden" name="type" value="{{ $type }}">
+
+            <div class="row">
+                <div class="mb-3 col-md-5">
+                    <label class="form-label">{{ $partyLabel }}</label>
+                    <select name="party_id" class="form-control">
+                        <option value="">{{ __('Walk-in / none') }}</option>
+                        @foreach ($parties as $party)
+                            <option value="{{ $party->id }}" @selected(old('party_id', $invoice->party_id) == $party->id)>
+                                {{ $party->name }}{{ $party->code ? ' ('.$party->code.')' : '' }}{{ $party->phone ? ' - '.$party->phone : '' }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @can('accounts:create')
+                        <small><a href="{{ route('accounts.parties.create', ['type' => $partyType]) }}" target="_blank">{{ __('Add :name', ['name' => $partyLabel]) }}</a></small>
+                    @endcan
+                </div>
+                <div class="mb-3 col-6 col-md-2">
+                    <label class="form-label">{{ __('Date') }}</label>
+                    <input type="date" name="date" class="form-control" required value="{{ old('date', $invoice->date?->toDateString()) }}">
+                </div>
+                <div class="mb-3 col-6 col-md-2">
+                    <label class="form-label">{{ __('Due date') }}</label>
+                    <input type="date" name="due_date" class="form-control" value="{{ old('due_date', $invoice->due_date?->toDateString()) }}">
+                </div>
+                <div class="mb-3 col-md-3">
+                    <label class="form-label">{{ __('Note') }} <small class="text-info">({{ __('optional') }})</small></label>
+                    <input type="text" name="note" class="form-control" value="{{ old('note', $invoice->note) }}">
+                </div>
+            </div>
+
+            @if ($items->isEmpty())
+                <div class="alert alert-info py-2">
+                    {{ __('No items yet — type a description on each line, or') }}
+                    <a href="{{ route('accounts.items.create', ['type' => $type]) }}">{{ __('add items') }}</a>.
+                </div>
+            @endif
+
+            <div class="acc-lines" id="lines">
+                <div class="acc-line acc-line-head">
+                    <div>{{ __('Item') }}</div>
+                    <div>{{ __('Description') }}</div>
+                    <div>{{ __('Qty') }}</div>
+                    <div>{{ __('Rate') }}</div>
+                    <div class="text-right">{{ __('Amount') }}</div>
+                    <div></div>
+                </div>
+                @foreach ($lines as $i => $line)
+                    @include('accounts.invoices.line', ['i' => $i, 'line' => $line])
+                @endforeach
+            </div>
+            <template id="lineTemplate">
+                @include('accounts.invoices.line', ['i' => '__I__', 'line' => ['account_item_id' => null, 'description' => '', 'quantity' => 1, 'rate' => '']])
+            </template>
+            <button type="button" class="btn btn-outline-primary btn-sm" id="addLine"><i class="fas fa-plus"></i> {{ __('Add line') }}</button>
+            @can('accounts:create')
+                <button type="button" class="btn btn-outline-success btn-sm" id="newItemButton"><i class="fas fa-plus"></i> {{ __('New item') }}</button>
+            @endcan
+
+            <div class="row mt-4">
+                <div class="col-lg-6 mb-3">
+                    @unless ($invoice->exists)
+                        <fieldset class="border rounded p-3">
+                            <legend class="w-auto px-2 mb-0" style="font-size:0.9rem">{{ $isIncome ? __('Received now') : __('Paid now') }}</legend>
+                            <div class="row">
+                                <div class="col-md-5 mb-2">
+                                    <label class="form-label">{{ __('Amount') }}</label>
+                                    <div class="input-group">
+                                        <input type="number" step="0.01" min="0" name="paid_now" id="paidNow" class="form-control" value="{{ old('paid_now') }}" placeholder="0.00">
+                                        <div class="input-group-append"><button type="button" class="btn btn-outline-secondary" id="payFull">{{ __('Full') }}</button></div>
+                                    </div>
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <label class="form-label">{{ __('Method') }}</label>
+                                    <select name="payment_method" class="form-control">
+                                        @foreach (\App\Models\Payment::METHODS as $method)
+                                            <option value="{{ $method }}" @selected(old('payment_method') === $method)>{{ __(ucfirst($method)) }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label">{{ __('Reference') }}</label>
+                                    <input type="text" name="payment_reference" class="form-control" value="{{ old('payment_reference') }}">
+                                </div>
+                            </div>
+                            <small class="text-muted">{{ __('Leave empty to record it as pending.') }}</small>
+                        </fieldset>
+                    @else
+                        <p class="text-muted">
+                            {{ __('Paid so far') }}: <strong>{{ money($invoice->paid) }}</strong>.
+                            {{ __('Record further payments from the invoice page.') }}
+                        </p>
+                    @endunless
+                </div>
+                <div class="col-lg-6">
+                    <div class="acc-totals">
+                        <table class="table table-sm mb-0">
+                            <tr><td>{{ __('Subtotal') }}</td><td class="num" id="tSubtotal">0.00</td></tr>
+                            <tr>
+                                <td>{{ __('Discount') }}</td>
+                                <td><input type="number" step="0.01" min="0" name="discount" id="discount" class="form-control form-control-sm" value="{{ old('discount', $invoice->discount ?: '') }}" placeholder="0.00"></td>
+                            </tr>
+                            <tr>
+                                <td>{{ __('Tax / VAT') }} %</td>
+                                <td><input type="number" step="0.01" min="0" max="100" name="tax_percent" id="taxPercent" class="form-control form-control-sm" value="{{ old('tax_percent', $invoice->tax_percent ?: '') }}" placeholder="0"></td>
+                            </tr>
+                            <tr><td>{{ __('Tax amount') }}</td><td class="num" id="tTax">0.00</td></tr>
+                            <tr class="font-weight-bold" style="font-size:1.1rem"><td>{{ __('Total') }}</td><td class="num">{{ $settings->currency }} <span id="tTotal">0.00</span></td></tr>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-3">
+                <button type="submit" class="btn btn-primary">{{ __('Save') }}</button>
+                @unless ($invoice->exists)
+                    <button type="submit" name="after" value="new" class="btn btn-outline-primary">{{ __('Save and add another') }}</button>
+                @endunless
+                {{-- Posts the same form to the preview page in a new tab; nothing is saved. --}}
+                <button type="submit" formaction="{{ route('accounts.invoices.preview') }}" formtarget="_blank" formnovalidate class="btn btn-secondary">
+                    <i class="far fa-eye"></i> {{ __('Preview') }}
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@can('accounts:create')
+{{-- "+ New item": not a <form> - it sits outside the invoice form and
+     saves over fetch, so the invoice being typed is never lost. --}}
+<div class="modal fade" id="newItemModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">{{ $isIncome ? __('Add Income Item') : __('Add Expense Item') }}</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="{{ __('Close') }}"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger py-2 d-none" data-errors></div>
+                <div class="mb-3">
+                    <label class="form-label">{{ __('Item name') }}</label>
+                    <input type="text" class="form-control" data-new="name" maxlength="255"
+                           placeholder="{{ $isIncome ? __('e.g. Grade 5 monthly fee') : __('e.g. Electricity bill') }}">
+                </div>
+                <div class="row">
+                    <div class="col-6 mb-3">
+                        <label class="form-label">{{ __('Default rate') }}</label>
+                        <input type="number" step="0.01" min="0" class="form-control" data-new="rate" placeholder="0.00">
+                    </div>
+                    <div class="col-6 mb-3">
+                        <label class="form-label">{{ __('Unit') }}</label>
+                        <input type="text" class="form-control" data-new="unit" maxlength="30" placeholder="{{ __('pcs, month…') }}">
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">{{ __('Category') }} <small class="text-muted">({{ __('for reports') }})</small></label>
+                    <select class="form-control" data-new="category">
+                        @foreach ($categories as $category)
+                            <option value="{{ $category->id }}">{{ $category->name }}</option>
+                        @endforeach
+                        <option value="__new" @selected($categories->isEmpty())>{{ __('+ New category…') }}</option>
+                    </select>
+                </div>
+                <div class="{{ $categories->isEmpty() ? '' : 'd-none' }}" data-new-category-box>
+                    <input type="text" class="form-control" data-new="new_category" maxlength="255"
+                           placeholder="{{ $isIncome ? __('e.g. Tuition fees, Sales, Consultation') : __('e.g. Salaries, Rent, Utilities') }}">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">{{ __('Cancel') }}</button>
+                <button type="button" class="btn btn-primary" data-new-save>{{ __('Save and use') }}</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endcan
+@endsection
+
+@push('scripts')
+@include('partials.select2-assets')
+<style>
+    .acc-line .select2-container { width: 100% !important; }
+    .acc-line .select2-container .select2-selection--single { height: calc(1.5em + .75rem + 2px); border-color: #ced4da; }
+    .acc-line .select2-container .select2-selection__rendered { line-height: calc(1.5em + .75rem); }
+    .acc-line .select2-container .select2-selection__arrow { height: calc(1.5em + .75rem); }
+</style>
+<script>
+(function () {
+    var lines = document.getElementById('lines');
+    var template = document.getElementById('lineTemplate').innerHTML;
+    var next = {{ count($lines) }};
+
+    function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+    function fmt(n) { return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+    function total() {
+        var subtotal = 0;
+        lines.querySelectorAll('.acc-line[data-line]').forEach(function (row) {
+            var amount = Math.round(num(row.querySelector('input[data-qty]').value) * num(row.querySelector('input[data-rate]').value) * 100) / 100;
+            row.querySelector('[data-amount]').textContent = fmt(amount);
+            subtotal += amount;
+        });
+        var discount = Math.min(num(document.getElementById('discount').value), subtotal);
+        var tax = Math.round((subtotal - discount) * num(document.getElementById('taxPercent').value)) / 100;
+        var grand = subtotal - discount + tax;
+        document.getElementById('tSubtotal').textContent = fmt(subtotal);
+        document.getElementById('tTax').textContent = fmt(tax);
+        document.getElementById('tTotal').textContent = fmt(grand);
+        return grand;
+    }
+
+    // Every item box is searchable. The template's copy is set up as each
+    // row is added, never in the <template> itself.
+    function searchable(select) {
+        if (window.jQuery && jQuery.fn.select2) {
+            jQuery(select).select2({
+                width: '100%',
+                placeholder: @json(__('Search item…')),
+                allowClear: true,
+                escapeMarkup: function (markup) { return markup; },
+                language: {
+                    noResults: function () {
+                        if (!document.getElementById('newItemModal')) return @json(__('No results found'));
+                        return '<a href="#" class="text-success" data-new-from-search>+ ' + @json(__('Add as new item')) + '</a>';
+                    }
+                }
+            });
+            // Remember which row the search belongs to, for "Add as new item".
+            jQuery(select).on('select2:open', function () { targetRow = select.closest('.acc-line'); });
+        }
+    }
+    var targetRow = null;
+    lines.querySelectorAll('[data-item]').forEach(searchable);
+
+    // Picking an item fills in its rate, unless one was typed by hand.
+    // select2 fires jQuery's change, which addEventListener never hears.
+    jQuery(lines).on('change', '[data-item]', function () {
+        var row = this.closest('.acc-line');
+        var option = this.selectedOptions[0];
+        var rate = row.querySelector('input[data-rate]');
+        if (option && option.dataset.price !== undefined && (!num(rate.value) || rate.dataset.auto === '1')) {
+            rate.value = option.dataset.price;
+            rate.dataset.auto = '1';
+        }
+        total();
+    });
+
+    lines.addEventListener('input', function (e) {
+        if (e.target.matches('input[data-rate]')) e.target.dataset.auto = '0';
+        total();
+    });
+
+    lines.addEventListener('click', function (e) {
+        var button = e.target.closest('[data-remove]');
+        if (!button) return;
+        var rows = lines.querySelectorAll('.acc-line[data-line]');
+        if (rows.length > 1) {
+            button.closest('.acc-line').remove();
+        } else {
+            rows[0].querySelectorAll('input').forEach(function (i) { i.value = i.matches('[data-qty]') ? 1 : ''; });
+            jQuery(rows[0].querySelector('select')).val('').trigger('change.select2');
+        }
+        total();
+    });
+
+    document.getElementById('addLine').addEventListener('click', function () {
+        lines.insertAdjacentHTML('beforeend', template.replace(/__I__/g, next++));
+        var select = lines.lastElementChild.querySelector('select');
+        searchable(select);
+        if (window.jQuery && jQuery.fn.select2) {
+            jQuery(select).select2('open');
+        } else {
+            select.focus();
+        }
+    });
+
+    ['discount', 'taxPercent'].forEach(function (id) {
+        document.getElementById(id).addEventListener('input', total);
+    });
+
+    var payFull = document.getElementById('payFull');
+    if (payFull) {
+        payFull.addEventListener('click', function () {
+            document.getElementById('paidNow').value = total().toFixed(2);
+        });
+    }
+
+    total();
+
+    // ---- "+ New item" -------------------------------------------------
+    var modal = document.getElementById('newItemModal');
+    if (modal) {
+        var $modal = jQuery(modal);
+        var field = function (name) { return modal.querySelector('[data-new="' + name + '"]'); };
+        var errors = modal.querySelector('[data-errors]');
+
+        // The row the new item goes into: the one being searched, else the
+        // first row with no item, else a fresh row.
+        function rowForNewItem() {
+            if (targetRow && document.body.contains(targetRow)) return targetRow;
+            var empty = Array.prototype.find.call(lines.querySelectorAll('.acc-line[data-line]'), function (row) {
+                return !row.querySelector('[data-item]').value && !row.querySelector('input[type=text]').value;
+            });
+            if (empty) return empty;
+            document.getElementById('addLine').click();
+            if (window.jQuery && jQuery.fn.select2) jQuery(lines.lastElementChild.querySelector('select')).select2('close');
+            return lines.lastElementChild;
+        }
+
+        function openModal(name) {
+            errors.classList.add('d-none');
+            field('name').value = name || '';
+            field('rate').value = '';
+            field('unit').value = '';
+            field('new_category').value = '';
+            $modal.modal('show');
+        }
+
+        document.getElementById('newItemButton').addEventListener('click', function () {
+            targetRow = null;
+            openModal('');
+        });
+
+        // From an item search that found nothing: carry the typed words over.
+        jQuery(document).on('mousedown', '[data-new-from-search]', function (e) {
+            e.preventDefault();
+            var typed = jQuery('.select2-container--open .select2-search__field').val() || '';
+            if (targetRow) jQuery(targetRow.querySelector('[data-item]')).select2('close');
+            openModal(typed);
+        });
+
+        $modal.on('shown.bs.modal', function () { field('name').focus(); });
+
+        field('category').addEventListener('change', function () {
+            modal.querySelector('[data-new-category-box]').classList.toggle('d-none', this.value !== '__new');
+        });
+
+        modal.querySelector('[data-new-save]').addEventListener('click', function () {
+            var button = this;
+            var category = field('category').value;
+            var body = new FormData();
+            body.append('type', @json($type));
+            body.append('name', field('name').value);
+            body.append('rate', field('rate').value);
+            body.append('unit', field('unit').value);
+            if (category === '__new') {
+                body.append('new_category', field('new_category').value);
+            } else {
+                body.append('account_category_id', category);
+            }
+
+            button.disabled = true;
+            fetch(@json(route('accounts.items.quick')), {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content, 'Accept': 'application/json' },
+                body: body,
+                credentials: 'same-origin'
+            }).then(function (response) {
+                return response.json().then(function (json) { return { ok: response.ok, json: json }; });
+            }).then(function (result) {
+                button.disabled = false;
+                if (!result.ok) {
+                    var messages = result.json.errors ? Object.values(result.json.errors).flat() : [result.json.message || 'Error'];
+                    errors.innerHTML = messages.map(function (m) { return jQuery('<div>').text(m).html(); }).join('<br>');
+                    errors.classList.remove('d-none');
+                    return;
+                }
+
+                var item = result.json;
+
+                // Offer it on every line, and on lines added later.
+                var html = '<option value="' + item.id + '" data-price="' + item.rate + '">' + jQuery('<div>').text(item.label).html() + '</option>';
+                lines.querySelectorAll('[data-item]').forEach(function (select) { select.insertAdjacentHTML('beforeend', html); });
+                template = template.replace('</select>', html + '</select>');
+
+                // A category made here is offered next time too.
+                if (category === '__new') {
+                    var option = new Option(item.category.name, item.category.id, true, true);
+                    field('category').insertBefore(option, field('category').querySelector('[value="__new"]'));
+                    modal.querySelector('[data-new-category-box]').classList.add('d-none');
+                }
+
+                var row = rowForNewItem();
+                var rate = row.querySelector('input[data-rate]');
+                rate.value = '';
+                rate.dataset.auto = '1';
+                jQuery(row.querySelector('[data-item]')).val(String(item.id)).trigger('change');
+
+                $modal.modal('hide');
+                if (window.toastr) toastr.success(@json(__('Item added')));
+            }).catch(function () {
+                button.disabled = false;
+                errors.textContent = @json(__('Could not save. Check your connection and try again.'));
+                errors.classList.remove('d-none');
+            });
+        });
+    }
+})();
+</script>
+@endpush

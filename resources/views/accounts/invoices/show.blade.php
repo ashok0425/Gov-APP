@@ -1,0 +1,132 @@
+@extends('layout.master')
+@php
+    $isIncome = $invoice->type === 'income';
+    // The history, oldest first: the invoice itself, then each payment with
+    // what had been paid and what was still owed after it.
+    $paidSoFar = 0;
+@endphp
+@section('main-content')
+<div class="container-fluid p-0">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap:6px">
+        <h3 class="mb-0">{{ $invoice->number }} @include('accounts.partials.status')</h3>
+        <div>
+            <a href="{{ route('accounts.invoices.print', $invoice) }}" target="_blank" class="btn btn-secondary btn-sm"><i class="fas fa-print"></i> {{ __('Print') }}</a>
+            @can('accounts:edit')
+                <a href="{{ route('accounts.invoices.edit', $invoice) }}" class="btn btn-primary btn-sm"><i class="far fa-edit"></i> {{ __('Edit') }}</a>
+            @endcan
+            @can('accounts:delete')
+                <a href="{{ route('accounts.invoices.destroy', $invoice) }}" class="btn btn-danger btn-sm delete_btn"><i class="fas fa-trash"></i></a>
+            @endcan
+            <a href="{{ route('accounts.invoices.index', ['type' => $invoice->type]) }}" class="btn btn-info btn-sm">{{ __('Back') }}</a>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-xl-8">
+            <div class="card">
+                <div class="card-body">
+                    @include('accounts.invoices.document', ['withHistory' => false])
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-4">
+            <div class="card">
+                <div class="card-header">{{ __('Balance') }}</div>
+                <div class="card-body">
+                    <table class="table table-sm table-borderless mb-3">
+                        <tr><td class="text-muted">{{ __('Total') }}</td><td class="num">{{ money($invoice->total) }}</td></tr>
+                        <tr><td class="text-muted">{{ __('Paid so far') }} ({{ $invoice->payments->count() }})</td><td class="num">{{ money($invoice->paid) }}</td></tr>
+                        <tr class="font-weight-bold" style="font-size:1.1rem">
+                            <td>{{ __('Balance due') }}</td>
+                            <td class="num {{ $invoice->due > 0 ? 'text-danger' : '' }}">{{ money($invoice->due) }}</td>
+                        </tr>
+                    </table>
+                    @if ($invoice->due > 0)
+                        @can('accounts:create')
+                            <button type="button" class="btn btn-success btn-block" data-toggle="modal" data-target="#paymentModal">
+                                <i class="fas fa-money-bill-wave"></i> {{ $isIncome ? __('Receive payment') : __('Make payment') }}
+                            </button>
+                            <small class="text-muted d-block mt-2">{{ __('Pay part now and the rest later — every payment is kept in the invoice history.') }}</small>
+                        @endcan
+                    @else
+                        <div class="alert alert-success mb-0 py-2">{{ __('Fully paid.') }}</div>
+                    @endif
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-body small text-muted">
+                    @if ($invoice->party)
+                        <a href="{{ route('accounts.parties.show', $invoice->party) }}">{{ $invoice->party->name }}</a> — {{ __('Full history & total balance') }}<br>
+                    @endif
+                    @if ($invoice->creator){{ __('Recorded by :name', ['name' => $invoice->creator->name]) }}, @endif
+                    {{ $invoice->created_at->format('Y-m-d H:i') }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">{{ __('Payment history') }}</div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>{{ __('Date') }}</th>
+                        <th>{{ __('Details') }}</th>
+                        <th class="num">{{ __('Amount') }}</th>
+                        <th class="num">{{ __('Paid so far') }}</th>
+                        <th class="num">{{ __('Balance due') }}</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td></td>
+                        <td>{{ $invoice->date->format('Y-m-d') }}</td>
+                        <td><strong>{{ $isIncome ? __('Invoice raised') : __('Bill recorded') }}</strong> — {{ $invoice->number }}</td>
+                        <td class="num">{{ money($invoice->total, false) }}</td>
+                        <td class="num">0.00</td>
+                        <td class="num">{{ money($invoice->total, false) }}</td>
+                        <td></td>
+                    </tr>
+                    @foreach ($invoice->payments as $payment)
+                        @php $paidSoFar += $payment->amount; @endphp
+                        <tr>
+                            <td>{{ $loop->iteration }}</td>
+                            <td class="text-nowrap">{{ $payment->date->format('Y-m-d') }}</td>
+                            <td>
+                                {{ $isIncome ? __('Payment received') : __('Payment made') }} — {{ __(ucfirst($payment->method)) }}
+                                @if ($payment->reference)<small class="text-muted">({{ $payment->reference }})</small>@endif
+                                @if ($payment->note)<br><small class="text-muted">{{ $payment->note }}</small>@endif
+                                <br><small class="text-muted">
+                                    @if ($payment->creator){{ __('Recorded by :name', ['name' => $payment->creator->name]) }}, @endif
+                                    {{ $payment->created_at->format('Y-m-d H:i') }}
+                                </small>
+                            </td>
+                            <td class="num">{{ money($payment->amount, false) }}</td>
+                            <td class="num">{{ money($paidSoFar, false) }}</td>
+                            <td class="num {{ $invoice->total - $paidSoFar > 0.004 ? 'text-danger' : '' }}">{{ money(max(0, $invoice->total - $paidSoFar), false) }}</td>
+                            <td class="text-right">
+                                @can('accounts:delete')
+                                    <a href="{{ route('accounts.payments.destroy', $payment) }}" class="btn btn-sm btn-outline-danger delete_btn" title="{{ __('Remove payment') }}"><i class="fas fa-times"></i></a>
+                                @endcan
+                            </td>
+                        </tr>
+                    @endforeach
+                    @if ($invoice->payments->isEmpty())
+                        <tr><td colspan="7" class="text-center text-muted">{{ __('No payments yet.') }}</td></tr>
+                    @endif
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@if ($invoice->due > 0)
+    @can('accounts:create')
+        @include('accounts.partials.payment-form', ['invoice' => $invoice])
+    @endcan
+@endif
+@endsection

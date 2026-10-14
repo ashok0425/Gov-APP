@@ -4,13 +4,13 @@
         <div class="card">
             <div class="card-header d-flex justify-content-between bg-dark">
                 <div>
-                    <h5 class="card-title text-white">Notifications</h5>
+                    <h5 class="card-title text-white">{{ __('Notifications') }}</h5>
                 </div>
                 <div>
                     @can('notice:create')
                         <a href="{{ route('notices.create') }}" class="btn btn-info btn-sm">
                             <i class="fas fa-plus"></i>
-                            Add Notification
+                            {{ __('Add Notification') }}
                         </a>
                     @endcan
                 </div>
@@ -20,11 +20,11 @@
                     <thead>
                         <tr>
                             <th>#</th>
-                            <th>Image</th>
-                            <th>Title</th>
-                            <th>Sent</th>
-                            <th>Status</th>
-                            <th>Action</th>
+                            <th>{{ __('Image') }}</th>
+                            <th>{{ __('Title') }}</th>
+                            <th>{{ __('Sent') }}</th>
+                            <th>{{ __('Status') }}</th>
+                            <th>{{ __('Action') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -45,14 +45,14 @@
                                     {{ $notice->sent_at?->format('Y-m-d H:i') }}
                                     {{-- The app's badge only counts the last day. --}}
                                     @if ($notice->sent_at && $notice->sent_at->gt(now()->subDay()))
-                                        <span class="badge bg-info">new</span>
+                                        <span class="badge bg-info">{{ __('new') }}</span>
                                     @endif
                                 </td>
                                 <td>
                                     @if ($notice->status)
-                                        <span class="badge bg-success">Published</span>
+                                        <span class="badge bg-success">{{ __('Published') }}</span>
                                     @else
-                                        <span class="badge bg-secondary">Draft</span>
+                                        <span class="badge bg-secondary">{{ __('Draft') }}</span>
                                     @endif
                                 </td>
                                 <td>
@@ -72,7 +72,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="text-center text-muted">No notification yet</td>
+                                <td colspan="6" class="text-center text-muted">{{ __('No notification yet') }}</td>
                             </tr>
                         @endforelse
                     </tbody>

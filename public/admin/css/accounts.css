@@ -1,0 +1,166 @@
+/* ---------------------------------------------------------------- accounts
+   The books' screens use the same cards, tables and buttons as the rest of
+   the admin. This only adds what Bootstrap has no class for: right-aligned
+   money columns, the invoice line grid, the totals box and the printed
+   invoice.                                                                */
+
+.num {
+    text-align: right !important;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.text-income { color: #1f5fb5 !important; }
+.text-expense { color: #b3282d !important; }
+
+/* The figures above a list: plain boxes, label over amount. */
+.acc-figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.acc-figures > div {
+    flex: 1 1 160px;
+    border: 1px solid #dee2e6;
+    border-radius: 4px;
+    padding: 8px 12px;
+    background: #fafbfc;
+}
+
+.acc-figures small {
+    display: block;
+    color: #6c757d;
+}
+
+.acc-figures strong {
+    font-size: 1.15rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.acc-filter .form-control,
+.acc-filter .btn {
+    font-size: 0.85rem;
+}
+
+.acc-filter label {
+    font-size: 0.8rem;
+    color: #6c757d;
+    margin-bottom: 2px;
+}
+
+/* -------------------------------------------------------- invoice form */
+.acc-lines .acc-line {
+    display: grid;
+    grid-template-columns: minmax(170px, 2fr) minmax(150px, 2fr) 80px 110px 110px 38px;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.acc-lines .acc-line-head {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #6c757d;
+    border-bottom: 1px solid #dee2e6;
+    padding-bottom: 4px;
+}
+
+.acc-line-amount {
+    text-align: right;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.acc-totals {
+    margin-left: auto;
+    max-width: 360px;
+}
+
+.acc-totals table td {
+    padding: 5px 8px !important;
+    vertical-align: middle;
+}
+
+.acc-totals input {
+    max-width: 120px;
+    margin-left: auto;
+    text-align: right;
+}
+
+/* ------------------------------------------------------ printed invoice */
+.acc-doc {
+    color: #212529;
+    font-size: 14px;
+}
+
+.acc-doc h2 {
+    font-size: 22px;
+    letter-spacing: 1px;
+    margin: 0;
+}
+
+.acc-doc .doc-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 2px solid #212529;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+}
+
+.acc-doc .sign {
+    display: flex;
+    justify-content: space-between;
+    gap: 40px;
+    margin-top: 60px;
+}
+
+.acc-doc .sign div {
+    flex: 0 1 200px;
+    border-top: 1px solid #6c757d;
+    padding-top: 4px;
+    text-align: center;
+    font-size: 12px;
+    color: #6c757d;
+}
+
+.acc-preview-mark {
+    background: #fff3cd;
+    border: 1px dashed #d39e00;
+    color: #856404;
+    text-align: center;
+    padding: 6px;
+    margin-bottom: 12px;
+    font-size: 13px;
+}
+
+/* ----------------------------------------------------------------- phones */
+@media (max-width: 767.98px) {
+    .acc-figures > div { flex-basis: calc(50% - 5px); }
+    .acc-lines .acc-line-head { display: none; }
+    .acc-lines .acc-line {
+        grid-template-columns: 1fr 1fr 1fr 34px;
+        grid-template-areas:
+            "item item item item"
+            "desc desc desc desc"
+            "qty rate amt del";
+        border: 1px solid #dee2e6;
+        border-radius: 4px;
+        padding: 8px;
+        margin-bottom: 8px;
+    }
+    .acc-line > :nth-child(1) { grid-area: item; }
+    .acc-line > :nth-child(2) { grid-area: desc; }
+    .acc-line > :nth-child(3) { grid-area: qty; }
+    .acc-line > :nth-child(4) { grid-area: rate; }
+    .acc-line > :nth-child(5) { grid-area: amt; }
+    .acc-line > :nth-child(6) { grid-area: del; }
+    .acc-totals { max-width: none; }
+}
+
+@media print {
+    .sidebar, .navbar, .acc-noprint { display: none !important; }
+}

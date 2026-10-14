@@ -65,16 +65,16 @@ $totalUser=App\Models\User::when(!Auth::user()->can('do:anything'),function($que
     @php
     $hour = now()->hour;
     if ($hour < 12) {
-        $greeting = 'Good Morning';
+        $greeting = __('Good Morning');
     } elseif ($hour < 17) {
-        $greeting = 'Good Afternoon';
+        $greeting = __('Good Afternoon');
     } else {
-        $greeting = 'Good Evening';
+        $greeting = __('Good Evening');
     }
 @endphp
 
 <div class="alert alert-success bg-success text-white p-2">
-    {{ $greeting }}  &nbsp;<strong>{{Auth::user()->name}} </strong>, Welcome Back!
+    {{ $greeting }}  &nbsp;<strong>{{Auth::user()->name}} </strong>, {{ __('Welcome Back!') }}
 </div>
 
 
@@ -86,7 +86,7 @@ $totalUser=App\Models\User::when(!Auth::user()->can('do:anything'),function($que
                         <div class="icon-circle mx-auto mb-3">
                             <i class="fas fa-copy fa-2x"></i>
                         </div>
-                        <small class="text-muted h5">Total Posts</small>
+                        <small class="text-muted h5">{{ __('Total Posts') }}</small>
                         <h4 class="fw-bold mt-1 h3">{{$totalBlog}}</h4>
                     </div>
                 </a>
@@ -100,7 +100,7 @@ $totalUser=App\Models\User::when(!Auth::user()->can('do:anything'),function($que
                     <div class="icon-circle mx-auto mb-3">
                         <i class="fas fa-toolbox fa-2x"></i>
                     </div>
-                    <small class="text-muted h5">Draft Posts</small>
+                    <small class="text-muted h5">{{ __('Draft Posts') }}</small>
                     <h4 class="fw-bold mt-1 h3">{{$draftBlog}}</h4>
                 </div>
                 </a>
@@ -114,7 +114,7 @@ $totalUser=App\Models\User::when(!Auth::user()->can('do:anything'),function($que
                     <div class="icon-circle mx-auto mb-3">
                         <i class="fas fa-cogs fa-2x"></i>
                     </div>
-                    <small class="text-muted h5">Publish Posts</small>
+                    <small class="text-muted h5">{{ __('Publish Posts') }}</small>
                     <h4 class="fw-bold mt-1 h3">{{$publishBlog}}</h4>
                 </div>
                 </a>
@@ -132,7 +132,7 @@ $totalUser=App\Models\User::when(!Auth::user()->can('do:anything'),function($que
                     <div class="icon-circle mx-auto mb-3">
                         <i class="fas fa-image fa-2x"></i>
                     </div>
-                    <small class="text-muted h5">Total Banner</small>
+                    <small class="text-muted h5">{{ __('Total Banner') }}</small>
                     <h4 class="fw-bold mt-1 h3">{{$totalBanner}}</h4>
                 </div>
                 </a>
@@ -149,7 +149,7 @@ $totalUser=App\Models\User::when(!Auth::user()->can('do:anything'),function($que
                     <div class="icon-circle mx-auto mb-3">
                         <i class="fas fa-users fa-2x"></i>
                     </div>
-                    <small class="text-muted h5">Total User</small>
+                    <small class="text-muted h5">{{ __('Total User') }}</small>
                     <h4 class="fw-bold mt-1 h3">{{$totalUser}}</h4>
                 </div>
                 </a>
@@ -162,7 +162,7 @@ $totalUser=App\Models\User::when(!Auth::user()->can('do:anything'),function($que
         <div class="col-md-6">
             <div class="card">
                 <div class="card-header">
-                    Recent Post
+                    {{ __('Recent Post') }}
                 </div>
                 <div class="card-body">
                     <table class="table">
@@ -170,8 +170,8 @@ $totalUser=App\Models\User::when(!Auth::user()->can('do:anything'),function($que
                             <th>
                                 #
                             </th>
-                            <th>Title</th>
-                            <th>Thumbnail</th>
+                            <th>{{ __('Title') }}</th>
+                            <th>{{ __('Thumbnail') }}</th>
 
                         </thead>
                         <tbody>

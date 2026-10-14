@@ -4,7 +4,7 @@
   <div class="card">
     <div class="card-header d-flex justify-content-between bg-dark">
         <div>
-          <h5 class="card-title text-white">Edit Page</h5>
+          <h5 class="card-title text-white">{{ __('Edit Page') }}</h5>
         </div>
     </div>
     <div class="card-body">
@@ -13,24 +13,24 @@
           @method('PATCH')
         <div class="row">
             <div class="mb-3 col-md-6">
-                <label class="form-label">Name</label>
+                <label class="form-label">{{ __('Name') }}</label>
                 <input
                   type="text"
                   name="name"
                   class="form-control"
-                  placeholder="page name"
+                  placeholder="{{ __('page name') }}"
                   value="{{ old('name',$page->name) }}"
                   required
                 />
               </div>
 
               <div class="mb-3 col-md-6">
-                <label class="form-label">Slug</label>
+                <label class="form-label">{{ __('Slug') }}</label>
                 <input
                   type="text"
                   name="slug"
                   class="form-control"
-                  placeholder="page slug"
+                  placeholder="{{ __('page slug') }}"
                   value="{{ old('slug',$page->slug) }}"
                   required
                 />
@@ -50,13 +50,13 @@
 
 
               <div class="mb-3 col-md-12  px-5">
-                <label class="form-label">Long Description</label>
+                <label class="form-label">{{ __('Long Description') }}</label>
                 <textarea
                   type="text"
                   name="description"
                   id="summernote"
                   class="form-control"
-                  placeholder="Post Description"
+                  placeholder="{{ __('Post Description') }}"
                   required
                 >{{ old('description',$page->description) }}
                       </textarea
@@ -66,7 +66,7 @@
               </div>
         </div>
   </div>
-        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="submit" class="btn btn-primary">{{ __('Save') }}</button>
       </form>
     </div>
   </div>

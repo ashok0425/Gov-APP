@@ -2,12 +2,28 @@
     <a class="sidebar-toggle d-flex">
         <i class="hamburger align-self-center"></i>
     </a>
-    {{-- fetching all pending order --}}
-
 
   <div class="navbar-collapse collapse">
     <ul class="navbar-nav navbar-align">
 
+      {{-- Language: the session remembers it, SetLocale applies it. --}}
+      <li class="nav-item dropdown">
+                <a class="nav-link dropdown-toggle lang-toggle" href="#" data-toggle="dropdown" title="{{ __('Language') }}">
+                    <i class="fas fa-language"></i>
+                    <span class="text-dark">{{ config('app.admin_locales')[app()->getLocale()] ?? strtoupper(app()->getLocale()) }}</span>
+                </a>
+                <div class="dropdown-menu dropdown-menu-right">
+                    @foreach (config('app.admin_locales') as $code => $name)
+                        <a class="dropdown-item d-flex justify-content-between align-items-center {{ app()->getLocale() === $code ? 'active' : '' }}"
+                           href="{{ route('locale.switch', $code) }}">
+                            {{ $name }}
+                            @if (app()->getLocale() === $code)
+                                <i class="fas fa-check ml-3"></i>
+                            @endif
+                        </a>
+                    @endforeach
+                </div>
+      </li>
 
       <li class="nav-item dropdown">
                 <a
@@ -21,11 +37,11 @@
                 <div class="dropdown-menu dropdown-menu-right">
                     <a class="dropdown-item" href="{{ route('profile') }}">
                         <i class="align-middle mr-1" data-feather="user"></i>
-                        Profile
+                        {{ __('Profile') }}
                     </a>
                     <a class="dropdown-item" href="{{ route('logout') }}">
                         <i class="fas fa-power-off"></i>
-                        Log out
+                        {{ __('Log out') }}
                     </a>
                 </div>
             </li>

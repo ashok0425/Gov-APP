@@ -152,7 +152,7 @@ class CategoryController extends Controller
             ->to($this->returnUrl($request, $this->listRouteFor($category)))
             ->with([
                 'alert-type' => 'success',
-                'message' => $category->levelName().' Added',
+                'message' => __(':level added', ['level' => __($category->levelName())]),
             ]);
     }
 
@@ -216,7 +216,7 @@ class CategoryController extends Controller
             ->to($this->returnUrl($request, $this->listRouteFor($category)))
             ->with([
                 'alert-type' => 'success',
-                'message' => $category->levelName().' updated',
+                'message' => __(':level updated', ['level' => __($category->levelName())]),
             ]);
     }
 
@@ -235,7 +235,7 @@ class CategoryController extends Controller
 
         return redirect()->back()->with([
             'alert-type' => 'success',
-            'message' => 'Category Deleted',
+            'message' => __('Category Deleted'),
         ]);
     }
 

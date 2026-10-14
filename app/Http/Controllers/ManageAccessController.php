@@ -21,7 +21,7 @@ class ManageAccessController extends Controller
         if (!auth()->user()->can('user:view')) {
             $notification = [
                 'alert-type' => 'error',
-                'message' => 'You do not have sufficient permissions.',
+                'message' => __('You do not have sufficient permissions.'),
             ];
             return redirect()->back()->with($notification);
         }
@@ -40,7 +40,7 @@ class ManageAccessController extends Controller
         if (!auth()->user()->can('user:create')) {
             $notification = [
                 'alert-type' => 'error',
-                'message' => 'You do not have sufficient permissions.',
+                'message' => __('You do not have sufficient permissions.'),
             ];
             return redirect()->back()->with($notification);
         }
@@ -115,7 +115,7 @@ class ManageAccessController extends Controller
 
         $notification = [
             'alert-type' => 'success',
-            'message' => 'created successfully',
+            'message' => __('created successfully'),
         ];
         return redirect()->route('access.index')->with($notification);
     }
@@ -209,7 +209,7 @@ class ManageAccessController extends Controller
 
         $notification = [
             'alert-type' => 'success',
-            'message' => 'updated successfully',
+            'message' => __('updated successfully'),
         ];
         return redirect()->route('access.index')->with($notification);
     }
@@ -229,7 +229,7 @@ class ManageAccessController extends Controller
 
         $notification = [
             'alert-type' => 'success',
-            'message' => 'User Deleted',
+            'message' => __('User Deleted'),
         ];
         return redirect()->back()->with($notification);
         return redirect()->route('access.index');
@@ -303,7 +303,7 @@ class ManageAccessController extends Controller
         $user->save();
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Password updated',
+            'message' => __('Password updated'),
         ];
 
         return redirect()->back()->with($notification);
@@ -314,7 +314,7 @@ class ManageAccessController extends Controller
         if (!auth()->user()->can('can:do_anything')) {
             $notification = [
                 'alert-type' => 'error',
-                'message' => 'You do not have sufficient permissions.',
+                'message' => __('You do not have sufficient permissions.'),
             ];
             return redirect()->back()->with($notification);
         }

@@ -1,0 +1,394 @@
+<?php
+
+namespace App\Http\Controllers\Accounts;
+
+use App\Http\Controllers\Accounts\Concerns\GuardsAccounts;
+use App\Http\Controllers\Concerns\ReturnsToList;
+use App\Http\Controllers\Controller;
+use App\Models\AccountCategory;
+use App\Models\AccountItem;
+use App\Models\Invoice;
+use App\Models\InvoiceSetting;
+use App\Models\Party;
+use App\Models\Payment;
+use App\Support\Accounts\Period;
+use App\Support\SimpleXlsx;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Income invoices and expense bills — one controller, ?type= says which.
+ */
+class InvoiceController extends Controller
+{
+    use GuardsAccounts, ReturnsToList;
+
+    public function index(Request $request)
+    {
+        $this->allow('view');
+
+        $type = $this->pick($request->query('type'), Invoice::TYPES);
+        $period = Period::fromRequest($request);
+
+        $invoices = $this->filtered($request, $type, $period)
+            ->with('party')
+            ->orderByDesc('date')->orderByDesc('id')
+            ->paginate(25)->withQueryString();
+
+        $totals = $this->filtered($request, $type, $period)
+            ->selectRaw('COUNT(*) as count, COALESCE(SUM(total), 0) as total, COALESCE(SUM(paid), 0) as paid')
+            ->first();
+
+        $parties = Party::ofType($type === 'expense' ? 'supplier' : 'customer')->orderBy('name')->get(['id', 'name', 'code']);
+        $categories = AccountCategory::ofType($type)->orderBy('name')->get(['id', 'name']);
+
+        return view('accounts.invoices.index', compact('type', 'period', 'invoices', 'totals', 'parties', 'categories'));
+    }
+
+    public function export(Request $request)
+    {
+        $this->allow('view');
+
+        $type = $this->pick($request->query('type'), Invoice::TYPES);
+        $period = Period::fromRequest($request);
+
+        $invoices = $this->filtered($request, $type, $period)
+            ->with(['party', 'lines.category'])
+            ->orderBy('date')->orderBy('id')
+            ->get();
+
+        $rows = $invoices->map(fn ($invoice) => [
+            $invoice->number,
+            $invoice->date->format('Y-m-d'),
+            $invoice->party?->name ?? __('Walk-in'),
+            $invoice->lines->pluck('category.name')->filter()->unique()->implode(', '),
+            $invoice->subtotal, $invoice->discount, $invoice->tax_amount, $invoice->total,
+            $invoice->paid, $invoice->due,
+            __(ucfirst($invoice->status)),
+            $invoice->due_date?->format('Y-m-d'),
+        ]);
+
+        $title = $type === 'expense' ? __('Expenses') : __('Income');
+
+        return (new SimpleXlsx)
+            ->sheet($title, [
+                __('Number'), __('Date'), Party::label($type === 'expense' ? 'supplier' : 'customer'), __('Categories'),
+                __('Subtotal'), __('Discount'), __('Tax'), __('Total'), __('Paid'), __('Due'), __('Status'), __('Due date'),
+            ], $rows, [
+                __('Total'), '', '', '',
+                (float) $invoices->sum('subtotal'), (float) $invoices->sum('discount'), (float) $invoices->sum('tax_amount'),
+                (float) $invoices->sum('total'), (float) $invoices->sum('paid'), (float) $invoices->sum('due'), '', '',
+            ])
+            ->download(str($title)->slug().'-'.str($period->label())->slug().'.xlsx');
+    }
+
+    public function create(Request $request)
+    {
+        $this->allow('create');
+
+        $type = $this->pick($request->query('type'), Invoice::TYPES);
+        $settings = InvoiceSetting::current();
+
+        $invoice = new Invoice([
+            'type' => $type,
+            'party_id' => $request->query('party'),
+            'date' => today(),
+            'due_date' => $settings->default_due_days ? today()->addDays($settings->default_due_days) : null,
+            'tax_percent' => $settings->default_tax_percent,
+        ]);
+        [, $invoice->number] = Invoice::nextNumber($type);
+
+        return view('accounts.invoices.form', $this->formData($invoice));
+    }
+
+    public function store(Request $request)
+    {
+        $this->allow('create');
+
+        $type = $this->pick($request->input('type'), Invoice::TYPES);
+        $data = $this->validated($request, $type);
+
+        $invoice = DB::transaction(function () use ($data, $type, $request) {
+            [$sequence, $number] = Invoice::nextNumber($type);
+
+            $invoice = new Invoice([
+                'type' => $type,
+                'sequence' => $sequence,
+                'number' => $number,
+                'created_by' => Auth::id(),
+            ]);
+
+            $this->fill($invoice, $data);
+
+            // Money handed over on the spot goes in as the first payment.
+            $paidNow = min((float) ($data['paid_now'] ?? 0), $invoice->total);
+            if ($paidNow > 0) {
+                $invoice->payments()->create([
+                    'type' => $type,
+                    'party_id' => $invoice->party_id,
+                    'date' => $invoice->date,
+                    'amount' => $paidNow,
+                    'method' => $data['payment_method'] ?? 'cash',
+                    'reference' => $data['payment_reference'] ?? null,
+                    'created_by' => Auth::id(),
+                ]);
+                $invoice->refreshPaid();
+            }
+
+            return $invoice;
+        });
+
+        // "Save & add another" goes straight back to a blank form.
+        $next = $request->input('after') === 'new'
+            ? route('accounts.invoices.create', ['type' => $type])
+            : route('accounts.invoices.show', $invoice);
+
+        return redirect()->to($next)->with([
+            'alert-type' => 'success',
+            'message' => __(':number saved', ['number' => $invoice->number]),
+        ]);
+    }
+
+    public function show(Invoice $invoice)
+    {
+        $this->allow('view');
+
+        $invoice->load(['party', 'lines.category', 'payments.creator', 'creator']);
+        $settings = InvoiceSetting::current();
+
+        return view('accounts.invoices.show', compact('invoice', 'settings'));
+    }
+
+    /** The print copy: the same invoice, without the admin around it. */
+    public function print(Invoice $invoice)
+    {
+        $this->allow('view');
+
+        $invoice->load(['party', 'lines', 'payments']);
+        $settings = InvoiceSetting::current();
+
+        return view('accounts.invoices.print', compact('invoice', 'settings'));
+    }
+
+    /**
+     * The form as it would print, before anything is saved. Lenient on
+     * purpose: a half-filled form still previews, with what it has.
+     */
+    public function preview(Request $request)
+    {
+        $this->allow('view');
+
+        $type = $this->pick($request->input('type'), Invoice::TYPES);
+        $existing = $request->filled('invoice_id') ? Invoice::find($request->input('invoice_id')) : null;
+
+        $data = $request->only(['party_id', 'date', 'due_date', 'discount', 'tax_percent', 'note']);
+        $data['date'] = $data['date'] ?? today()->toDateString();
+        $data['lines'] = collect($request->input('lines', []))
+            ->filter(fn ($line) => ! empty($line['account_item_id']) || trim($line['description'] ?? '') !== '')
+            ->values()->all();
+
+        [$attributes, $lines] = $this->compute($data);
+
+        $invoice = new Invoice(['type' => $type] + $attributes);
+        $invoice->number = $existing?->number ?? Invoice::nextNumber($type)[1];
+        $invoice->paid = $existing?->paid ?? min((float) $request->input('paid_now', 0), $attributes['total']);
+        $invoice->setRelation('party', Party::find($data['party_id'] ?? null));
+        $invoice->setRelation('lines', $lines->map(fn ($line) => new \App\Models\InvoiceLine($line)));
+        $invoice->setRelation('payments', collect());
+
+        return view('accounts.invoices.print', [
+            'invoice' => $invoice,
+            'settings' => InvoiceSetting::current(),
+            'preview' => true,
+        ]);
+    }
+
+    public function edit(Invoice $invoice)
+    {
+        $this->allow('edit');
+
+        $invoice->load('lines');
+
+        return view('accounts.invoices.form', $this->formData($invoice));
+    }
+
+    public function update(Request $request, Invoice $invoice)
+    {
+        $this->allow('edit');
+
+        $data = $this->validated($request, $invoice->type, $invoice);
+
+        DB::transaction(function () use ($invoice, $data) {
+            $this->fill($invoice, $data);
+
+            // Payments follow their invoice to whichever party it now names.
+            $invoice->payments()->update(['party_id' => $invoice->party_id]);
+        });
+
+        return redirect()->to($this->returnUrl($request, 'accounts.invoices.show', $invoice))->with([
+            'alert-type' => 'success',
+            'message' => __(':number saved', ['number' => $invoice->number]),
+        ]);
+    }
+
+    public function destroy(Invoice $invoice)
+    {
+        $this->allow('delete');
+
+        // Lines and payments go with it (cascade).
+        $invoice->delete();
+
+        return redirect()->route('accounts.invoices.index', ['type' => $invoice->type])->with([
+            'alert-type' => 'success',
+            'message' => __(':number deleted', ['number' => $invoice->number]),
+        ]);
+    }
+
+    protected function formData(Invoice $invoice)
+    {
+        $type = $invoice->type;
+
+        $lines = old('lines', $invoice->exists
+            ? $invoice->lines->map(fn ($line) => $line->only(['account_item_id', 'description', 'quantity', 'rate']))->all()
+            : [['account_item_id' => null, 'description' => '', 'quantity' => 1, 'rate' => 0]]);
+
+        // One flat, searchable list. The category only matters to reports,
+        // so the form never shows it. Items already on this invoice stay
+        // pickable even if they have since been switched off.
+        $items = AccountItem::whereHas('category', fn ($q) => $q->ofType($type)->active())
+            ->where(fn ($q) => $q->active()->orWhereIn('id', collect($lines)->pluck('account_item_id')->filter()))
+            ->orderBy('name')
+            ->get(['id', 'account_category_id', 'name', 'rate', 'unit']);
+
+        $parties = Party::ofType($type === 'expense' ? 'supplier' : 'customer')
+            ->where(fn ($q) => $q->active()->orWhere('id', $invoice->party_id))
+            ->orderBy('name')->get(['id', 'name', 'code', 'phone']);
+
+        return [
+            'invoice' => $invoice,
+            'type' => $type,
+            'items' => $items,
+            // Only for the "+ New item" box, which files the new item somewhere.
+            'categories' => AccountCategory::ofType($type)->active()->orderBy('name')->get(['id', 'name']),
+            'parties' => $parties,
+            'lines' => $lines,
+            'settings' => InvoiceSetting::current(),
+        ];
+    }
+
+    /** Header fields and lines in, totals worked out, lines replaced. */
+    protected function fill(Invoice $invoice, array $data)
+    {
+        [$attributes, $lines] = $this->compute($data);
+
+        $invoice->fill($attributes);
+        $invoice->save();
+
+        $invoice->lines()->delete();
+        $invoice->lines()->createMany($lines->all());
+
+        return $invoice;
+    }
+
+    /** The header attributes and line rows a form's data comes to. */
+    protected function compute(array $data)
+    {
+        $items = AccountItem::whereIn('id', collect($data['lines'])->pluck('account_item_id')->filter())->get()->keyBy('id');
+
+        $lines = collect($data['lines'])->map(function ($line) use ($items) {
+            $item = $items->get($line['account_item_id'] ?? null);
+            $quantity = round((float) ($line['quantity'] ?? 0), 2);
+            $rate = round((float) ($line['rate'] ?? 0), 2);
+
+            return [
+                'account_item_id' => $item?->id,
+                'account_category_id' => $item?->account_category_id,
+                'description' => trim($line['description'] ?? '') ?: ($item?->name ?? ''),
+                'quantity' => $quantity,
+                'rate' => $rate,
+                'amount' => round($quantity * $rate, 2),
+            ];
+        });
+
+        $subtotal = round($lines->sum('amount'), 2);
+        $discount = min(round((float) ($data['discount'] ?? 0), 2), $subtotal);
+        $taxPercent = (float) ($data['tax_percent'] ?? 0);
+        $taxAmount = round(($subtotal - $discount) * $taxPercent / 100, 2);
+
+        return [[
+            'party_id' => ($data['party_id'] ?? null) ?: null,
+            'date' => $data['date'],
+            'due_date' => ($data['due_date'] ?? null) ?: null,
+            'note' => $data['note'] ?? null,
+            'subtotal' => $subtotal,
+            'discount' => $discount,
+            'tax_percent' => $taxPercent,
+            'tax_amount' => $taxAmount,
+            'total' => round($subtotal - $discount + $taxAmount, 2),
+        ], $lines];
+    }
+
+    protected function validated(Request $request, $type, ?Invoice $invoice = null)
+    {
+        // Rows the form left completely blank are not lines.
+        $request->merge([
+            'lines' => collect($request->input('lines', []))
+                ->filter(fn ($line) => ! empty($line['account_item_id']) || trim($line['description'] ?? '') !== '')
+                ->values()->all(),
+        ]);
+
+        $data = $request->validate([
+            'party_id' => ['nullable', Rule::exists('parties', 'id')->where('type', $type === 'expense' ? 'supplier' : 'customer')],
+            'date' => 'required|date',
+            'due_date' => 'nullable|date|after_or_equal:date',
+            'discount' => 'nullable|numeric|min:0',
+            'tax_percent' => 'nullable|numeric|min:0|max:100',
+            'note' => 'nullable|string',
+            'lines' => 'required|array|min:1',
+            'lines.*.account_item_id' => 'nullable|exists:account_items,id',
+            'lines.*.description' => 'nullable|string|max:255',
+            'lines.*.quantity' => 'required|numeric|min:0.01',
+            'lines.*.rate' => 'required|numeric|min:0',
+            'paid_now' => 'nullable|numeric|min:0',
+            'payment_method' => ['nullable', Rule::in(Payment::METHODS)],
+            'payment_reference' => 'nullable|string|max:100',
+        ], [
+            'lines.required' => __('Add at least one line.'),
+        ]);
+
+        // An invoice cannot shrink below what has already been paid on it.
+        if ($invoice && $invoice->paid > 0) {
+            $subtotal = collect($data['lines'])->sum(fn ($l) => round($l['quantity'] * $l['rate'], 2));
+            $discount = min((float) ($data['discount'] ?? 0), $subtotal);
+            $total = round(($subtotal - $discount) * (1 + ($data['tax_percent'] ?? 0) / 100), 2);
+
+            if ($total + 0.001 < $invoice->paid) {
+                throw ValidationException::withMessages([
+                    'lines' => __('The total cannot be less than the :paid already paid. Remove a payment first.', ['paid' => money($invoice->paid)]),
+                ]);
+            }
+        }
+
+        return $data;
+    }
+
+    protected function filtered(Request $request, $type, Period $period)
+    {
+        $search = trim((string) $request->query('q'));
+
+        return $period->apply(Invoice::ofType($type))
+            ->when($request->filled('party'), fn ($q) => $q->where('party_id', $request->query('party')))
+            ->when($request->filled('category'), fn ($q) => $q->whereHas('lines', fn ($l) => $l->where('account_category_id', $request->query('category'))))
+            ->when($request->filled('status'), fn ($q) => $q->withStatus($request->query('status')))
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('number', 'like', "%{$search}%")
+                        ->orWhere('note', 'like', "%{$search}%")
+                        ->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%{$search}%"));
+                });
+            });
+    }
+}

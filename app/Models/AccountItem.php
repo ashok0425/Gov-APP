@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * One thing that is sold or paid for under a category — "Grade 5 monthly
+ * fee", "Electricity bill". Its rate prefills an invoice line.
+ */
+class AccountItem extends Model
+{
+    protected $fillable = ['account_category_id', 'name', 'rate', 'unit', 'description', 'status'];
+
+    protected $casts = [
+        'rate' => 'float',
+        'status' => 'boolean',
+    ];
+
+    public function category()
+    {
+        return $this->belongsTo(AccountCategory::class, 'account_category_id');
+    }
+
+    public function scopeActive($query)
+    {
+        return $query->where('status', 1);
+    }
+}

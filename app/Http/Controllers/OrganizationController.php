@@ -60,7 +60,7 @@ class OrganizationController extends Controller
 
         return redirect()->route('organizations.index')->with([
             'alert-type' => 'success',
-            'message' => 'Organization Added',
+            'message' => __('Organization Added'),
         ]);
     }
 
@@ -106,7 +106,7 @@ class OrganizationController extends Controller
 
         return redirect()->route('organizations.index')->with([
             'alert-type' => 'success',
-            'message' => 'Organization updated',
+            'message' => __('Organization updated'),
         ]);
     }
 
@@ -123,7 +123,7 @@ class OrganizationController extends Controller
 
         return redirect()->back()->with([
             'alert-type' => 'success',
-            'message' => 'Organization Deleted',
+            'message' => __('Organization Deleted'),
         ]);
     }
 

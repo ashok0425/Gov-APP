@@ -53,13 +53,13 @@
                 var forced = pinned && level === 0 && options.length === 1;
                 if (forced) wanted = options[0].id;
                 var label = select.querySelector('option[value=""]');
-                var blank = label ? label.textContent : 'select';
+                var blank = label ? label.textContent : @json(__('select'));
 
                 select.innerHTML = '';
 
                 var empty = document.createElement('option');
                 empty.value = '';
-                empty.textContent = options.length ? blank : 'none';
+                empty.textContent = options.length ? blank : @json(__('none'));
                 select.appendChild(empty);
 
                 options.forEach(function (node) {
@@ -108,7 +108,7 @@
 
                 $select.select2({
                     width: '100%',
-                    placeholder: select.dataset.placeholder || 'select',
+                    placeholder: select.dataset.placeholder || @json(__('select')),
                 });
             }
 

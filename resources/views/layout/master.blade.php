@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
         <meta charset="utf-8" />
         <meta http-equiv="X-UA-Compatible" content="IE=edge" />
@@ -22,7 +22,9 @@
         {{-- custom css --}}
         <link href="{{ asset('admin/css/app.css') }}" rel="stylesheet" />
         {{-- brand palette, after the theme so it wins --}}
-        <link href="{{ asset('admin/css/brand.css') }}?v=7" rel="stylesheet" />
+        <link href="{{ asset('admin/css/brand.css') }}?v=8" rel="stylesheet" />
+        {{-- the accounts screens, and anything else that wants its cards --}}
+        <link href="{{ asset('admin/css/accounts.css') }}?v=2" rel="stylesheet" />
         {{-- toastr --}}
         <link
             rel="stylesheet"
@@ -71,7 +73,7 @@
         }
 
         .file-upload-wrapper:before {
-            content: 'Choose file';
+            content: '{{ __('Choose file') }}';
             position: absolute;
             top: 0;
             right: 0;
@@ -167,7 +169,7 @@
       <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title" id="deleteModalTitle">Are you sure you want to delete this item ?</h5>
+            <h5 class="modal-title" id="deleteModalTitle">{{ __('Are you sure you want to delete this item?') }}</h5>
             <button type="button" class="close" data-dismiss="modal" aria-label="Close">
               <span aria-hidden="true">&times;</span>
             </button>
@@ -176,8 +178,8 @@
          <form action="" method="post" id="delete_form" class="text-right">
           @method('DELETE')
           @csrf
-            <button type="button" class="btn btn-secondary btn-rounded"  data-dismiss="modal">&nbsp; No &nbsp;</button>
-            <button  class="btn btn-primary btn-rounded">&nbsp; Yes &nbsp;</button>
+            <button type="button" class="btn btn-secondary btn-rounded"  data-dismiss="modal">&nbsp; {{ __('No') }} &nbsp;</button>
+            <button  class="btn btn-primary btn-rounded">&nbsp; {{ __('Yes') }} &nbsp;</button>
           </form>
           </div>
         </div>
@@ -281,7 +283,7 @@
                               el.value = editor.getData();
                               if (!el.value.trim()) {
                                   e.preventDefault();
-                                  alert('Please fill in the description.');
+                                  alert(@json(__('Please fill in the description.')));
                               }
                           });
                       }

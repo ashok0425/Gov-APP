@@ -52,7 +52,7 @@ class PageController extends Controller
 
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Page  Added',
+            'message' => __('Page Added'),
 
         ];
 
@@ -89,7 +89,7 @@ class PageController extends Controller
 
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Page  updated',
+            'message' => __('Page updated'),
 
         ];
 
@@ -107,7 +107,7 @@ class PageController extends Controller
         $page->delete();
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Page  Deleted',
+            'message' => __('Page Deleted'),
         ];
 
         return redirect()->route('pages.index')->with($notification);

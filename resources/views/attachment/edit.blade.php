@@ -3,7 +3,7 @@
     <div class="card">
         <div class="card-header d-flex justify-content-between bg-dark">
             <div>
-                <h5 class="card-title text-white">Edit Attachment</h5>
+                <h5 class="card-title text-white">{{ __('Edit Attachment') }}</h5>
             </div>
         </div>
 
@@ -17,12 +17,12 @@
                 @method('PATCH')
                 <div class="row">
                     <div class="mb-3 col-md-4">
-                        <label class="form-label">Attachment</label>
+                        <label class="form-label">{{ __('Attachment') }}</label>
                         <input
                             type="text"
                             name="title"
                             class="form-control"
-                            placeholder="Title"
+                            placeholder="{{ __('Title') }}"
                             value="{{ $attachment->title }}"
                         />
                     </div>
@@ -40,8 +40,8 @@
                         </select>
                     </div> --}}
                     <div class="mb-3 col-md-4">
-                        <label class="form-label">Attachment</label>
-                        <div class="file-upload-wrapper" data-text="Select your file!">
+                        <label class="form-label">{{ __('Attachment') }}</label>
+                        <div class="file-upload-wrapper" data-text="{{ __('Select your file!') }}">
                             <input
                                 name="thumbnail"
                                 type="file"
@@ -57,7 +57,7 @@
                         />
                     </div>
                 </div>
-                <button type="submit" class="btn btn-primary">update</button>
+                <button type="submit" class="btn btn-primary">{{ __('Update') }}</button>
             </form>
         </div>
     </div>

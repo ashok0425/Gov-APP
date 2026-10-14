@@ -34,17 +34,17 @@
     @if ($organizations)
         <div class="mb-3 col-md-{{ $columns }}">
             <label class="form-label">
-                Organization
+                {{ __('Organization') }}
                 @if ($requiredDepth === 0)
-                    <small class="text-info">(optional)</small>
+                    <small class="text-info">{{ __('(optional)') }}</small>
                 @endif
             </label>
 
             <select name="organization"
                     class="form-control form-select cascade-organization"
-                    data-placeholder="select organization"
+                    data-placeholder="{{ __('select organization') }}"
                     {{ $requiredDepth > 0 ? 'required' : '' }}>
-                <option value="">select organization</option>
+                <option value="">{{ __('select organization') }}</option>
                 @foreach ($organizations as $cascadeOrganization)
                     <option value="{{ $cascadeOrganization->id }}"
                         {{ (string) $selectedOrganization === (string) $cascadeOrganization->id ? 'selected' : '' }}>
@@ -57,9 +57,9 @@
     @foreach ($names as $index => $name)
         <div class="mb-3 col-md-{{ $columns }}">
             <label class="form-label">
-                {{ $labels[$index + 1] }}
+                {{ __($labels[$index + 1]) }}
                 @if ($index >= $requiredDepth)
-                    <small class="text-info">(optional)</small>
+                    <small class="text-info">{{ __('(optional)') }}</small>
                 @endif
             </label>
 
@@ -67,9 +67,9 @@
                     class="form-control form-select cascade-level"
                     data-level="{{ $index }}"
                     data-selected="{{ old($name, $selected->get($index)) }}"
-                    data-placeholder="select {{ $labels[$index + 1] }}"
+                    data-placeholder="{{ __('select :item', ['item' => __($labels[$index + 1])]) }}"
                     {{ $index < $requiredDepth ? 'required' : '' }}>
-                <option value="">select {{ $labels[$index + 1] }}</option>
+                <option value="">{{ __('select :item', ['item' => __($labels[$index + 1])]) }}</option>
             </select>
         </div>
     @endforeach

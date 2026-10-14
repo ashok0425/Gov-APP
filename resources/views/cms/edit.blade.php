@@ -5,7 +5,7 @@
     <div class="card-header d-flex justify-content-between bg-dark">
         <div>
             <h5 class="card-title text-white">
-                Cms info
+                {{ __('Cms info') }}
             </h5>
         </div>
 
@@ -22,55 +22,55 @@
           <div class="row">
             <div class="col-md-6">
               <div class="mb-3">
-                <label class="form-label">Meta Title</label>
+                <label class="form-label">{{ __('Meta Title') }}</label>
                 <input
                   type="text"
                   name="meta_title"
                   class="form-control"
-                  placeholder="Meta title"
+                  placeholder="{{ __('Meta Title') }}"
                   value="{{ $cms->meta_title }}"
                 />
               </div>
             </div>
             <div class="col-md-6">
               <div class="mb-3">
-                <label class="form-label">Meta Keyword</label>
+                <label class="form-label">{{ __('Meta Keyword') }}</label>
                 <input
                   type="text"
                   name="meta_keyword"
                   class="form-control"
-                  placeholder="Meta Keyword"
+                  placeholder="{{ __('Meta Keyword') }}"
                   value="{{ $cms->meta_keyword }}"
                 />
               </div>
             </div>
             <div class="col-md-6">
               <div class="mb-3">
-                <label class="form-label">Meta Description</label>
+                <label class="form-label">{{ __('Meta Description') }}</label>
                 <input
                   type="text"
                   name="meta_description"
                   class="form-control"
-                  placeholder="Meta Description"
+                  placeholder="{{ __('Meta Description') }}"
                   value="{{ $cms->meta_description }}"
                 />
               </div>
             </div>
             <div class="col-md-6">
               <div class="mb-3">
-                <label class="form-label">Url</label>
+                <label class="form-label">{{ __('URL') }}</label>
                 <input
                   type="url"
                   name="url"
                   class="form-control"
-                  placeholder="cms url"
+                  placeholder="{{ __('CMS URL') }}"
                   value="{{ $cms->url }}"
                 />
               </div>
             </div>
             <div class="mb-3 col-md-6">
-              <label class="form-label">Logo</label>
-              <div class="file-upload-wrapper" data-text="Select your file!">
+              <label class="form-label">{{ __('Logo') }}</label>
+              <div class="file-upload-wrapper" data-text="{{ __('Select your file!') }}">
                 <input name="logo" type="file" class="file-upload-field" value="" />
               </div>
               <br />
@@ -78,23 +78,21 @@
             </div>
 
             <div class="mb-3  col-md-6">
-              <label class="form-label">Fevicon</label>
-              <div class="file-upload-wrapper" data-text="Select your file!">
+              <label class="form-label">{{ __('Favicon') }}</label>
+              <div class="file-upload-wrapper" data-text="{{ __('Select your file!') }}">
                 <input name="fevicon" type="file" class="file-upload-field" value="" />
               </div>
               <br />
               <img src="{{ getImage($cms->fevicon) }}" width="70" alt="" />
             </div>
             <div class="mb-3 col-md-12">
-              <label class="form-label">App Header Banner</label>
-              <div class="file-upload-wrapper" data-text="Select your file!">
+              <label class="form-label">{{ __('App Header Banner') }}</label>
+              <div class="file-upload-wrapper" data-text="{{ __('Select your file!') }}">
                 <input name="header_banner" type="file" class="file-upload-field"
                        accept=".jpg,.jpeg,.png,.webp,.gif" />
               </div>
               <small class="text-info d-block">
-                The strip across the top of the app's Home, Notices and Hello screens.
-                Upload it at 900&times;150 — it shows centered at half that size.
-                Animated GIF is fine. Leave empty to keep the current one.
+                {{ __("The strip across the top of the app's Home, Notices and Hello screens. Upload it at 900×150 — it shows centered at half that size. Animated GIF is fine. Leave empty to keep the current one.") }}
               </small>
               <br />
               <img src="{{ $cms->header_banner ? getImage($cms->header_banner) : asset('mobile/img/mainbanner.gif') }}"
@@ -103,7 +101,7 @@
 
             <div class="col-md-6">
               <div class="mb-3">
-                <label class="form-label">Address</label>
+                <label class="form-label">{{ __('Address') }}</label>
                 <input
                   type="text"
                   name="address"
@@ -115,7 +113,7 @@
 
             <div class="col-md-6">
               <div class="mb-3">
-                <label class="form-label">Email Address 1</label>
+                <label class="form-label">{{ __('Email Address 1') }}</label>
                 <input
                   type="email"
                   name="email1"
@@ -127,7 +125,7 @@
 
             <div class="col-md-6">
               <div class="mb-3">
-                <label class="form-label">Phone 1</label>
+                <label class="form-label">{{ __('Phone 1') }}</label>
                 <input
                   type="text"
                   name="phone1"
@@ -140,7 +138,7 @@
 
             <div class="col-md-6">
                 <div class="mb-3">
-                  <label class="form-label">Email Address 2</label>
+                  <label class="form-label">{{ __('Email Address 2') }}</label>
                   <input
                     type="email"
                     name="email2"
@@ -152,7 +150,7 @@
 
               <div class="col-md-6">
                 <div class="mb-3">
-                  <label class="form-label">Phone 2</label>
+                  <label class="form-label">{{ __('Phone 2') }}</label>
                   <input
                     type="text"
                     name="phone2"
@@ -217,16 +215,15 @@
                   <input type="checkbox" name="show_palika" value="1" style="transform: scale(1.5)"
                     {{ $cms->show_palika ? 'checked' : '' }}>
                   <span class="mx-3">
-                    Show Palika section in the app
+                    {{ __('Show Palika section in the app') }}
                     <small class="text-info d-block">
-                      When off, the Palika list is hidden from the mobile app. When on, it appears
-                      on the app's Settings screen.
+                      {{ __("When off, the Palika list is hidden from the mobile app. When on, it appears on the app's Settings screen.") }}
                     </small>
                   </span>
                 </label>
               </div>
 
-                            <input type="submit" value="update" class="btn btn-block btn-info" />
+                            <input type="submit" value="{{ __('Update') }}" class="btn btn-block btn-info" />
                         </div>
                     </div>
                 </form>

@@ -4,7 +4,7 @@
         <form action="" class="mb-3 card">
             <div class="row card-body">
                 <div class="col-md-5 mb-2">
-                    <input type="search" name="keyword" class="form-control" placeholder="search by name"
+                    <input type="search" name="keyword" class="form-control" placeholder="{{ __('Search by name') }}"
                            value="{{ request()->query('keyword') }}">
                 </div>
                 <div class="col-md-1">
@@ -16,19 +16,19 @@
         <div class="card">
             <div class="card-header d-flex justify-content-between bg-dark">
                 <div>
-                    <h5 class="card-title text-white">Organization List</h5>
+                    <h5 class="card-title text-white">{{ __('Organization List') }}</h5>
                 </div>
                 <div class="btn-group" role="group">
                     @can('organization:edit')
                         <a href="{{ route('organizations.reorder.page') }}" class="btn btn-secondary btn-sm">
                             <i class="fas fa-sort"></i>
-                            Reorder
+                            {{ __('Reorder') }}
                         </a>
                     @endcan
                     @can('organization:create')
                         <a href="{{ route('organizations.create') }}" class="btn btn-info btn-sm">
                             <i class="fas fa-plus"></i>
-                            Add Organization
+                            {{ __('Add Organization') }}
                         </a>
                     @endcan
                 </div>
@@ -39,11 +39,11 @@
                     <thead>
                         <tr>
                             <th>#</th>
-                            <th>Name</th>
-                            <th>Categories</th>
-                            <th>Thumbnail</th>
-                            <th>Status</th>
-                            <th>Action</th>
+                            <th>{{ __('Name') }}</th>
+                            <th>{{ __('Categories') }}</th>
+                            <th>{{ __('Thumbnail') }}</th>
+                            <th>{{ __('Status') }}</th>
+                            <th>{{ __('Action') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -59,9 +59,9 @@
                                 </td>
                                 <td>
                                     @if ($organization->status == 1)
-                                        <a class="badge bg-success">Publish</a>
+                                        <a class="badge bg-success">{{ __('Publish') }}</a>
                                     @else
-                                        <a class="badge bg-danger">Draft</a>
+                                        <a class="badge bg-danger">{{ __('Draft') }}</a>
                                     @endif
                                 </td>
                                 <td>
@@ -83,7 +83,7 @@
                         @empty
                             <tr>
                                 <td colspan="6" class="text-center">
-                                    No organization yet — use <b>Add Organization</b> to create one.
+                                    {!! __('No organization yet — use :button to create one.', ['button' => '<b>'.e(__('Add Organization')).'</b>']) !!}
                                 </td>
                             </tr>
                         @endforelse

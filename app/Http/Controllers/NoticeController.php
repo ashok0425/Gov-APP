@@ -51,7 +51,7 @@ class NoticeController extends Controller
 
         return redirect()->route('notices.index')->with([
             'alert-type' => 'success',
-            'message' => 'Notification added',
+            'message' => __('Notification added'),
         ]);
     }
 
@@ -89,7 +89,7 @@ class NoticeController extends Controller
 
         return redirect()->to($this->returnUrl($request, 'notices.index'))->with([
             'alert-type' => 'success',
-            'message' => 'Notification updated',
+            'message' => __('Notification updated'),
         ]);
     }
 
@@ -109,7 +109,7 @@ class NoticeController extends Controller
 
         return redirect()->route('notices.index')->with([
             'alert-type' => 'success',
-            'message' => 'Notification deleted',
+            'message' => __('Notification deleted'),
         ]);
     }
 

@@ -3,13 +3,13 @@
         <div class="modal-dialog modal-center">
           <div class="modal-content">
             <div class="modal-header">
-              <h5 class="modal-title" id="mobileModalLabel">View in Mobile</h5>
+              <h5 class="modal-title" id="mobileModalLabel">{{ __('View in Mobile') }}</h5>
             </div>
             <div class="modal-body">
-              Please view this content on a mobile device for the best experience.
+              {{ __('Please view this content on a mobile device for the best experience.') }}
             </div>
             <div class="modal-footer">
-              <button type="button" class="btn btn-success" id="saveBtn">ok</button>
+              <button type="button" class="btn btn-success" id="saveBtn">{{ __('OK') }}</button>
             </div>
           </div>
         </div>
@@ -36,7 +36,7 @@
 
     document.getElementById('saveBtn').addEventListener('click', function() {
         // Simulate switching to a mobile view
-        alert('Switching to mobile view...');
+        alert(@json(__('Switching to mobile view...')));
         const currentUrl = window.location.href;
 
         window.open(currentUrl, 'Mobile View', 'width=375,height=812');

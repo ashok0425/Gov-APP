@@ -71,14 +71,14 @@
             var btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'pw-toggle';
-            btn.setAttribute('aria-label', 'Show password');
+            btn.setAttribute('aria-label', @json(__('Show password')));
             btn.innerHTML = EYE;
 
             btn.addEventListener('click', function () {
                 var shown = input.type === 'text';
                 input.type = shown ? 'password' : 'text';
                 btn.classList.toggle('is-shown', !shown);
-                btn.setAttribute('aria-label', shown ? 'Show password' : 'Hide password');
+                btn.setAttribute('aria-label', shown ? @json(__('Show password')) : @json(__('Hide password')));
                 input.focus();
             });
 

@@ -112,10 +112,10 @@ $V3 = date('M', strtotime('-2 month'));
     window.onload = function () {
         var chart1 = new CanvasJS.Chart('chartContainer1', {
             title: {
-                text: "User Report of First 3 Month's",
+                text: @json(__("User Report of First 3 Month's")),
             },
             axisY: {
-                title: 'Number of user',
+                title: @json(__('Number of user')),
             },
             data: [
                 {
@@ -132,10 +132,10 @@ $V3 = date('M', strtotime('-2 month'));
 
         var chart2 = new CanvasJS.Chart('chartContainer2', {
             title: {
-                text: "Order Graph's of Current week",
+                text: @json(__("Order Graph's of Current week")),
             },
             axisY: {
-                title: 'Orders Number',
+                title: @json(__('Orders Number')),
             },
             data: [
                 {
@@ -156,10 +156,10 @@ $V3 = date('M', strtotime('-2 month'));
 
         var chart3 = new CanvasJS.Chart('chartContainer3', {
             title: {
-                text: "Order Graph's of Current week",
+                text: @json(__("Order Graph's of Current week")),
             },
             axisY: {
-                title: 'Orders Number',
+                title: @json(__('Orders Number')),
             },
             data: [
                 {
@@ -182,10 +182,10 @@ $V3 = date('M', strtotime('-2 month'));
 
         var chart4 = new CanvasJS.Chart('chartContainer4', {
             title: {
-                text: "Vendor Report of First 3 Month's",
+                text: @json(__("Vendor Report of First 3 Month's")),
             },
             axisY: {
-                title: 'Number of vendor',
+                title: @json(__('Number of vendor')),
             },
             data: [
                 {

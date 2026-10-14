@@ -4,7 +4,7 @@
         <div class="card">
             <div class="card-header d-flex justify-content-between bg-dark">
                 <div>
-                    <h5 class="card-title text-white">Add New User</h5>
+                    <h5 class="card-title text-white">{{ __('Add New User') }}</h5>
                 </div>
                 <div>
 
@@ -17,7 +17,7 @@
                         <div class="row align-items-center">
                             <div class="col-md-4 mb-3">
                                 <div class="form-group">
-                                    <label class="col-form-label">Enter name <span class="text-danger">*</span></label>
+                                    <label class="col-form-label">{{ __('Enter name') }} <span class="text-danger">*</span></label>
                                     <div class="">
                                         <input type="text" value="{{ old('name') }}" class="form-control"
                                             name="name">
@@ -31,7 +31,7 @@
 
                             <div class="col-md-4 mb-3">
                                 <div class="form-group">
-                                    <label class="col-form-label">Enter email <span class="text-danger">*</span></label>
+                                    <label class="col-form-label">{{ __('Enter email') }} <span class="text-danger">*</span></label>
                                     <div class="">
                                         <input type="text" value="{{ old('email') }}" class="form-control"
                                             name="email">
@@ -44,7 +44,7 @@
                             </div>
                             <div class="col-md-4 mb-3">
                                 <div class="form-group">
-                                    <label class="col-form-label">Enter Phone <span class="text-danger">*</span></label>
+                                    <label class="col-form-label">{{ __('Enter Phone') }} <span class="text-danger">*</span></label>
                                     <div class="">
                                         <input type="number" value="{{ old('phone') }}" class="form-control"
                                             name="phone">
@@ -57,7 +57,7 @@
                             </div>
 
                         <div class="form-group col-md-4 mb-3">
-                            <label class="col-form-label">Enter password <span class="text-danger">*</span></label>
+                            <label class="col-form-label">{{ __('Enter password') }} <span class="text-danger">*</span></label>
                             <div class="">
                                 <input type="text" value="{{ old('password') }}" class="form-control" name="password">
 
@@ -68,11 +68,9 @@
                         </div>
 
                         <div class="col-12">
-                            <h5 class="mt-2">Category access</h5>
+                            <h5 class="mt-2">{{ __('Category access') }}</h5>
                             <p class="text-muted small mb-2">
-                                Pin this employee to any number of categories, subcategories, children or
-                                grandchildren — they will only see and add posts under those. Leave empty to
-                                allow the whole menu.
+                                {{ __('Pin this employee to any number of categories, subcategories, children or grandchildren — they will only see and add posts under those. Leave empty to allow the whole menu.') }}
                             </p>
                             @error('category')
                                 <span class="error-msg d-block mb-2">{{ $message }}</span>
@@ -86,19 +84,19 @@
 
                         @can('do:anything')
                     <div class="mb-3 col-md-3">
-                        <label class="form-label">Status</label>
+                        <label class="form-label">{{ __('Status') }}</label>
                         <select name="status" id="" class="form-control form-select">
-                            <option value="1" {{old('status')==1?'selected':''}}>Publish</option>
-                            <option value="0" {{old('status')==0?'selected':''}}>Draft</option>
+                            <option value="1" {{old('status')==1?'selected':''}}>{{ __('Publish') }}</option>
+                            <option value="0" {{old('status')==0?'selected':''}}>{{ __('Draft') }}</option>
                         </select>
                     </div>
 
                        <div class="form-group col-md-3 mb-3 mb-3">
-                        <label><input  name="role" type="radio" style="transform: scale(2)" value="1"><span class="mx-3">Super Admin</span></label>
+                        <label><input  name="role" type="radio" style="transform: scale(2)" value="1"><span class="mx-3">{{ __('Super Admin') }}</span></label>
                     </div>
 
                        <div class="form-group col-md-3 mb-3 mb-3">
-                        <label><input name="role" type="radio" style="transform: scale(2)" value="2"><span class="mx-3">Admin</span></label>
+                        <label><input name="role" type="radio" style="transform: scale(2)" value="2"><span class="mx-3">{{ __('Admin') }}</span></label>
                     </div>
                     @endcan
 
@@ -106,7 +104,7 @@
 
                         <div class="form-group">
                             <label class="col-form-label">
-                                <h3>Permissions <span class="text-danger">*</span></h3>
+                                <h3>{{ __('Permissions') }} <span class="text-danger">*</span></h3>
                             </label>
                                 @foreach ($permissionMap as $key => $permission)
                                 <h5 class="mb-0 mt-3">{{Str::headline(Str::replace('_',' ',$key)) }}</h5>
@@ -129,11 +127,11 @@
 
                                             </span></label>
                                             @if ($item == 'others:miscellaneous')
-                                            (Contributions, Subscriptions)
+                                            ({{ __('Contributions, Subscriptions') }})
                                         @endif
 
                                         @if ($item == 'others:content_management')
-                                            (Pages, News, Faqs, Blog)
+                                            ({{ __('Pages, News, Faqs, Blog') }})
                                         @endif
                                     </div>
                                     @endforeach
@@ -142,7 +140,7 @@
 
                         </div>
 
-                        <button class="btn btn-primary mt-4">Save</button>
+                        <button class="btn btn-primary mt-4">{{ __('Save') }}</button>
                     </form>
                 </div>
             </div>

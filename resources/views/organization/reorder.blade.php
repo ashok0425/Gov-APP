@@ -6,20 +6,19 @@
         <div class="card">
             <div class="card-header d-flex justify-content-between bg-dark">
                 <div>
-                    <h5 class="card-title text-white">Reorder Organizations</h5>
+                    <h5 class="card-title text-white">{{ __('Reorder Organizations') }}</h5>
                 </div>
                 <div>
                     <a href="{{ route('organizations.index') }}" class="btn btn-light btn-sm">
                         <i class="fas fa-arrow-left"></i>
-                        Back to list
+                        {{ __('Back to list') }}
                     </a>
                 </div>
             </div>
 
             <div class="card-body">
                 <p class="text-muted">
-                    Drag the <i class="fas fa-grip-vertical"></i> handle to move a row. The order is saved
-                    as soon as you drop it.
+                    {!! __('Drag the :icon handle to move a row. The order is saved as soon as you drop it.', ['icon' => '<i class="fas fa-grip-vertical"></i>']) !!}
                 </p>
 
                 <table class="table table-responsive-sm">
@@ -27,15 +26,15 @@
                         <tr>
                             <th></th>
                             <th>#</th>
-                            <th>Name</th>
-                            <th>Thumbnail</th>
-                            <th>Status</th>
+                            <th>{{ __('Name') }}</th>
+                            <th>{{ __('Thumbnail') }}</th>
+                            <th>{{ __('Status') }}</th>
                         </tr>
                     </thead>
                     <tbody data-sortable-list>
                         @forelse ($organizations as $organization)
                             <tr data-id="{{ $organization->id }}">
-                                <td class="drag-handle" style="cursor: grab" title="drag to reorder">
+                                <td class="drag-handle" style="cursor: grab" title="{{ __('Drag to reorder') }}">
                                     <i class="fas fa-grip-vertical text-muted"></i>
                                 </td>
                                 <td class="row-number">{{ $loop->iteration }}</td>
@@ -45,15 +44,15 @@
                                 </td>
                                 <td>
                                     @if ($organization->status == 1)
-                                        <span class="badge bg-success">Publish</span>
+                                        <span class="badge bg-success">{{ __('Publish') }}</span>
                                     @else
-                                        <span class="badge bg-danger">Draft</span>
+                                        <span class="badge bg-danger">{{ __('Draft') }}</span>
                                     @endif
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="text-center">Nothing to order yet.</td>
+                                <td colspan="5" class="text-center">{{ __('Nothing to order yet.') }}</td>
                             </tr>
                         @endforelse
                     </tbody>

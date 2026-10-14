@@ -3,7 +3,7 @@
     <div class="card">
         <div class="card-header d-flex justify-content-between bg-dark">
             <div>
-                <h5 class="card-title text-white">Add New Post</h5>
+                <h5 class="card-title text-white">{{ __('Add New Post') }}</h5>
             </div>
         </div>
         <div class="card-body">
@@ -16,12 +16,12 @@
 
                 <div class="row">
                     <div class="mb-3 col-md-4">
-                        <label class="form-label">Title</label>
+                        <label class="form-label">{{ __('Title') }}</label>
                         <input
                             type="text"
                             name="title"
                             class="form-control"
-                            placeholder="Post title"
+                            placeholder="{{ __('Post title') }}"
                             value="{{ old('title') }}"
                             required
                         />
@@ -35,10 +35,10 @@
                     ])
 
                     <div class="form-group col-md-4 mb-3">
-                        <label for="status">Post Status</label>
+                        <label for="status">{{ __('Post Status') }}</label>
                         <select name="status" id="status" class="form-control">
-                            <option value="1" {{old('status') == 1 ? 'selected' : '' }}>Publish</option>
-                            <option value="0" {{ old('status')  == 0 ? 'selected' : '' }}>Draft</option>
+                            <option value="1" {{old('status') == 1 ? 'selected' : '' }}>{{ __('Publish') }}</option>
+                            <option value="0" {{ old('status')  == 0 ? 'selected' : '' }}>{{ __('Draft') }}</option>
                         </select>
                     </div>
 
@@ -48,16 +48,16 @@
                             <input type="checkbox" name="is_breaking" value="1" style="transform: scale(1.5)"
                                 {{ old('is_breaking') ? 'checked' : '' }}>
                             <span class="mx-3">
-                                Breaking news
-                                <small class="text-info d-block">(show in the home page carousel)</small>
+                                {{ __('Breaking news') }}
+                                <small class="text-info d-block">{{ __('(show in the home page carousel)') }}</small>
                             </span>
                         </label>
                     </div>
 
 
                      <div class="mb-3 col-md-6">
-                        <label class="form-label">Thumbnail <small class="text-info">(square works best — shows at 60&times;60 in lists)</small></label>
-                        <div class="file-upload-wrapper" data-text="Select your file!">
+                        <label class="form-label">{{ __('Thumbnail') }} <small class="text-info">{{ __('(square works best — shows at 60×60 in lists)') }}</small></label>
+                        <div class="file-upload-wrapper" data-text="{{ __('Select your file!') }}">
                             <input
                                 name="thumbnail"
                                 type="file"
@@ -70,7 +70,7 @@
 
                     {{--<div class="mb-3 col-md-6">
                         <label class="form-label">Cover Photo (optional)</label>
-                        <div class="file-upload-wrapper" data-text="Select your file!">
+                        <div class="file-upload-wrapper" data-text="{{ __('Select your file!') }}">
                             <input
                                 name="cover"
                                 type="file"
@@ -81,12 +81,12 @@
                     </div> --}}
 
                     <div class="mb-3 col-md-12">
-                        <label class="form-label">Short Description</label>
+                        <label class="form-label">{{ __('Short Description') }}</label>
                         <textarea
                             type="text"
                             name="short_description"
                             class="form-control"
-                            placeholder="Post Detail"
+                            placeholder="{{ __('Post Detail') }}"
                             style="padding: 0;margin:0"
                             required
 
@@ -97,13 +97,13 @@
                     </div>
 
                     <div class="mb-3 col-md-12  px-5">
-                        <label class="form-label">Long Description</label>
+                        <label class="form-label">{{ __('Long Description') }}</label>
                         <textarea
                             type="text"
                             name="long_description"
                             id="summernote"
                             class="form-control"
-                            placeholder="Post Description"
+                            placeholder="{{ __('Post Description') }}"
                             required
                         >
 {{ old('long_description') }}
@@ -112,7 +112,7 @@
                     </div>
                 </div>
 
-                <button type="submit" class="btn btn-primary">Save</button>
+                <button type="submit" class="btn btn-primary">{{ __('Save') }}</button>
             </form>
         </div>
     </div>

@@ -8,13 +8,13 @@
         <div class="card">
             <div class="card-header d-flex justify-content-between bg-dark">
                 <div>
-                    <h5 class="card-title text-white">Banner List</h5>
+                    <h5 class="card-title text-white">{{ __('Banner List') }}</h5>
                 </div>
                 <div>
                     @can('banners:create')
                         <a href="{{ route('banners.create',['type'=>request()->query('type')]) }}" class="btn btn-info btn-sm">
                             <o class="fas fa-plus"></o>
-                            Add Banner
+                            {{ __('Add Banner') }}
                         </a>
                     @endcan
                 </div>
@@ -25,12 +25,12 @@
                     <tr>
                         <th>#</th>
 
-                        <th>Banner Image</th>
-                        <th>Title</th>
-                        <th>Palika</th>
+                        <th>{{ __('Banner Image') }}</th>
+                        <th>{{ __('Title') }}</th>
+                        <th>{{ __('Palika') }}</th>
 
-                        <th>Status</th>
-                        <th>Action</th>
+                        <th>{{ __('Status') }}</th>
+                        <th>{{ __('Action') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -39,14 +39,14 @@
                             <td>{{ $loop->iteration }}</td>
                             <td><img src="{{ getImage($item->thumbnail) }}" alt="" width="70" /></td>
                             <td>{{ $item->title }}</td>
-                            <td>{{ $item->business?->name??'Home Page Banner' }}</td>
+                            <td>{{ $item->business?->name?? __('Home Page Banner') }}</td>
 
 
                             <td>
                                 @if ($item->status == 1)
-                                    <a class="badge bg-success">Publish</a>
+                                    <a class="badge bg-success">{{ __('Publish') }}</a>
                                 @else
-                                    <a class="badge bg-danger">Draft</a>
+                                    <a class="badge bg-danger">{{ __('Draft') }}</a>
                                 @endif
                             </td>
                             <td>

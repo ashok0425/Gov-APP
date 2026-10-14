@@ -1,0 +1,27 @@
+{{-- One invoice line. Also rendered into a <template> with $i = "__I__"
+     for the "Add line" button to copy. --}}
+<div class="acc-line" data-line>
+    <div>
+        <select name="lines[{{ $i }}][account_item_id]" class="form-control" data-item>
+            <option value="">{{ __('Search item…') }}</option>
+            @foreach ($items as $item)
+                <option value="{{ $item->id }}" data-price="{{ $item->rate }}" @selected(($line['account_item_id'] ?? null) == $item->id)>
+                    {{ $item->name }}{{ $item->unit ? ' ('.$item->unit.')' : '' }}
+                </option>
+            @endforeach
+        </select>
+    </div>
+    <div>
+        <input type="text" name="lines[{{ $i }}][description]" class="form-control" value="{{ $line['description'] ?? '' }}" placeholder="{{ __('Description') }}">
+    </div>
+    <div>
+        <input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][quantity]" class="form-control" value="{{ $line['quantity'] ?? 1 }}" data-qty aria-label="{{ __('Qty') }}">
+    </div>
+    <div>
+        <input type="number" step="0.01" min="0" name="lines[{{ $i }}][rate]" class="form-control" value="{{ $line['rate'] ?? '' }}" data-rate placeholder="{{ __('Rate') }}" aria-label="{{ __('Rate') }}">
+    </div>
+    <div class="acc-line-amount" data-amount>0.00</div>
+    <div>
+        <button type="button" class="btn btn-outline-danger btn-sm" data-remove title="{{ __('Remove') }}"><i class="fas fa-times"></i></button>
+    </div>
+</div>

@@ -6,13 +6,13 @@
             <div class="card card-custom">
                 <div class="card-header d-flex justify-content-between bg-dark">
                     <div>
-                        <h5 class="card-title text-white">User List</h5>
+                        <h5 class="card-title text-white">{{ __('User List') }}</h5>
                     </div>
                     <div>
                         @can('user:create')
                             <a href="{{ route('access.create') }}" class="btn btn-info btn-sm">
                                 <o class="fas fa-plus"></o>
-                                Add User
+                                {{ __('Add User') }}
                             </a>
                         @endcan
                     </div>
@@ -21,11 +21,11 @@
                     <table class="table" id="kt_datatable">
                         <thead>
                             <tr>
-                                <th>Name</th>
-                                <th>Email</th>
-                                <th>Category access</th>
-                                <th>Status</th>
-                                <th>Actions</th>
+                                <th>{{ __('Name') }}</th>
+                                <th>{{ __('Email') }}</th>
+                                <th>{{ __('Category access') }}</th>
+                                <th>{{ __('Status') }}</th>
+                                <th>{{ __('Actions') }}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -33,12 +33,12 @@
                                 <tr>
                                     <td>{{ $user->name }}</td>
                                     <td>{{ $user->email }}</td>
-                                    <td>{{ $user->categories->isEmpty() ? 'All' : $user->pinnedPaths()->implode(', ') }}</td>
+                                    <td>{{ $user->categories->isEmpty() ? __('All') : $user->pinnedPaths()->implode(', ') }}</td>
                                     <td>
                                         @if ($user->status == 1)
-                                            <a class="badge bg-success">Publish</a>
+                                            <a class="badge bg-success">{{ __('Publish') }}</a>
                                         @else
-                                            <a class="badge bg-danger">Draft</a>
+                                            <a class="badge bg-danger">{{ __('Draft') }}</a>
                                         @endif
                                     </td>
                                     <td>
@@ -49,7 +49,7 @@
                                                 </a>
                                             @endcan
                                             @can('user:delete')
-                                                <a href="{{ route('access.destroy', $user->id) }}" class="btn btn-danger btn-sm delete_btn" title="Delete">
+                                                <a href="{{ route('access.destroy', $user->id) }}" class="btn btn-danger btn-sm delete_btn" title="{{ __('Delete') }}">
                                                     <i class="fas fa-trash"></i>
                                                 </a>
                                             @endcan

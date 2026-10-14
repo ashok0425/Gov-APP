@@ -81,7 +81,7 @@
 
                 $select.select2({
                     width: '100%',
-                    placeholder: select.dataset.placeholder || 'select',
+                    placeholder: select.dataset.placeholder || @json(__('select')),
                     closeOnSelect: false,
                 });
             }

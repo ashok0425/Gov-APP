@@ -15,9 +15,9 @@
                 <div class="row card-body">
                     <div class="col-md-5 mb-2">
                         <select name="parent" class="form-control form-select searchable"
-                                data-placeholder="All {{ Str::lower($parentName) }}s"
+                                data-placeholder="{{ __('All :items', ['items' => Str::lower(__(Str::plural($parentName)))]) }}"
                                 onchange="this.form.submit()">
-                            <option value="">All {{ Str::lower($parentName) }}s</option>
+                            <option value="">{{ __('All :items', ['items' => Str::lower(__(Str::plural($parentName)))]) }}</option>
                             @foreach ($parents as $parent)
                                 <option value="{{ $parent->id }}"
                                     {{ request()->query('parent') == $parent->id ? 'selected' : '' }}>
@@ -33,22 +33,21 @@
         <div class="card">
             <div class="card-header d-flex justify-content-between bg-dark">
                 <div>
-                    <h5 class="card-title text-white">Reorder {{ $levelName }}</h5>
+                    <h5 class="card-title text-white">{{ __('Reorder :level', ['level' => __($levelName)]) }}</h5>
                 </div>
                 <div>
                     <a href="{{ route($listRoute, ['parent' => request()->query('parent')]) }}" class="btn btn-light btn-sm">
                         <i class="fas fa-arrow-left"></i>
-                        Back to list
+                        {{ __('Back to list') }}
                     </a>
                 </div>
             </div>
 
             <div class="card-body">
                 <p class="text-muted">
-                    Drag the <i class="fas fa-grip-vertical"></i> handle to move a row. The order is saved
-                    as soon as you drop it.
+                    {{ __('Drag the') }} <i class="fas fa-grip-vertical"></i> {{ __('handle to move a row. The order is saved as soon as you drop it.') }}
                     @if ($level > 1)
-                        Rows can only be moved within the same {{ Str::lower($parentName) }}.
+                        {{ __('Rows can only be moved within the same :level.', ['level' => Str::lower(__($parentName))]) }}
                     @endif
                 </p>
 
@@ -65,15 +64,15 @@
                             <tr>
                                 <th></th>
                                 <th>#</th>
-                                <th>{{ $levelName }}</th>
-                                <th>Thumbnail</th>
-                                <th>Status</th>
+                                <th>{{ __($levelName) }}</th>
+                                <th>{{ __('Thumbnail') }}</th>
+                                <th>{{ __('Status') }}</th>
                             </tr>
                         </thead>
                         <tbody data-sortable-list>
                             @foreach ($rows as $row)
                                 <tr data-id="{{ $row->id }}">
-                                    <td class="drag-handle" style="cursor: grab" title="drag to reorder">
+                                    <td class="drag-handle" style="cursor: grab" title="{{ __('drag to reorder') }}">
                                         <i class="fas fa-grip-vertical text-muted"></i>
                                     </td>
                                     <td class="row-number">{{ $loop->iteration }}</td>
@@ -83,9 +82,9 @@
                                     </td>
                                     <td>
                                         @if ($row->status == 1)
-                                            <span class="badge bg-success">Publish</span>
+                                            <span class="badge bg-success">{{ __('Publish') }}</span>
                                         @else
-                                            <span class="badge bg-danger">Draft</span>
+                                            <span class="badge bg-danger">{{ __('Draft') }}</span>
                                         @endif
                                     </td>
                                 </tr>
@@ -93,7 +92,7 @@
                         </tbody>
                     </table>
                 @empty
-                    <p class="text-center mb-0">Nothing to order yet.</p>
+                    <p class="text-center mb-0">{{ __('Nothing to order yet.') }}</p>
                 @endforelse
             </div>
         </div>

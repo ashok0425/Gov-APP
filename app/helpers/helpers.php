@@ -39,3 +39,13 @@ function getImage($image_file, $static = false)
 
     return '';
 }
+
+if (! function_exists('money')) {
+    /** An amount in the books' currency: "Rs. 1,250.00". */
+    function money($amount, $withCurrency = true)
+    {
+        $formatted = number_format((float) $amount, 2);
+
+        return $withCurrency ? \App\Models\InvoiceSetting::current()->currency.' '.$formatted : $formatted;
+    }
+}

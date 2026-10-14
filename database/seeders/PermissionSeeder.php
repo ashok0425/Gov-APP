@@ -36,6 +36,7 @@ class PermissionSeeder extends Seeder
             'attachment',
             'page',
             'user',
+            'accounts',
         ];
 
         foreach ($groups as $group) {
@@ -49,6 +50,9 @@ class PermissionSeeder extends Seeder
 
         // Site settings are a single row that is only ever edited.
         Permission::firstOrCreate(['name' => 'cms:edit', 'guard_name' => 'web']);
+
+        // Invoice numbering, print layout and what parties are called.
+        Permission::firstOrCreate(['name' => 'accounts:settings', 'guard_name' => 'web']);
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }

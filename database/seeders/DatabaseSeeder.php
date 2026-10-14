@@ -11,6 +11,10 @@ class DatabaseSeeder extends Seeder
 {
     public function run()
     {
+        // The existing seeders — site settings, the admin account, permissions
+        // and the demo menu/posts — are switched off for now so that a seed
+        // run only adds the accounts demo data. Uncomment to bring them back.
+        /*
         // Site settings are a single row that CmsController looks up by id 1,
         // so a fresh install needs it to exist before that screen will open.
         $cms = Cms::find(1) ?: new Cms;
@@ -56,6 +60,12 @@ class DatabaseSeeder extends Seeder
             BannerSeeder::class,
             NoticeSeeder::class,
             PageSeeder::class,
+        ]);
+        */
+
+        // Accounts: categories, items, students/payees, ~4 months of invoices.
+        $this->call([
+            AccountsSeeder::class,
         ]);
     }
 }

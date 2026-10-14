@@ -5,7 +5,7 @@
             <div class="card card-custom">
                 <div class="card-header d-flex justify-content-between bg-dark">
                     <div>
-                        <h5 class="card-title text-white">Edit User</h5>
+                        <h5 class="card-title text-white">{{ __('Edit User') }}</h5>
                     </div>
                     <div>
 
@@ -19,7 +19,7 @@
                         <div class="row">
                             <div class="col-4">
                                 <div class="form-group">
-                                    <label class="col-form-label">Enter name <span class="text-danger">*</span></label>
+                                    <label class="col-form-label">{{ __('Enter name') }} <span class="text-danger">*</span></label>
                                     <div class="">
                                         <input type="text" value="{{ old('name', $user->name) }}" class="form-control"
                                             name="name">
@@ -33,7 +33,7 @@
 
                             <div class="col-4">
                                 <div class="form-group">
-                                    <label class="col-form-label">Enter email <span class="text-danger">*</span></label>
+                                    <label class="col-form-label">{{ __('Enter email') }} <span class="text-danger">*</span></label>
                                     <div class="">
                                         <input type="text" value="{{ old('email', $user->email) }}" class="form-control"
                                             name="email">
@@ -46,7 +46,7 @@
                             </div>
                             <div class="col-md-4 mb-3">
                                 <div class="form-group">
-                                    <label class="col-form-label">Enter Phone <span class="text-danger">*</span></label>
+                                    <label class="col-form-label">{{ __('Enter Phone') }} <span class="text-danger">*</span></label>
                                     <div class="">
                                         <input type="number" value="{{ old('phone', $user->phone) }}" class="form-control"
                                             name="phone">
@@ -59,7 +59,7 @@
                             </div>
                             @can('do:anything')
                                 <div class="form-group col-md-4 mb-3">
-                                    <label class="col-form-label">Enter password </label>
+                                    <label class="col-form-label">{{ __('Enter password') }} </label>
                                     <div class="">
                                         <input type="text" value="{{ old('password') }}" class="form-control"
                                             name="password">
@@ -70,21 +70,20 @@
                                     </div>
                                 </div>
                                 <div class="form-group col-md-4 mb-3">
-                                    <label for="status">Status</label>
+                                    <label for="status">{{ __('Status') }}</label>
                                     <select name="status" id="status" class="form-control form-select">
-                                        <option value="1" {{ $user->status == 1 ? 'selected' : '' }}>Publish</option>
-                                        <option value="0" {{ $user->status == 0 ? 'selected' : '' }}>Draft</option>
+                                        <option value="1" {{ $user->status == 1 ? 'selected' : '' }}>{{ __('Publish') }}</option>
+                                        <option value="0" {{ $user->status == 0 ? 'selected' : '' }}>{{ __('Draft') }}</option>
                                     </select>
                                 </div>
                                 <div class="form-group col-md-3 mb-3 mb-3">
                                     <label><input {{ $user->role == 1 ? 'checked' : '' }} name="role" type="radio"
-                                            style="transform: scale(2)" value="1"><span class="mx-3">Super
-                                            Admin</span></label>
+                                            style="transform: scale(2)" value="1"><span class="mx-3">{{ __('Super Admin') }}</span></label>
                                 </div>
 
                                 <div class="form-group col-md-3 mb-3 mb-3">
                                     <label><input {{ $user->role == 2 ? 'checked' : '' }} name="role" type="radio"
-                                            style="transform: scale(2)" value="2"><span class="mx-3">Admin</span></label>
+                                            style="transform: scale(2)" value="2"><span class="mx-3">{{ __('Admin') }}</span></label>
                                 </div>
                             </div>
                         @endcan
@@ -92,11 +91,9 @@
 
                         <div class="row">
                         <div class="col-12">
-                            <h5 class="mt-2">Category access</h5>
+                            <h5 class="mt-2">{{ __('Category access') }}</h5>
                             <p class="text-muted small mb-2">
-                                Pin this employee to any number of categories, subcategories, children or
-                                grandchildren — they will only see and add posts under those. Leave empty to
-                                allow the whole menu.
+                                {{ __('Pin this employee to any number of categories, subcategories, children or grandchildren — they will only see and add posts under those. Leave empty to allow the whole menu.') }}
                             </p>
                             @error('category')
                                 <span class="error-msg d-block mb-2">{{ $message }}</span>
@@ -111,7 +108,7 @@
 
                         <div class="form-group">
                             <label class="col-form-label">
-                                <h3>Permissions <span class="text-danger">*</span></h3>
+                                <h3>{{ __('Permissions') }} <span class="text-danger">*</span></h3>
                             </label>
                             @foreach ($permissionMap as $key => $permission)
                                 <h5 class="mt-3">{{ Str::headline(Str::replace('_', ' ', $key)) }}</h5>
@@ -138,7 +135,7 @@
 
                         </div>
                         <div>
-                            <button class="btn btn-primary mt-3">save</button>
+                            <button class="btn btn-primary mt-3">{{ __('Save') }}</button>
                         </div>
 
 

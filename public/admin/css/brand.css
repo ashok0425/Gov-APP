@@ -395,3 +395,60 @@ a.text-warning {
     align-items: center;
     justify-content: center;
 }
+
+/* -------------------------------------------------------------- nav groups
+   The sidebar's collapsible sections: a toggle row with a chevron, and its
+   entries indented beneath on a slightly deeper red. */
+.sidebar-nav {
+    padding-left: 0;
+    margin-bottom: 0;
+}
+
+.nav-group-toggle {
+    display: flex !important;
+    align-items: center;
+    cursor: pointer;
+}
+
+.nav-group-toggle > .align-middle {
+    flex: 1;
+}
+
+.nav-group-toggle .toggle-icon {
+    font-size: 0.7rem;
+    opacity: 0.75;
+    margin-left: 8px;
+    transition: transform 0.2s ease;
+}
+
+.nav-group-toggle.is-open {
+    color: #fff !important;
+}
+
+.nav-sub {
+    padding: 2px 0 6px;
+    margin: 0;
+    background: var(--brand-red-deep);
+}
+
+.nav-sub .sidebar-link,
+.nav-sub a.sidebar-link {
+    background: var(--brand-red-deep) !important;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0.5rem 1rem 0.5rem 2.6rem;
+    font-size: 0.85rem;
+}
+
+.nav-sub .sidebar-link i {
+    width: 14px;
+    font-size: 0.8rem;
+    text-align: center;
+    opacity: 0.85;
+}
+
+.nav-sub .sidebar-link:hover,
+.nav-sub .sidebar-link.text-light {
+    background: var(--brand-red) !important;
+}

@@ -72,7 +72,7 @@ class CmsController extends Controller
 
         $notification = [
             'alert-type' => 'success',
-            'message' => 'cms  updated',
+            'message' => __('CMS updated'),
 
         ];
 

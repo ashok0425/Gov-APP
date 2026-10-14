@@ -4,7 +4,7 @@
         <form action="" class="mb-3 card">
             <div class="row card-body">
                 <div class="col-md-5 mb-2">
-                    <input type="search" name="keyword" class="form-control" placeholder="search by name"
+                    <input type="search" name="keyword" class="form-control" placeholder="{{ __('search by name') }}"
                            value="{{ request()->query('keyword') }}">
                 </div>
                 <div class="col-md-1">
@@ -16,19 +16,19 @@
         <div class="card">
             <div class="card-header d-flex justify-content-between bg-dark">
                 <div>
-                    <h5 class="card-title text-white">Category List</h5>
+                    <h5 class="card-title text-white">{{ __('Category List') }}</h5>
                 </div>
                 <div class="btn-group" role="group">
                     @can('category:edit')
                         <a href="{{ route('categories.reorder.page') }}" class="btn btn-secondary btn-sm">
                             <i class="fas fa-sort"></i>
-                            Reorder
+                            {{ __('Reorder') }}
                         </a>
                     @endcan
                     @can('category:create')
                         <a href="{{ route('categories.create') }}" class="btn btn-info btn-sm">
                             <o class="fas fa-plus"></o>
-                            Add Category
+                            {{ __('Add Category') }}
                         </a>
                     @endcan
                 </div>
@@ -39,12 +39,12 @@
                     <thead>
                         <tr>
                             <th>#</th>
-                            <th>Name</th>
-                            <th>Subcategories</th>
-                            <th>Thumbnail</th>
-                            <th>Contact</th>
-                            <th>Status</th>
-                            <th>Action</th>
+                            <th>{{ __('Name') }}</th>
+                            <th>{{ __('Subcategories') }}</th>
+                            <th>{{ __('Thumbnail') }}</th>
+                            <th>{{ __('Contact') }}</th>
+                            <th>{{ __('Status') }}</th>
+                            <th>{{ __('Action') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -61,7 +61,7 @@
                                     @can('subcategory:create')
                                         <a href="{{ route('categories.create', ['parent' => $category->id, 'back' => request()->fullUrl()]) }}"
                                            class="badge bg-info text-decoration-none"
-                                           title="Add a subcategory under {{ $category->name }}">+ add</a>
+                                           title="{{ __('Add a subcategory under :name', ['name' => $category->name]) }}">+ {{ __('add') }}</a>
                                     @endcan
                                 </td>
 
@@ -74,16 +74,16 @@
                                 </td>
                                 <td>
                                     @if ($category->hasContact())
-                                        <span class="badge bg-success">{{ $category->phone ?: 'on' }}</span>
+                                        <span class="badge bg-success">{{ $category->phone ?: __('on') }}</span>
                                     @else
                                         <span class="badge bg-secondary">—</span>
                                     @endif
                                 </td>
                                 <td>
                                     @if ($category->status == 1)
-                                        <a class="badge bg-success">Publish</a>
+                                        <a class="badge bg-success">{{ __('Publish') }}</a>
                                     @else
-                                        <a class="badge bg-danger">Draft</a>
+                                        <a class="badge bg-danger">{{ __('Draft') }}</a>
                                     @endif
                                 </td>
                                 <td>

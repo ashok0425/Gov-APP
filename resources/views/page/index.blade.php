@@ -4,13 +4,13 @@
         <div class="card">
             <div class="card-header d-flex justify-content-between bg-dark">
                 <div>
-                    <h5 class="card-title text-white">Pages List</h5>
+                    <h5 class="card-title text-white">{{ __('Pages List') }}</h5>
                 </div>
                 <div>
                     @can('page:create')
                         <a href="{{ route('pages.create') }}" class="btn btn-info btn-sm">
                             <o class="fas fa-plus"></o>
-                            Add Page
+                            {{ __('Add Page') }}
                         </a>
                     @endcan
                 </div>
@@ -20,9 +20,9 @@
                     <thead>
                         <tr>
                             <th>#</th>
-                            <th>Page</th>
-                            <th>Path</th>
-                            <th>Action</th>
+                            <th>{{ __('Page') }}</th>
+                            <th>{{ __('Path') }}</th>
+                            <th>{{ __('Action') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -39,7 +39,7 @@
                                             class="btn btn-success"
                                             target="_blank"
                                             rel="noopener"
-                                            title="View public page"
+                                            title="{{ __('View public page') }}"
                                         >
                                             <i class="far fa-eye"></i>
                                         </a>
