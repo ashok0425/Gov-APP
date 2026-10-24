@@ -138,7 +138,49 @@
 }
 
 /* ----------------------------------------------------------------- phones */
+/* Pictures kept with an invoice: thumbnails with their names, and the
+   file + name rows for adding more. */
+.acc-pictures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.acc-picture {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 150px;
+    color: inherit;
+}
+
+.acc-picture img {
+    width: 150px;
+    height: 110px;
+    object-fit: cover;
+    border: 1px solid #dee2e6;
+    border-radius: 4px;
+    background: #fafbfc;
+}
+
+.acc-picture span {
+    font-size: 0.85rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.acc-attachment {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 34px;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
 @media (max-width: 767.98px) {
+    .acc-attachment { grid-template-columns: minmax(0, 1fr) 34px; }
+    .acc-attachment input[type=text] { grid-column: 1; }
     .acc-figures > div { flex-basis: calc(50% - 5px); }
     .acc-lines .acc-line-head { display: none; }
     .acc-lines .acc-line {

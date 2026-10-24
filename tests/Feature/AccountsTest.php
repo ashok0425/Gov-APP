@@ -9,6 +9,8 @@ use App\Models\InvoiceSetting;
 use App\Models\Party;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AccountsTest extends TestCase
@@ -244,6 +246,48 @@ class AccountsTest extends TestCase
             'date' => today()->toDateString(),
             'lines' => [['description' => 'Smaller', 'quantity' => 1, 'rate' => 500]],
         ])->assertSessionHasErrors('lines');
+    }
+
+    public function test_an_invoice_keeps_named_pictures(): void
+    {
+        Storage::fake('public');
+
+        [$invoice] = $this->invoice([
+            'new_attachments' => [
+                ['file' => UploadedFile::fake()->image('bill.jpg'), 'name' => 'Bill'],
+                ['file' => UploadedFile::fake()->image('scan-0042.png'), 'name' => ''],
+                // A row nobody picked a file for is skipped.
+                ['name' => 'Nothing'],
+            ],
+        ]);
+
+        $this->assertSame(['Bill', 'scan-0042'], $invoice->attachments->pluck('name')->all());
+        $invoice->attachments->each(fn ($a) => Storage::disk('public')->assertExists($a->path));
+        $this->get(route('accounts.invoices.show', $invoice))->assertOk()->assertSee('scan-0042');
+        $this->get(route('accounts.invoices.edit', $invoice))->assertOk()->assertSee('Bill');
+
+        [$bill, $scan] = $invoice->attachments;
+
+        $this->put(route('accounts.invoices.update', $invoice), [
+            'date' => today()->toDateString(),
+            'lines' => [['description' => 'Fee', 'quantity' => 1, 'rate' => 5000]],
+            'attachments' => [$scan->id => ['name' => 'Receipt']],
+            'remove_attachments' => [$bill->id],
+            'new_attachments' => [['file' => UploadedFile::fake()->image('cheque.jpg'), 'name' => 'Cheque']],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(['Receipt', 'Cheque'], $invoice->attachments()->pluck('name')->all());
+        Storage::disk('public')->assertMissing($bill->path);
+
+        $this->put(route('accounts.invoices.update', $invoice), [
+            'date' => today()->toDateString(),
+            'lines' => [['description' => 'Fee', 'quantity' => 1, 'rate' => 5000]],
+            'new_attachments' => [['file' => UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf')]],
+        ])->assertSessionHasErrors('new_attachments.0.file');
+
+        $paths = $invoice->attachments()->pluck('path');
+        $this->delete(route('accounts.invoices.destroy', $invoice));
+        $paths->each(fn ($path) => Storage::disk('public')->assertMissing($path));
     }
 
     public function test_the_preview_shows_the_form_without_saving_it(): void

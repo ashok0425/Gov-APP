@@ -66,6 +66,22 @@
         </div>
     </div>
 
+    @if ($invoice->attachments->isNotEmpty())
+        <div class="card">
+            <div class="card-header">{{ __('Pictures') }} ({{ $invoice->attachments->count() }})</div>
+            <div class="card-body">
+                <div class="acc-pictures">
+                    @foreach ($invoice->attachments as $attachment)
+                        <a href="{{ $attachment->url }}" target="_blank" class="acc-picture">
+                            <img src="{{ $attachment->url }}" alt="{{ $attachment->name }}">
+                            <span>{{ $attachment->name }}</span>
+                        </a>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+    @endif
+
     <div class="card">
         <div class="card-header">{{ __('Payment history') }}</div>
         <div class="card-body table-responsive">

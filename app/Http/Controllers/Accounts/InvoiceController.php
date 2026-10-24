@@ -138,6 +138,8 @@ class InvoiceController extends Controller
                 $invoice->refreshPaid();
             }
 
+            $this->attach($invoice, $request, $data);
+
             return $invoice;
         });
 
@@ -156,7 +158,7 @@ class InvoiceController extends Controller
     {
         $this->allow('view');
 
-        $invoice->load(['party', 'lines.category', 'payments.creator', 'creator']);
+        $invoice->load(['party', 'lines.category', 'payments.creator', 'creator', 'attachments']);
         $settings = InvoiceSetting::current();
 
         return view('accounts.invoices.show', compact('invoice', 'settings'));
@@ -210,7 +212,7 @@ class InvoiceController extends Controller
     {
         $this->allow('edit');
 
-        $invoice->load('lines');
+        $invoice->load(['lines', 'attachments']);
 
         return view('accounts.invoices.form', $this->formData($invoice));
     }
@@ -221,8 +223,9 @@ class InvoiceController extends Controller
 
         $data = $this->validated($request, $invoice->type, $invoice);
 
-        DB::transaction(function () use ($invoice, $data) {
+        DB::transaction(function () use ($invoice, $data, $request) {
             $this->fill($invoice, $data);
+            $this->attach($invoice, $request, $data);
 
             // Payments follow their invoice to whichever party it now names.
             $invoice->payments()->update(['party_id' => $invoice->party_id]);
@@ -238,8 +241,12 @@ class InvoiceController extends Controller
     {
         $this->allow('delete');
 
-        // Lines and payments go with it (cascade).
-        $invoice->delete();
+        // Lines and payments go with it (cascade); pictures one by one so
+        // their files go too.
+        DB::transaction(function () use ($invoice) {
+            $invoice->attachments->each->delete();
+            $invoice->delete();
+        });
 
         return redirect()->route('accounts.invoices.index', ['type' => $invoice->type])->with([
             'alert-type' => 'success',
@@ -291,6 +298,34 @@ class InvoiceController extends Controller
         $invoice->lines()->createMany($lines->all());
 
         return $invoice;
+    }
+
+    /** Renames kept pictures, drops the ticked ones, stores the new ones. */
+    protected function attach(Invoice $invoice, Request $request, array $data)
+    {
+        $kept = $invoice->attachments()->get()->keyBy('id');
+
+        foreach ($data['remove_attachments'] ?? [] as $id) {
+            $kept->pull($id)?->delete();
+        }
+
+        foreach ($data['attachments'] ?? [] as $id => $fields) {
+            $name = trim($fields['name'] ?? '');
+            if ($name !== '' && ($attachment = $kept->get($id))) {
+                $attachment->update(['name' => $name]);
+            }
+        }
+
+        // A picture row with no file picked is not a picture.
+        foreach ($request->file('new_attachments', []) as $i => $fields) {
+            if (! ($file = $fields['file'] ?? null)) {
+                continue;
+            }
+            $invoice->attachments()->create([
+                'name' => trim((string) $request->input("new_attachments.$i.name")) ?: pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
+                'path' => $file->store('uploads/invoices', 'public'),
+            ]);
+        }
     }
 
     /** The header attributes and line rows a form's data comes to. */
@@ -355,6 +390,13 @@ class InvoiceController extends Controller
             'paid_now' => 'nullable|numeric|min:0',
             'payment_method' => ['nullable', Rule::in(Payment::METHODS)],
             'payment_reference' => 'nullable|string|max:100',
+            'attachments' => 'nullable|array',
+            'attachments.*.name' => 'nullable|string|max:255',
+            'remove_attachments' => 'nullable|array',
+            'remove_attachments.*' => 'integer',
+            'new_attachments' => 'nullable|array|max:20',
+            'new_attachments.*.file' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:5120',
+            'new_attachments.*.name' => 'nullable|string|max:255',
         ], [
             'lines.required' => __('Add at least one line.'),
         ]);

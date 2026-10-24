@@ -18,7 +18,7 @@
     </div>
 
     <div class="card-body">
-        <form method="POST" id="invoiceForm" action="{{ $invoice->exists ? route('accounts.invoices.update', $invoice) : route('accounts.invoices.store') }}">
+        <form method="POST" id="invoiceForm" enctype="multipart/form-data" action="{{ $invoice->exists ? route('accounts.invoices.update', $invoice) : route('accounts.invoices.store') }}">
             @csrf
             @if ($invoice->exists)
                 @method('PUT')
@@ -137,6 +137,39 @@
                     </div>
                 </div>
             </div>
+
+            <fieldset class="border rounded p-3 mt-2">
+                <legend class="w-auto px-2 mb-0" style="font-size:0.9rem">{{ __('Pictures') }} <small class="text-info">({{ __('optional') }})</small></legend>
+                @error('new_attachments.*')<div class="alert alert-danger py-2">{{ $message }}</div>@enderror
+
+                @if ($invoice->exists && $invoice->attachments->isNotEmpty())
+                    <div class="acc-pictures mb-3">
+                        @foreach ($invoice->attachments as $attachment)
+                            <div class="acc-picture">
+                                <a href="{{ $attachment->url }}" target="_blank"><img src="{{ $attachment->url }}" alt="{{ $attachment->name }}"></a>
+                                <input type="text" name="attachments[{{ $attachment->id }}][name]" class="form-control form-control-sm" maxlength="255"
+                                       value="{{ old('attachments.'.$attachment->id.'.name', $attachment->name) }}">
+                                <label class="small mb-0 text-danger">
+                                    <input type="checkbox" name="remove_attachments[]" value="{{ $attachment->id }}" @checked(in_array($attachment->id, old('remove_attachments', [])))>
+                                    {{ __('Remove') }}
+                                </label>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+
+                <div id="attachmentRows"></div>
+                <template id="attachmentTemplate">
+                    <div class="acc-attachment" data-attachment>
+                        <input type="file" name="new_attachments[__I__][file]" class="form-control-file" accept="image/*">
+                        <input type="text" name="new_attachments[__I__][name]" class="form-control form-control-sm" maxlength="255"
+                               placeholder="{{ __('Name, e.g. Bill, Receipt, Cheque') }}">
+                        <button type="button" class="btn btn-sm btn-outline-danger" data-remove-attachment title="{{ __('Remove') }}"><i class="fas fa-times"></i></button>
+                    </div>
+                </template>
+                <button type="button" class="btn btn-outline-primary btn-sm" id="addAttachment"><i class="fas fa-plus"></i> {{ __('Add picture') }}</button>
+                <small class="text-muted d-block mt-1">{{ __('Add as many as you need. Leave the name empty to use the file name.') }}</small>
+            </fieldset>
 
             <div class="mt-3">
                 <button type="submit" class="btn btn-primary">{{ __('Save') }}</button>
@@ -313,6 +346,32 @@
     }
 
     total();
+
+    // ---- Pictures ----------------------------------------------------
+    var attachmentRows = document.getElementById('attachmentRows');
+    var attachmentTemplate = document.getElementById('attachmentTemplate').innerHTML;
+    var nextAttachment = 0;
+
+    function addAttachment() {
+        attachmentRows.insertAdjacentHTML('beforeend', attachmentTemplate.replace(/__I__/g, nextAttachment++));
+        return attachmentRows.lastElementChild;
+    }
+
+    document.getElementById('addAttachment').addEventListener('click', function () {
+        addAttachment().querySelector('input[type=file]').click();
+    });
+
+    attachmentRows.addEventListener('click', function (e) {
+        var button = e.target.closest('[data-remove-attachment]');
+        if (button) button.closest('[data-attachment]').remove();
+    });
+
+    // Picking a file fills an empty name with the file's own name.
+    attachmentRows.addEventListener('change', function (e) {
+        if (!e.target.matches('input[type=file]') || !e.target.files.length) return;
+        var name = e.target.closest('[data-attachment]').querySelector('input[type=text]');
+        if (!name.value) name.value = e.target.files[0].name.replace(/\.[^.]+$/, '');
+    });
 
     // ---- "+ New item" -------------------------------------------------
     var modal = document.getElementById('newItemModal');

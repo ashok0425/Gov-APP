@@ -40,6 +40,11 @@ class Invoice extends Model
         return $this->hasMany(InvoiceLine::class);
     }
 
+    public function attachments()
+    {
+        return $this->hasMany(InvoiceAttachment::class)->orderBy('id');
+    }
+
     public function payments()
     {
         return $this->hasMany(Payment::class)->orderBy('date')->orderBy('id');
