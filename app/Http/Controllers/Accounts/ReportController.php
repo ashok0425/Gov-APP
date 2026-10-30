@@ -20,6 +20,15 @@ class ReportController extends Controller
 
     public const GROUPS = ['daily', 'weekly', 'monthly'];
 
+    public function __construct()
+    {
+        $this->middleware(function ($request, $next) {
+            $this->needs('reports');
+
+            return $next($request);
+        });
+    }
+
     public function index(Request $request)
     {
         $this->allow('view');

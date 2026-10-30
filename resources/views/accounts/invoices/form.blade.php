@@ -28,6 +28,7 @@
             <input type="hidden" name="type" value="{{ $type }}">
 
             <div class="row">
+                @if ($useParties)
                 <div class="mb-3 col-md-5">
                     <label class="form-label">{{ $partyLabel }}</label>
                     <select name="party_id" class="form-control">
@@ -42,6 +43,7 @@
                         <small><a href="{{ route('accounts.parties.create', ['type' => $partyType]) }}" target="_blank">{{ __('Add :name', ['name' => $partyLabel]) }}</a></small>
                     @endcan
                 </div>
+                @endif
                 <div class="mb-3 col-6 col-md-2">
                     <label class="form-label">{{ __('Date') }}</label>
                     <input type="date" name="date" class="form-control" required value="{{ old('date', $invoice->date?->toDateString()) }}">
@@ -56,14 +58,14 @@
                 </div>
             </div>
 
-            @if ($items->isEmpty())
+            @if ($useItems && $items->isEmpty())
                 <div class="alert alert-info py-2">
                     {{ __('No items yet — type a description on each line, or') }}
                     <a href="{{ route('accounts.items.create', ['type' => $type]) }}">{{ __('add items') }}</a>.
                 </div>
             @endif
 
-            <div class="acc-lines" id="lines">
+            <div class="acc-lines {{ $useItems ? '' : 'acc-lines-plain' }}" id="lines">
                 <div class="acc-line acc-line-head">
                     <div>{{ __('Item') }}</div>
                     <div>{{ __('Description') }}</div>
@@ -80,9 +82,11 @@
                 @include('accounts.invoices.line', ['i' => '__I__', 'line' => ['account_item_id' => null, 'description' => '', 'quantity' => 1, 'rate' => '']])
             </template>
             <button type="button" class="btn btn-outline-primary btn-sm" id="addLine"><i class="fas fa-plus"></i> {{ __('Add line') }}</button>
+            @if ($useItems)
             @can('accounts:create')
                 <button type="button" class="btn btn-outline-success btn-sm" id="newItemButton"><i class="fas fa-plus"></i> {{ __('New item') }}</button>
             @endcan
+            @endif
 
             <div class="row mt-4">
                 <div class="col-lg-6 mb-3">
@@ -185,6 +189,7 @@
     </div>
 </div>
 
+@if ($useItems)
 @can('accounts:create')
 {{-- "+ New item": not a <form> - it sits outside the invoice form and
      saves over fetch, so the invoice being typed is never lost. --}}
@@ -234,6 +239,7 @@
     </div>
 </div>
 @endcan
+@endif
 @endsection
 
 @push('scripts')
@@ -326,6 +332,11 @@
     document.getElementById('addLine').addEventListener('click', function () {
         lines.insertAdjacentHTML('beforeend', template.replace(/__I__/g, next++));
         var select = lines.lastElementChild.querySelector('select');
+        if (!select) {
+            // No item box here: straight into the description.
+            lines.lastElementChild.querySelector('input[type=text]').focus();
+            return;
+        }
         searchable(select);
         if (window.jQuery && jQuery.fn.select2) {
             jQuery(select).select2('open');

@@ -1,0 +1,218 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Invoice;
+use App\Models\InvoiceSetting;
+use App\Models\Office;
+use App\Models\Party;
+use App\Models\User;
+use Database\Seeders\PermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class OfficesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected User $root;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        InvoiceSetting::forget();
+        $this->seed(PermissionSeeder::class);
+
+        $this->root = User::create([
+            'name' => 'Root', 'email' => 'root@example.com', 'phone' => '9800000000',
+            'password' => bcrypt('secret'), 'role' => 1, 'status' => 1,
+        ]);
+    }
+
+    /** An office made the way the super admin makes one, with its admin login. */
+    protected function office($name, array $modules = null)
+    {
+        $this->signIn($this->root)->post(route('offices.store'), [
+            'name' => $name,
+            'status' => 1,
+            'modules' => $modules ?? array_keys(Office::MODULES),
+            'admin_name' => "$name admin",
+            'admin_email' => str($name)->slug().'@example.com',
+            'admin_phone' => (string) random_int(9810000000, 9819999999),
+            'admin_password' => 'secret123',
+        ])->assertSessionHasNoErrors();
+
+        $office = Office::where('name', $name)->firstOrFail();
+
+        return [$office, $office->users()->firstOrFail()];
+    }
+
+    /**
+     * Signs in as $user afresh. Jetstream's session check logs out a login
+     * swapped in mid-session, which only a test ever does.
+     */
+    protected function signIn(User $user)
+    {
+        $this->flushSession();
+
+        return $this->actingAs($user);
+    }
+
+    protected function bill(User $as, array $lines, $type = 'expense')
+    {
+        $this->signIn($as)->post(route('accounts.invoices.store'), [
+            'type' => $type,
+            'date' => today()->toDateString(),
+            'lines' => $lines,
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        return Invoice::latest('id')->firstOrFail();
+    }
+
+    public function test_each_office_sees_only_its_own_books(): void
+    {
+        [$forest, $ranger] = $this->office('Forest Group');
+        [$school, $clerk] = $this->office('School');
+
+        $bill = $this->bill($ranger, [['description' => 'Fence wire', 'quantity' => 2, 'rate' => 500]]);
+        $this->assertSame($forest->id, $bill->office_id);
+        $this->assertSame($forest->id, $bill->lines()->first()->office_id);
+
+        // Numbers run per office: the school's first bill is BILL-0001 too.
+        $this->assertSame('BILL-0001', $this->bill($clerk, [['description' => 'Chalk', 'quantity' => 1, 'rate' => 50]])->number);
+
+        $this->signIn($clerk)->get(route('accounts.invoices.show', $bill))->assertNotFound();
+        $this->get(route('accounts.invoices.index', ['type' => 'expense']))->assertOk()->assertDontSee('Fence wire');
+
+        // Nor can it name another office's party on its own bill.
+        $party = (new Party)->forceFill(['office_id' => $forest->id, 'type' => 'supplier', 'name' => 'Wire shop']);
+        $party->save();
+        $this->post(route('accounts.invoices.store'), [
+            'type' => 'expense', 'date' => today()->toDateString(), 'party_id' => $party->id,
+            'lines' => [['description' => 'X', 'quantity' => 1, 'rate' => 1]],
+        ])->assertSessionHasErrors('party_id');
+    }
+
+    public function test_an_office_admin_adds_staff_to_their_own_office_only(): void
+    {
+        [$forest, $ranger] = $this->office('Forest Group');
+
+        $this->signIn($ranger)->post(route('access.store'), [
+            'name' => 'Helper', 'email' => 'helper@example.com', 'phone' => '9822222222', 'password' => 'secret',
+            'role' => 1, 'status' => 1,
+            'permissions' => ['accounts:view', 'cms:edit'],
+        ])->assertRedirect(route('access.index'));
+
+        $helper = User::where('email', 'helper@example.com')->firstOrFail();
+        $this->assertSame($forest->id, $helper->office_id);
+        $this->assertSame(2, (int) $helper->role);
+        $this->assertSame(['accounts:view'], $helper->getPermissionNames()->all());
+
+        // The super admin is nobody the office admin can see.
+        $this->get(route('access.edit', $this->root->id))->assertNotFound();
+    }
+
+    public function test_a_super_admin_opens_an_office_before_its_books(): void
+    {
+        [$forest] = $this->office('Forest Group');
+
+        $this->signIn($this->root)->get(route('accounts.dashboard'))->assertRedirect(route('offices.index'));
+
+        $this->post(route('offices.open', $forest))->assertRedirect(route('accounts.dashboard'));
+        $this->get(route('accounts.dashboard'))->assertOk();
+        $this->get(route('offices.index'))->assertOk()->assertSee('Forest Group');
+    }
+
+    public function test_switched_off_modules_are_gone(): void
+    {
+        // A small office: income and expenses, nothing else.
+        [, $clerk] = $this->office('Ward Office', ['income', 'expense']);
+
+        $this->signIn($clerk);
+        $this->get(route('accounts.categories.index', ['type' => 'expense']))->assertNotFound();
+        $this->get(route('accounts.parties.index', ['type' => 'supplier']))->assertNotFound();
+        $this->get(route('accounts.reports.index'))->assertNotFound();
+
+        // The form has no item box and no payee; lines are typed.
+        $this->get(route('accounts.invoices.create', ['type' => 'expense']))->assertOk()
+            ->assertDontSee('[account_item_id]', false)
+            ->assertDontSee('name="party_id"', false)
+            ->assertSee('acc-lines-plain', false);
+
+        $bill = $this->bill($clerk, [['description' => 'Tea for meeting', 'quantity' => 1, 'rate' => 300]]);
+        $this->assertNull($bill->lines()->first()->account_category_id);
+
+        // Expenses only: income is not there at all.
+        [, $keeper] = $this->office('Store', ['expense']);
+        $this->signIn($keeper)->get(route('accounts.invoices.index', ['type' => 'income']))->assertNotFound();
+        $this->get(route('accounts.dashboard'))->assertOk()->assertDontSee(route('accounts.invoices.create', ['type' => 'income']), false);
+    }
+
+    public function test_a_bill_can_be_paid_item_by_item(): void
+    {
+        [, $ranger] = $this->office('Forest Group');
+
+        $bill = $this->bill($ranger, [
+            ['description' => 'Seedlings', 'quantity' => 100, 'rate' => 20],
+            ['description' => 'Labour', 'quantity' => 5, 'rate' => 800],
+            ['description' => 'Transport', 'quantity' => 1, 'rate' => 1000],
+        ]);
+        [$seedlings, $labour, $transport] = $bill->lines->all();
+        $this->assertSame(7000.0, $bill->total);
+
+        // Labour in full and half the transport: the payment is what they add to.
+        $this->post(route('accounts.payments.store'), [
+            'invoice_id' => $bill->id, 'date' => today()->toDateString(), 'amount' => 1, 'method' => 'cash',
+            'lines' => [$labour->id => 4000, $transport->id => 500],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(4500.0, $bill->fresh()->paid);
+        $this->assertSame([0.0, 4000.0, 500.0], $bill->lines()->pluck('paid')->map(fn ($v) => (float) $v)->all());
+
+        // More than an item still owes is turned away.
+        $this->post(route('accounts.payments.store'), [
+            'invoice_id' => $bill->id, 'date' => today()->toDateString(), 'amount' => 1, 'method' => 'cash',
+            'lines' => [$labour->id => 1],
+        ])->assertSessionHasErrors('lines');
+
+        // Any amount, no items picked: it settles the items in order.
+        $this->post(route('accounts.payments.store'), [
+            'invoice_id' => $bill->id, 'date' => today()->toDateString(), 'amount' => 2200, 'method' => 'cash',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame([2000.0, 4000.0, 700.0], $bill->lines()->pluck('paid')->map(fn ($v) => (float) $v)->all());
+
+        // Editing the bill keeps each payment on the item it paid.
+        $this->put(route('accounts.invoices.update', $bill), [
+            'date' => today()->toDateString(),
+            'lines' => [
+                ['id' => $seedlings->id, 'description' => 'Seedlings', 'quantity' => 120, 'rate' => 20],
+                ['id' => $labour->id, 'description' => 'Labour', 'quantity' => 5, 'rate' => 800],
+                ['id' => $transport->id, 'description' => 'Transport', 'quantity' => 1, 'rate' => 1000],
+            ],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame([$seedlings->id, $labour->id, $transport->id], $bill->lines()->pluck('id')->all());
+        $this->assertSame([2000.0, 4000.0, 700.0], $bill->lines()->pluck('paid')->map(fn ($v) => (float) $v)->all());
+        $this->assertSame(2400.0 - 2000.0 + 300.0, round($bill->fresh()->due, 2));
+
+        $this->get(route('accounts.invoices.show', $bill))->assertOk()->assertSee(__('Pay by item'));
+    }
+
+    public function test_discount_and_tax_are_shared_over_the_items(): void
+    {
+        [, $ranger] = $this->office('Forest Group');
+
+        $this->signIn($ranger)->post(route('accounts.invoices.store'), [
+            'type' => 'income', 'date' => today()->toDateString(), 'discount' => 100, 'tax_percent' => 13,
+            'lines' => [
+                ['description' => 'Timber', 'quantity' => 1, 'rate' => 700],
+                ['description' => 'Firewood', 'quantity' => 1, 'rate' => 300],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $invoice = Invoice::latest('id')->firstOrFail();
+        // (1000 − 100) × 1.13 = 1017, shared 70/30.
+        $this->assertSame(1017.0, $invoice->total);
+        $this->assertSame([711.9, 305.1], $invoice->lines()->pluck('payable')->map(fn ($v) => (float) $v)->all());
+    }
+}

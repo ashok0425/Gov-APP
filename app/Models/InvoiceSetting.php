@@ -2,14 +2,18 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToOffice;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * How invoices are numbered and printed, and what the two kinds of party are
- * called here. A single row, made on first use.
+ * called here. One row per office, made on first use.
  */
 class InvoiceSetting extends Model
 {
+    use BelongsToOffice;
+
     protected $guarded = ['id'];
 
     protected $casts = [
@@ -17,22 +21,44 @@ class InvoiceSetting extends Model
         'show_signature' => 'boolean',
     ];
 
+    /** The column defaults, for the stand-in used when no office is open. */
+    protected $attributes = [
+        'currency' => 'Rs.',
+        'income_prefix' => 'INV-',
+        'expense_prefix' => 'BILL-',
+        'number_padding' => 4,
+        'default_tax_percent' => 0,
+        'default_due_days' => 0,
+        'customer_label' => 'Customer',
+        'customer_label_plural' => 'Customers',
+        'supplier_label' => 'Payee',
+        'supplier_label_plural' => 'Payees',
+        'show_signature' => 1,
+    ];
+
     protected static $current;
 
     public static function current()
     {
-        if (static::$current) {
+        // Held per office: a super admin can open another one mid-request.
+        if (static::$current && static::$current->office_id === Office::currentId()) {
             return static::$current;
+        }
+
+        // A super admin who has not opened an office yet: defaults, unsaved.
+        if (! Office::currentId() && Auth::check()) {
+            return new static;
         }
 
         $settings = static::query()->first();
 
         if (! $settings) {
+            $office = Office::current();
             $settings = static::create([
-                'business_name' => cms('meta_title'),
-                'address' => cms('address'),
-                'phone' => cms('phone1'),
-                'email' => cms('email1'),
+                'business_name' => $office?->name ?? cms('meta_title'),
+                'address' => $office?->address ?? cms('address'),
+                'phone' => $office?->phone ?? cms('phone1'),
+                'email' => $office?->email ?? cms('email1'),
             ]);
             // create() does not read back the column defaults.
             $settings->refresh();

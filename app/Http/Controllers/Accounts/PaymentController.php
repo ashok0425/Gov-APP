@@ -28,16 +28,20 @@ class PaymentController extends Controller
         $this->allow('create');
 
         $data = $request->validate([
-            'invoice_id' => 'nullable|required_without:party_id|exists:invoices,id',
-            'party_id' => 'nullable|required_without:invoice_id|exists:parties,id',
+            'invoice_id' => ['nullable', 'required_without:party_id', $this->ours('invoices')],
+            'party_id' => ['nullable', 'required_without:invoice_id', $this->ours('parties')],
             'date' => 'required|date',
             'amount' => 'required|numeric|min:0.01',
             'method' => ['required', Rule::in(Payment::METHODS)],
             'reference' => 'nullable|string|max:100',
             'note' => 'nullable|string|max:255',
+            // Invoice line id => the part of this payment that goes to it.
+            'lines' => 'nullable|array',
+            'lines.*' => 'nullable|numeric|min:0',
         ]);
 
         $amount = round((float) $data['amount'], 2);
+        $parts = collect($data['lines'] ?? [])->map(fn ($part) => round((float) $part, 2))->filter(fn ($part) => $part > 0);
         $common = [
             'date' => $data['date'],
             'method' => $data['method'],
@@ -48,6 +52,27 @@ class PaymentController extends Controller
 
         if (! empty($data['invoice_id'])) {
             $invoice = Invoice::findOrFail($data['invoice_id']);
+            $this->needs($invoice->type);
+
+            // Paying item by item: the amount is what the items add up to.
+            if ($parts->isNotEmpty()) {
+                $this->needs('item_payments');
+                $lines = $invoice->lines()->get()->keyBy('id');
+
+                foreach ($parts as $lineId => $part) {
+                    $line = $lines->get($lineId);
+                    if (! $line) {
+                        throw ValidationException::withMessages(['lines' => __('That item is not on this invoice.')]);
+                    }
+                    if ($part > $line->due + 0.001) {
+                        throw ValidationException::withMessages([
+                            'lines' => __('Only :due is due on :item.', ['due' => money($line->due), 'item' => $line->description]),
+                        ]);
+                    }
+                }
+
+                $amount = round($parts->sum(), 2);
+            }
 
             if ($amount > $invoice->due + 0.001) {
                 throw ValidationException::withMessages([
@@ -55,12 +80,15 @@ class PaymentController extends Controller
                 ]);
             }
 
-            DB::transaction(function () use ($invoice, $amount, $common) {
-                $invoice->payments()->create($common + [
+            DB::transaction(function () use ($invoice, $amount, $common, $parts) {
+                $payment = $invoice->payments()->create($common + [
                     'type' => $invoice->type,
                     'party_id' => $invoice->party_id,
                     'amount' => $amount,
                 ]);
+                foreach ($parts as $lineId => $part) {
+                    $payment->allocations()->create(['invoice_line_id' => $lineId, 'amount' => $part]);
+                }
                 $invoice->refreshPaid();
             });
 

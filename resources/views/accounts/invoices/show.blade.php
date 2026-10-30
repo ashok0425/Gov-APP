@@ -54,6 +54,39 @@
                 </div>
             </div>
 
+            @if ($invoice->lines->count() > 1)
+                <div class="card">
+                    <div class="card-header">{{ __('By item') }}</div>
+                    <div class="card-body table-responsive p-2">
+                        <table class="table table-sm mb-0">
+                            <thead>
+                                <tr>
+                                    <th>{{ __('Item') }}</th>
+                                    <th class="num">{{ __('Amount') }}</th>
+                                    <th class="num">{{ __('Paid') }}</th>
+                                    <th class="num">{{ __('Due') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($invoice->lines as $line)
+                                    <tr>
+                                        <td>{{ $line->description }}</td>
+                                        <td class="num">{{ money($line->payable, false) }}</td>
+                                        <td class="num">{{ money($line->paid, false) }}</td>
+                                        <td class="num {{ $line->due > 0 ? 'text-danger' : 'text-success' }}">
+                                            @if ($line->due > 0){{ money($line->due, false) }}@else<i class="fas fa-check" title="{{ __('Paid') }}"></i>@endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                        @if ($invoice->discount > 0 || $invoice->tax_amount > 0)
+                            <small class="text-muted">{{ __('Discount and tax are shared over the items.') }}</small>
+                        @endif
+                    </div>
+                </div>
+            @endif
+
             <div class="card">
                 <div class="card-body small text-muted">
                     @if ($invoice->party)
@@ -116,6 +149,13 @@
                                 {{ $isIncome ? __('Payment received') : __('Payment made') }} — {{ __(ucfirst($payment->method)) }}
                                 @if ($payment->reference)<small class="text-muted">({{ $payment->reference }})</small>@endif
                                 @if ($payment->note)<br><small class="text-muted">{{ $payment->note }}</small>@endif
+                                @if ($invoice->lines->count() > 1 && $payment->allocations->isNotEmpty())
+                                    <br><small>
+                                        @foreach ($payment->allocations as $allocation)
+                                            <span class="badge bg-light text-dark border">{{ $invoice->lines->firstWhere('id', $allocation->invoice_line_id)?->description }}: {{ money($allocation->amount, false) }}</span>
+                                        @endforeach
+                                    </small>
+                                @endif
                                 <br><small class="text-muted">
                                     @if ($payment->creator){{ __('Recorded by :name', ['name' => $payment->creator->name]) }}, @endif
                                     {{ $payment->created_at->format('Y-m-d H:i') }}

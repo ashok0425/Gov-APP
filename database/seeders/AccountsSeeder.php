@@ -6,6 +6,7 @@ use App\Models\AccountCategory;
 use App\Models\AccountItem;
 use App\Models\Invoice;
 use App\Models\InvoiceSetting;
+use App\Models\Office;
 use App\Models\Party;
 use App\Models\Payment;
 use App\Models\User;
@@ -61,7 +62,18 @@ class AccountsSeeder extends Seeder
         ['WorldLink Internet', 'service', null, '015970000', 0],
     ];
 
+    /**
+     * The books go to the first office, made here when there is none, so a
+     * fresh install has somewhere to open.
+     */
     public function run()
+    {
+        $office = Office::orderBy('id')->first() ?? Office::create(['name' => cms('meta_title') ?: 'Demo School']);
+
+        Office::within($office, fn () => $this->fill());
+    }
+
+    protected function fill()
     {
         mt_srand(2026);
 
@@ -252,8 +264,9 @@ class AccountsSeeder extends Seeder
                 'amount' => $amount,
                 'method' => $method,
             ]);
-            $invoice->refreshPaid();
         }
+        // Each line's share of the total, and what the payment paid of it.
+        $invoice->refreshPaid();
 
         return $invoice;
     }

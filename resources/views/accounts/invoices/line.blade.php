@@ -1,15 +1,19 @@
 {{-- One invoice line. Also rendered into a <template> with $i = "__I__"
-     for the "Add line" button to copy. --}}
+     for the "Add line" button to copy. A saved line carries its id. Offices
+     without categories have no item box; the line is just its description. --}}
 <div class="acc-line" data-line>
     <div>
-        <select name="lines[{{ $i }}][account_item_id]" class="form-control" data-item>
-            <option value="">{{ __('Search item…') }}</option>
-            @foreach ($items as $item)
-                <option value="{{ $item->id }}" data-price="{{ $item->rate }}" @selected(($line['account_item_id'] ?? null) == $item->id)>
-                    {{ $item->name }}{{ $item->unit ? ' ('.$item->unit.')' : '' }}
-                </option>
-            @endforeach
-        </select>
+        <input type="hidden" name="lines[{{ $i }}][id]" value="{{ $line['id'] ?? '' }}">
+        @if ($useItems)
+            <select name="lines[{{ $i }}][account_item_id]" class="form-control" data-item>
+                <option value="">{{ __('Search item…') }}</option>
+                @foreach ($items as $item)
+                    <option value="{{ $item->id }}" data-price="{{ $item->rate }}" @selected(($line['account_item_id'] ?? null) == $item->id)>
+                        {{ $item->name }}{{ $item->unit ? ' ('.$item->unit.')' : '' }}
+                    </option>
+                @endforeach
+            </select>
+        @endif
     </div>
     <div>
         <input type="text" name="lines[{{ $i }}][description]" class="form-control" value="{{ $line['description'] ?? '' }}" placeholder="{{ __('Description') }}">

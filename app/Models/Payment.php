@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToOffice;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Payment extends Model
 {
+    use BelongsToOffice;
+
     public const METHODS = ['cash', 'bank', 'cheque', 'online', 'other'];
 
     protected $fillable = [
@@ -22,6 +25,11 @@ class Payment extends Model
         'amount' => 'float',
     ];
 
+    protected static function booted()
+    {
+        static::creating(fn ($payment) => $payment->office_id ??= $payment->invoice?->office_id ?? $payment->party?->office_id);
+    }
+
     public function invoice()
     {
         return $this->belongsTo(Invoice::class);
@@ -30,6 +38,12 @@ class Payment extends Model
     public function party()
     {
         return $this->belongsTo(Party::class);
+    }
+
+    /** The invoice lines this payment went to. */
+    public function allocations()
+    {
+        return $this->hasMany(PaymentAllocation::class);
     }
 
     public function creator()

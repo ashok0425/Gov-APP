@@ -62,6 +62,7 @@ class Kernel extends HttpKernel
         'can' => \Illuminate\Auth\Middleware\Authorize::class,
         'frontend.host' => \App\Http\Middleware\EnsureFrontendHost::class,
         'guest' => \App\Http\Middleware\RedirectIfAuthenticated::class,
+        'office' => \App\Http\Middleware\EnsureOffice::class,
         'password.confirm' => \Illuminate\Auth\Middleware\RequirePassword::class,
         'signed' => \App\Http\Middleware\ValidateSignature::class,
         'throttle' => \Illuminate\Routing\Middleware\ThrottleRequests::class,

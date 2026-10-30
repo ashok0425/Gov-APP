@@ -6,6 +6,7 @@ use App\Models\AccountCategory;
 use App\Models\AccountItem;
 use App\Models\Invoice;
 use App\Models\InvoiceSetting;
+use App\Models\Office;
 use App\Models\Party;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -18,6 +19,8 @@ class AccountsTest extends TestCase
     use RefreshDatabase;
 
     protected User $admin;
+
+    protected Office $office;
 
     protected function setUp(): void
     {
@@ -34,6 +37,10 @@ class AccountsTest extends TestCase
             'role' => 1,
             'status' => 1,
         ]);
+
+        // The books belong to an office; the super admin works in this one.
+        $this->office = Office::create(['name' => 'Test School']);
+        $this->actingAs($this->admin)->withSession(['office_id' => $this->office->id]);
     }
 
     protected function invoice(array $overrides = [])

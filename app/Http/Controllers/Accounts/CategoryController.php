@@ -16,6 +16,15 @@ class CategoryController extends Controller
 {
     use GuardsAccounts;
 
+    public function __construct()
+    {
+        $this->middleware(function ($request, $next) {
+            $this->needs('categories');
+
+            return $next($request);
+        });
+    }
+
     public function index(Request $request)
     {
         $this->allow('view');

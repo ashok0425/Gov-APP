@@ -10,7 +10,9 @@
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center bg-dark" style="gap:6px">
             <h5 class="card-title text-white mb-0">{{ $isIncome ? __('Income') : __('Expense & Purchase') }}</h5>
             <div>
-                <a href="{{ route('accounts.categories.index', ['type' => $type]) }}" class="btn btn-light btn-sm">{{ __('Categories') }}</a>
+                @if (\App\Models\Office::uses('categories'))
+                    <a href="{{ route('accounts.categories.index', ['type' => $type]) }}" class="btn btn-light btn-sm">{{ __('Categories') }}</a>
+                @endif
                 <a href="{{ route('accounts.invoices.export', request()->query() + ['type' => $type]) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel"></i> {{ __('Excel') }}</a>
                 @can('accounts:create')
                     <a href="{{ route('accounts.invoices.create', ['type' => $type]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ $isIncome ? __('New Income') : __('New Expense') }}</a>
@@ -21,6 +23,7 @@
             <form method="GET" class="row acc-filter mb-1">
                 <input type="hidden" name="type" value="{{ $type }}">
                 @include('accounts.partials.period-fields')
+                @if (\App\Models\Office::uses($isIncome ? 'customers' : 'payees'))
                 <div class="col-6 col-md-2 mb-2">
                     <label>{{ $partyLabel }}</label>
                     <select name="party" class="form-control">
@@ -30,6 +33,8 @@
                         @endforeach
                     </select>
                 </div>
+                @endif
+                @if (\App\Models\Office::uses('categories'))
                 <div class="col-6 col-md-2 mb-2">
                     <label>{{ __('Category') }}</label>
                     <select name="category" class="form-control">
@@ -39,6 +44,7 @@
                         @endforeach
                     </select>
                 </div>
+                @endif
                 <div class="col-6 col-md-2 mb-2">
                     <label>{{ __('Status') }}</label>
                     <select name="status" class="form-control">

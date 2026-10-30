@@ -35,9 +35,13 @@
     $acctCatType = $acctCategory instanceof \App\Models\AccountCategory ? $acctCategory->type
         : ($acctItem instanceof \App\Models\AccountItem ? $acctItem->category?->type : (request('type') ?: 'income'));
 
+    // The office whose books are open, and the parts of them it uses.
+    $office = \App\Models\Office::current();
+    $uses = fn ($module) => (bool) $office?->hasModule($module);
+
     // A group starts open when the page is one of its entries.
     $open = [
-        'accounts' => Request::is('accounts', 'accounts/*'),
+        'accounts' => Request::is('accounts', 'accounts/*', 'offices', 'offices/*'),
         'menu' => $menuLevel !== null || Request::is('organizations', 'organizations/*'),
         'posts' => Request::is('posts', 'posts/*'),
         'media' => Request::is('banners', 'banners/*', 'attachments', 'attachments/*'),
@@ -72,37 +76,65 @@
                     <i class="fas fa-chevron-down toggle-icon {{ $open['accounts'] ? 'rotate-180' : '' }}"></i>
                 </a>
                 <ul id="nav-accounts" class="nav-sub {{ $open['accounts'] ? 'd-block' : 'd-none' }}">
+                    {{-- A super admin picks the office to work in; its name
+                         stands here while one is open. --}}
+                    @if (Auth::user()->isSuperAdmin())
+                    <li><a class="sidebar-link {{ Request::is('offices*') ? 'text-light' : '' }}" href="{{ route('offices.index') }}">
+                        <i class="fas fa-building"></i><span>{{ $office ? $office->name : __('Offices') }}</span></a></li>
+                    @endif
+                    @if ($office)
                     @can('accounts:view')
                     <li><a class="sidebar-link {{ Request::is('accounts') ? 'text-light' : '' }}" href="{{ route('accounts.dashboard') }}">
                         <i class="fas fa-chart-pie"></i><span>{{ __('Overview') }}</span></a></li>
+                    @if ($uses('income'))
                     <li><a class="sidebar-link {{ Request::is('accounts/invoices*') && $acctType !== 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.invoices.index', ['type' => 'income']) }}">
                         <i class="fas fa-arrow-circle-down"></i><span>{{ __('Income') }}</span></a></li>
+                    @endif
+                    @if ($uses('expense'))
                     <li><a class="sidebar-link {{ Request::is('accounts/invoices*') && $acctType === 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.invoices.index', ['type' => 'expense']) }}">
                         <i class="fas fa-arrow-circle-up"></i><span>{{ __('Expense & Purchase') }}</span></a></li>
+                    @endif
+                    @if ($uses('income') && $uses('customers'))
                     <li><a class="sidebar-link {{ Request::is('accounts/parties*') && $acctType !== 'supplier' ? 'text-light' : '' }}" href="{{ route('accounts.parties.index', ['type' => 'customer']) }}">
                         <i class="fas fa-user-graduate"></i><span>{{ \App\Models\Party::label('customer', true) }}</span></a></li>
+                    @endif
+                    @if ($uses('expense') && $uses('payees'))
                     <li><a class="sidebar-link {{ Request::is('accounts/parties*') && $acctType === 'supplier' ? 'text-light' : '' }}" href="{{ route('accounts.parties.index', ['type' => 'supplier']) }}">
                         <i class="fas fa-people-carry"></i><span>{{ \App\Models\Party::label('supplier', true) }}</span></a></li>
+                    @endif
+                    @if ($uses('categories'))
+                    @if ($uses('income'))
                     <li><a class="sidebar-link {{ Request::is('accounts/categories*') && $acctCatType === 'income' ? 'text-light' : '' }}" href="{{ route('accounts.categories.index', ['type' => 'income']) }}">
                         <i class="fas fa-tags"></i><span>{{ __('Income Categories') }}</span></a></li>
+                    @endif
+                    @if ($uses('expense'))
                     <li><a class="sidebar-link {{ Request::is('accounts/categories*') && $acctCatType === 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.categories.index', ['type' => 'expense']) }}">
                         <i class="fas fa-tag"></i><span>{{ __('Expense Categories') }}</span></a></li>
+                    @endif
                     {{-- The list tabs follow the side of the books; creating has an entry of its own. --}}
+                    @if ($uses('income'))
                     <li><a class="sidebar-link {{ Request::is('accounts/items*') && ! Request::is('accounts/items/create') && $acctCatType === 'income' ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => 'income']) }}">
                         <i class="fas fa-boxes"></i><span>{{ __('Income Items') }}</span></a></li>
+                    @endif
+                    @if ($uses('expense'))
                     <li><a class="sidebar-link {{ Request::is('accounts/items*') && ! Request::is('accounts/items/create') && $acctCatType === 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => 'expense']) }}">
                         <i class="fas fa-box-open"></i><span>{{ __('Expense Items') }}</span></a></li>
+                    @endif
                     @can('accounts:create')
-                    <li><a class="sidebar-link {{ Request::is('accounts/items/create') ? 'text-light' : '' }}" href="{{ route('accounts.items.create', ['type' => 'income']) }}">
+                    <li><a class="sidebar-link {{ Request::is('accounts/items/create') ? 'text-light' : '' }}" href="{{ route('accounts.items.create', ['type' => $uses('income') ? 'income' : 'expense']) }}">
                         <i class="fas fa-plus-circle"></i><span>{{ __('Add Item') }}</span></a></li>
                     @endcan
+                    @endif
+                    @if ($uses('reports'))
                     <li><a class="sidebar-link {{ Request::is('accounts/reports*') ? 'text-light' : '' }}" href="{{ route('accounts.reports.index') }}">
                         <i class="fas fa-file-excel"></i><span>{{ __('Reports') }}</span></a></li>
+                    @endif
                     @endcan
                     @can('accounts:settings')
                     <li><a class="sidebar-link {{ Request::is('accounts/settings*') ? 'text-light' : '' }}" href="{{ route('accounts.settings.edit') }}">
                         <i class="fas fa-cog"></i><span>{{ __('Settings') }}</span></a></li>
                     @endcan
+                    @endif
                 </ul>
             </li>
             @endcanAny

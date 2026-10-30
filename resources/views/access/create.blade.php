@@ -67,6 +67,7 @@
                             </div>
                         </div>
 
+                        @unless (Auth::user()->office_id)
                         <div class="col-12">
                             <h5 class="mt-2">{{ __('Category access') }}</h5>
                             <p class="text-muted small mb-2">
@@ -81,8 +82,18 @@
                             'selectedLevels' => $selectedLevels ?? [],
                             'columns' => 3,
                         ])
+                        @endunless
 
                         @can('do:anything')
+                    <div class="mb-3 col-md-3">
+                        <label class="form-label">{{ __('Office') }}</label>
+                        <select name="office_id" class="form-control form-select">
+                            <option value="">{{ __('None (website staff)') }}</option>
+                            @foreach ($offices as $office)
+                                <option value="{{ $office->id }}" @selected(old('office_id') == $office->id)>{{ $office->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                     <div class="mb-3 col-md-3">
                         <label class="form-label">{{ __('Status') }}</label>
                         <select name="status" id="" class="form-control form-select">

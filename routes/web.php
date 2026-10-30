@@ -48,9 +48,15 @@ Route::middleware('auth')->group(function () {
     Route::get('users/index', [\App\Http\Controllers\ManageAccessController::class,'users'])->middleware('can:do anything')->name('users');
 
 
-    // The books: income, expenses, customers and suppliers, reports. Each
-    // controller checks accounts:* itself.
-    Route::prefix('accounts')->name('accounts.')->group(function () {
+    // The offices that use the service, each with books of its own. Super
+    // admins only; the controller checks.
+    Route::post('offices/leave', [\App\Http\Controllers\OfficeController::class, 'leave'])->name('offices.leave');
+    Route::post('offices/{office}/open', [\App\Http\Controllers\OfficeController::class, 'open'])->name('offices.open');
+    Route::resource('offices', \App\Http\Controllers\OfficeController::class)->except(['show']);
+
+    // The books: income, expenses, customers and suppliers, reports — of
+    // one office. Each controller checks accounts:* and its module itself.
+    Route::prefix('accounts')->name('accounts.')->middleware('office')->group(function () {
         Route::get('/', [\App\Http\Controllers\Accounts\DashboardController::class, 'index'])->name('dashboard');
         Route::resource('categories', \App\Http\Controllers\Accounts\CategoryController::class)->except(['show']);
         Route::post('items/quick', [\App\Http\Controllers\Accounts\ItemController::class, 'quick'])->name('items.quick');

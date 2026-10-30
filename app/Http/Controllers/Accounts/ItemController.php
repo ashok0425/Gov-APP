@@ -14,6 +14,15 @@ class ItemController extends Controller
 {
     use GuardsAccounts;
 
+    public function __construct()
+    {
+        $this->middleware(function ($request, $next) {
+            $this->needs('categories');
+
+            return $next($request);
+        });
+    }
+
     public function index(Request $request)
     {
         $this->allow('view');
@@ -80,7 +89,7 @@ class ItemController extends Controller
             'type' => ['required', Rule::in(AccountCategory::TYPES)],
             'account_category_id' => [
                 'nullable', 'required_without:new_category',
-                Rule::exists('account_categories', 'id')->where('type', $request->input('type')),
+                $this->ours('account_categories')->where('type', $request->input('type')),
             ],
             'new_category' => 'nullable|required_without:account_category_id|string|max:255',
             'name' => 'required|string|max:255',
@@ -154,7 +163,7 @@ class ItemController extends Controller
     protected function validated(Request $request)
     {
         $data = $request->validate([
-            'account_category_id' => 'required|exists:account_categories,id',
+            'account_category_id' => ['required', $this->ours('account_categories')],
             'name' => 'required|string|max:255',
             'rate' => 'nullable|numeric|min:0',
             'unit' => 'nullable|string|max:30',

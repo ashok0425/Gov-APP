@@ -1,4 +1,8 @@
 @extends('layout.master')
+@php
+    // Only the parts of the books this office uses.
+    $uses = fn ($module) => \App\Models\Office::uses($module);
+@endphp
 @section('main-content')
 <div class="container-fluid p-0">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap:8px">
@@ -10,8 +14,12 @@
                 @endforeach
             </select>
             @can('accounts:create')
-                <a href="{{ route('accounts.invoices.create', ['type' => 'income']) }}" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> {{ __('Income') }}</a>
-                <a href="{{ route('accounts.invoices.create', ['type' => 'expense']) }}" class="btn btn-danger btn-sm"><i class="fas fa-plus"></i> {{ __('Expense') }}</a>
+                @if ($uses('income'))
+                    <a href="{{ route('accounts.invoices.create', ['type' => 'income']) }}" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> {{ __('Income') }}</a>
+                @endif
+                @if ($uses('expense'))
+                    <a href="{{ route('accounts.invoices.create', ['type' => 'expense']) }}" class="btn btn-danger btn-sm"><i class="fas fa-plus"></i> {{ __('Expense') }}</a>
+                @endif
             @endcan
         </form>
     </div>
@@ -46,7 +54,7 @@
         </div>
         <div class="col-6 col-md-3">
             <div class="card shadow-sm border-0">
-                <a href="{{ route('accounts.parties.index', ['type' => 'customer', 'due' => 'due']) }}" class="card-body text-dark text-decoration-none d-block">
+                <a href="{{ $uses('income') && $uses('customers') ? route('accounts.parties.index', ['type' => 'customer', 'due' => 'due']) : '#' }}" class="card-body text-dark text-decoration-none d-block">
                     <small class="text-muted">{{ __('To receive') }}</small>
                     <h4 class="mb-0 mt-1">{{ money($outstanding['receivable']) }}</h4>
                     <small class="text-muted">{{ __('To pay') }}: {{ money($outstanding['payable']) }}</small>
@@ -67,6 +75,7 @@
             </div>
         </div>
         <div class="col-xl-4">
+            @if ($uses('categories'))
             <div class="card">
                 <div class="card-header">{{ __('Income by category') }}</div>
                 <div class="card-body p-0">
@@ -91,6 +100,7 @@
                     </table>
                 </div>
             </div>
+            @endif
         </div>
     </div>
 
@@ -122,7 +132,9 @@
             <div class="card">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <span>{{ __('Highest dues') }}</span>
-                    <a href="{{ route('accounts.parties.index', ['type' => 'customer', 'due' => 'due']) }}" class="small">{{ __('View all') }}</a>
+                    @if ($uses('income') && $uses('customers'))
+                        <a href="{{ route('accounts.parties.index', ['type' => 'customer', 'due' => 'due']) }}" class="small">{{ __('View all') }}</a>
+                    @endif
                 </div>
                 <div class="card-body table-responsive">
                     <table class="table table-sm">

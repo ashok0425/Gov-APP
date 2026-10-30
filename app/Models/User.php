@@ -45,6 +45,12 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->belongsTo(Business::class);
     }
 
+    /** The office whose books this login keeps. None for a super admin. */
+    public function office()
+    {
+        return $this->belongsTo(Office::class);
+    }
+
     /** The menu nodes this employee is pinned to. */
     public function categories()
     {

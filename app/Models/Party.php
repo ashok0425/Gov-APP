@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToOffice;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Party extends Model
 {
+    use BelongsToOffice;
+
     public const TYPES = ['customer', 'supplier'];
 
     /** What a payee is to us. Customers have no role. */

@@ -19,6 +19,18 @@ class PartyController extends Controller
 {
     use GuardsAccounts, ReturnsToList;
 
+    /** Customers come with income, payees with expenses — when switched on. */
+    public function __construct()
+    {
+        $this->middleware(function ($request, $next) {
+            $party = $request->route('party');
+            $type = $party instanceof Party ? $party->type : $this->pick($request->input('type'), Party::TYPES);
+            $this->needs($this->moduleFor($type), $type === 'supplier' ? 'expense' : 'income');
+
+            return $next($request);
+        });
+    }
+
     public function index(Request $request)
     {
         $this->allow('view');

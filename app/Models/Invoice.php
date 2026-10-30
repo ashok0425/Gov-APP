@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToOffice;
+use App\Support\Accounts\Allocator;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -11,6 +13,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Invoice extends Model
 {
+    use BelongsToOffice;
+
     public const TYPES = ['income', 'expense'];
 
     protected $fillable = [
@@ -37,7 +41,7 @@ class Invoice extends Model
 
     public function lines()
     {
-        return $this->hasMany(InvoiceLine::class);
+        return $this->hasMany(InvoiceLine::class)->orderBy('id');
     }
 
     public function attachments()
@@ -93,11 +97,16 @@ class Invoice extends Model
         return $this->due > 0 && $this->due_date && $this->due_date->lt(today());
     }
 
-    /** Re-adds the payments made against this invoice. */
+    /**
+     * Re-adds the payments made against this invoice, and works out again
+     * which lines they paid.
+     */
     public function refreshPaid()
     {
         $this->paid = round($this->payments()->sum('amount'), 2);
         $this->save();
+
+        Allocator::rebuild($this);
 
         return $this;
     }

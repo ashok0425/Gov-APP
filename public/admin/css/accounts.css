@@ -67,6 +67,16 @@
     padding-bottom: 4px;
 }
 
+/* Offices without categories: no item box, the description takes its room. */
+.acc-lines.acc-lines-plain .acc-line {
+    grid-template-columns: minmax(150px, 4fr) 80px 110px 110px 38px;
+}
+.acc-lines.acc-lines-plain .acc-line > :first-child { display: none; }
+
+/* Paying item by item, on the payment box. */
+.acc-pay-lines td { vertical-align: middle; }
+.acc-pay-lines input[type=number] { max-width: 130px; margin-left: auto; }
+
 .acc-line-amount {
     text-align: right;
     font-weight: 600;
@@ -200,6 +210,12 @@
     .acc-line > :nth-child(4) { grid-area: rate; }
     .acc-line > :nth-child(5) { grid-area: amt; }
     .acc-line > :nth-child(6) { grid-area: del; }
+    .acc-lines.acc-lines-plain .acc-line {
+        grid-template-columns: 1fr 1fr 1fr 34px;
+        grid-template-areas:
+            "desc desc desc desc"
+            "qty rate amt del";
+    }
     .acc-totals { max-width: none; }
 }
 

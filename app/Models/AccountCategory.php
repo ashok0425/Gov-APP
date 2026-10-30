@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToOffice;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class AccountCategory extends Model
 {
+    use BelongsToOffice;
+
     public const TYPES = ['income', 'expense'];
 
     protected $fillable = ['type', 'name', 'description', 'status'];

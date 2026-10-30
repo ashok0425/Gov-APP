@@ -9,11 +9,13 @@ use App\Models\AccountCategory;
 use App\Models\AccountItem;
 use App\Models\Invoice;
 use App\Models\InvoiceSetting;
+use App\Models\Office;
 use App\Models\Party;
 use App\Models\Payment;
 use App\Support\Accounts\Period;
 use App\Support\SimpleXlsx;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -25,6 +27,17 @@ use Illuminate\Validation\ValidationException;
 class InvoiceController extends Controller
 {
     use GuardsAccounts, ReturnsToList;
+
+    /** Each side of the books only where the office has it switched on. */
+    public function __construct()
+    {
+        $this->middleware(function ($request, $next) {
+            $invoice = $request->route('invoice');
+            $this->needs($invoice instanceof Invoice ? $invoice->type : $this->pick($request->input('type'), Invoice::TYPES));
+
+            return $next($request);
+        });
+    }
 
     public function index(Request $request)
     {
@@ -135,8 +148,9 @@ class InvoiceController extends Controller
                     'reference' => $data['payment_reference'] ?? null,
                     'created_by' => Auth::id(),
                 ]);
-                $invoice->refreshPaid();
             }
+            // Works out each line's share, and what the payment paid of it.
+            $invoice->refreshPaid();
 
             $this->attach($invoice, $request, $data);
 
@@ -158,7 +172,7 @@ class InvoiceController extends Controller
     {
         $this->allow('view');
 
-        $invoice->load(['party', 'lines.category', 'payments.creator', 'creator', 'attachments']);
+        $invoice->load(['party', 'lines.category', 'payments.creator', 'payments.allocations', 'creator', 'attachments']);
         $settings = InvoiceSetting::current();
 
         return view('accounts.invoices.show', compact('invoice', 'settings'));
@@ -227,8 +241,10 @@ class InvoiceController extends Controller
             $this->fill($invoice, $data);
             $this->attach($invoice, $request, $data);
 
-            // Payments follow their invoice to whichever party it now names.
+            // Payments follow their invoice to whichever party it now names,
+            // and are laid over the lines as they now stand.
             $invoice->payments()->update(['party_id' => $invoice->party_id]);
+            $invoice->refreshPaid();
         });
 
         return redirect()->to($this->returnUrl($request, 'accounts.invoices.show', $invoice))->with([
@@ -258,8 +274,9 @@ class InvoiceController extends Controller
     {
         $type = $invoice->type;
 
+        // A saved line carries its id, so the payments put on it stay put.
         $lines = old('lines', $invoice->exists
-            ? $invoice->lines->map(fn ($line) => $line->only(['account_item_id', 'description', 'quantity', 'rate']))->all()
+            ? $invoice->lines->map(fn ($line) => $line->only(['id', 'account_item_id', 'description', 'quantity', 'rate']))->all()
             : [['account_item_id' => null, 'description' => '', 'quantity' => 1, 'rate' => 0]]);
 
         // One flat, searchable list. The category only matters to reports,
@@ -283,10 +300,18 @@ class InvoiceController extends Controller
             'parties' => $parties,
             'lines' => $lines,
             'settings' => InvoiceSetting::current(),
+            // Offices without categories type each line; without parties
+            // every entry is a walk-in.
+            'useItems' => Office::uses('categories'),
+            'useParties' => Office::uses($this->moduleFor($type === 'expense' ? 'supplier' : 'customer')),
         ];
     }
 
-    /** Header fields and lines in, totals worked out, lines replaced. */
+    /**
+     * Header fields and lines in, totals worked out. Lines already saved
+     * are updated where they are, so payments made on them keep pointing at
+     * them; new ones are added, and lines left off the form go.
+     */
     protected function fill(Invoice $invoice, array $data)
     {
         [$attributes, $lines] = $this->compute($data);
@@ -294,8 +319,21 @@ class InvoiceController extends Controller
         $invoice->fill($attributes);
         $invoice->save();
 
-        $invoice->lines()->delete();
-        $invoice->lines()->createMany($lines->all());
+        $existing = $invoice->lines()->get()->keyBy('id');
+        $kept = [];
+
+        foreach ($lines as $row) {
+            $line = $existing->get(Arr::pull($row, 'id'));
+            if ($line) {
+                $line->update($row);
+            } else {
+                $line = $invoice->lines()->create($row);
+            }
+            $kept[] = $line->id;
+        }
+
+        $invoice->lines()->whereNotIn('id', $kept)->delete();
+        $invoice->unsetRelation('lines');
 
         return $invoice;
     }
@@ -339,6 +377,7 @@ class InvoiceController extends Controller
             $rate = round((float) ($line['rate'] ?? 0), 2);
 
             return [
+                'id' => $line['id'] ?? null,
                 'account_item_id' => $item?->id,
                 'account_category_id' => $item?->account_category_id,
                 'description' => trim($line['description'] ?? '') ?: ($item?->name ?? ''),
@@ -376,14 +415,15 @@ class InvoiceController extends Controller
         ]);
 
         $data = $request->validate([
-            'party_id' => ['nullable', Rule::exists('parties', 'id')->where('type', $type === 'expense' ? 'supplier' : 'customer')],
+            'party_id' => ['nullable', $this->ours('parties')->where('type', $type === 'expense' ? 'supplier' : 'customer')],
             'date' => 'required|date',
             'due_date' => 'nullable|date|after_or_equal:date',
             'discount' => 'nullable|numeric|min:0',
             'tax_percent' => 'nullable|numeric|min:0|max:100',
             'note' => 'nullable|string',
             'lines' => 'required|array|min:1',
-            'lines.*.account_item_id' => 'nullable|exists:account_items,id',
+            'lines.*.id' => 'nullable|integer',
+            'lines.*.account_item_id' => ['nullable', $this->ours('account_items')],
             'lines.*.description' => 'nullable|string|max:255',
             'lines.*.quantity' => 'required|numeric|min:0.01',
             'lines.*.rate' => 'required|numeric|min:0',

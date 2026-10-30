@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Admin;
 use App\Models\Category;
+use App\Models\Office;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -26,10 +27,8 @@ class ManageAccessController extends Controller
             return redirect()->back()->with($notification);
         }
 
-        $users = User::with('categories.parent.parent.parent')->whereNotIn('email', ['ashok@drebba.com', 'kartavya@drebba.com'])
-            ->when(!Auth::user()->can('do:anything'), function ($query) {
-                $query->where('business_id', Auth::user()->business_id);
-            })
+        $users = $this->manageable()->with(['categories.parent.parent.parent', 'office'])
+            ->whereNotIn('email', ['ashok@drebba.com', 'kartavya@drebba.com'])
             ->get();
 
         return view('access.index', compact('users'));
@@ -45,7 +44,7 @@ class ManageAccessController extends Controller
             return redirect()->back()->with($notification);
         }
 
-        $permissions = Permission::orderBy('name')->get();
+        $permissions = $this->grantable();
 
         $permissionMap = [
             'others' => [],
@@ -62,7 +61,8 @@ class ManageAccessController extends Controller
         $roles = Role::orderBy('name')->get();
 
         return view('access.create', compact('permissions', 'roles', 'permissionMap') + [
-            'categoryTree' => Category::treeFor(Auth::user()),
+            'categoryTree' => Auth::user()->office_id ? collect() : Category::treeFor(Auth::user()),
+            'offices' => Office::orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -81,7 +81,8 @@ class ManageAccessController extends Controller
                 'phone' => 'required|integer|unique:users,phone',
                 'password' => 'required',
                 'permissions' => 'nullable|array',
-                'role' => 'required|integer',
+                'role' => 'nullable|integer',
+                'office_id' => 'nullable|exists:offices,id',
                 'category' => 'nullable|array',
                 'category.*' => 'integer|exists:categories,id',
                 'subcategory' => 'nullable|array',
@@ -100,9 +101,11 @@ class ManageAccessController extends Controller
             'email' => $request->email,
             'password' => bcrypt($request->password),
             'phone' => $request->phone,
-            'status' => $request->status,
-            'role' => $request->role ?? 2,
+            'status' => $request->status ?? 1,
+            'role' => $this->roleFrom($request),
         ]);
+        $user->office_id = $this->officeFrom($request);
+        $user->save();
 
         // if ($request->is_owner==1) {
         //  $user->business()->update([
@@ -110,7 +113,7 @@ class ManageAccessController extends Controller
         //  ]);
         // }
 
-        $user->syncPermissions($request->permissions);
+        $user->syncPermissions($this->grantable()->whereIn('name', (array) $request->permissions));
         $user->categories()->sync($this->assignedCategories($request));
 
         $notification = [
@@ -126,14 +129,10 @@ class ManageAccessController extends Controller
             abort(403);
         }
 
-        $user = User::when(!Auth::user()->can('do:anything'), function ($query) {
-            $query->where('business_id', Auth::user()->business_id);
-        })
-            ->where('id', $id)
-            ->firstOrFail();
+        $user = $this->manageable()->where('id', $id)->firstOrFail();
         $roles = Role::orderBy('name')->get();
 
-        $permissions = Permission::orderBy('name')->get();
+        $permissions = $this->grantable();
 
         $permissionMap = [
             'others' => [],
@@ -153,8 +152,9 @@ class ManageAccessController extends Controller
         $permissionMap['others'] = $otherPermissions;
 
         return view('access.edit', compact('user', 'permissions', 'roles', 'permissionMap') + [
-            'categoryTree' => Category::treeFor(Auth::user()),
+            'categoryTree' => Auth::user()->office_id ? collect() : Category::treeFor(Auth::user()),
             'selectedLevels' => $this->selectedLevels($user),
+            'offices' => Office::orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -171,7 +171,8 @@ class ManageAccessController extends Controller
                 'email' => 'required|email',
                 'phone' => 'required|integer',
                 'permissions' => 'nullable|array',
-                'role' => 'required|integer',
+                'role' => 'nullable|integer',
+                'office_id' => 'nullable|exists:offices,id',
                 'category' => 'nullable|array',
                 'category.*' => 'integer|exists:categories,id',
                 'subcategory' => 'nullable|array',
@@ -185,26 +186,30 @@ class ManageAccessController extends Controller
 
         $validator->validate();
 
-        $user = User::when(!Auth::user()->can('do:anything'), function ($query) {
-            $query->where('business_id', Auth::user()->business_id);
-        })
-            ->where('id', $id)
-            ->firstOrFail();
+        $user = $this->manageable()->where('id', $id)->firstOrFail();
 
         $user->update([
             'name' => $request->name,
             'email' => $request->email,
             'phone' => $request->phone,
-            'status' => $request->status,
-            'role' => $request->role ?? 2,
+            'status' => $request->status ?? $user->status,
+            'role' => $this->roleFrom($request),
         ]);
+        $user->office_id = $this->officeFrom($request);
+        $user->save();
 
         if ($request->password) {
             $user->password = Hash::make($request->password);
             $user->save();
         }
 
-        $user->syncPermissions($request->permissions);
+        // Permissions this admin may not hand out stay as they were.
+        $grantable = $this->grantable()->pluck('name');
+        $user->syncPermissions(
+            $user->getPermissionNames()->diff($grantable)
+                ->merge($grantable->intersect((array) $request->permissions))
+                ->values()->all()
+        );
         $user->categories()->sync($this->assignedCategories($request));
 
         $notification = [
@@ -220,11 +225,7 @@ class ManageAccessController extends Controller
             abort(403);
         }
 
-        $user = User::when(!Auth::user()->can('do:anything'), function ($query) {
-            $query->where('business_id', Auth::user()->business_id);
-        })
-            ->where('id', $id)
-            ->firstOrFail();
+        $user = $this->manageable()->where('id', $id)->firstOrFail();
         $user->delete();
 
         $notification = [
@@ -238,6 +239,49 @@ class ManageAccessController extends Controller
     public function password($user_id)
     {
         return view('user.password', compact('user_id'));
+    }
+
+    /**
+     * The logins this admin looks after. An office admin sees only their
+     * own office's staff; a super admin sees everyone.
+     */
+    protected function manageable()
+    {
+        $me = Auth::user();
+
+        return User::query()
+            ->when($me->office_id, fn ($query) => $query->where('office_id', $me->office_id))
+            ->when(!$me->office_id && !$me->can('do:anything'), function ($query) use ($me) {
+                $query->where('business_id', $me->business_id);
+            });
+    }
+
+    /** The checkboxes this admin may tick: an office's books and its staff only. */
+    protected function grantable()
+    {
+        return Permission::orderBy('name')
+            ->when(Auth::user()->office_id, fn ($query) => $query->where(function ($query) {
+                $query->where('name', 'like', 'accounts:%')->orWhere('name', 'like', 'user:%');
+            }))
+            ->get();
+    }
+
+    /** Only a super admin makes another super admin. */
+    protected function roleFrom(Request $request)
+    {
+        return Auth::user()->isSuperAdmin() && (int) $request->role === 1 ? 1 : 2;
+    }
+
+    /** An office admin's staff join their office; a super admin picks one, or none. */
+    protected function officeFrom(Request $request)
+    {
+        $me = Auth::user();
+
+        if ($me->office_id) {
+            return $me->office_id;
+        }
+
+        return $me->isSuperAdmin() ? ($request->office_id ?: null) : null;
     }
 
     /**
