@@ -20,6 +20,10 @@ class ManageAccessController extends Controller
 
     public function index()
     {
+        if ($officeStaff = $this->toOffice()) {
+            return $officeStaff;
+        }
+
         if (!auth()->user()->can('user:view')) {
             $notification = [
                 'alert-type' => 'error',
@@ -37,6 +41,10 @@ class ManageAccessController extends Controller
 
     public function create()
     {
+        if ($officeStaff = $this->toOffice()) {
+            return $officeStaff;
+        }
+
         if (!auth()->user()->can('user:create')) {
             $notification = [
                 'alert-type' => 'error',
@@ -124,6 +132,10 @@ class ManageAccessController extends Controller
 
     public function edit($id)
     {
+        if ($officeStaff = $this->toOffice()) {
+            return $officeStaff;
+        }
+
         if (!auth()->user()->can('user:edit')) {
             abort(403);
         }
@@ -236,6 +248,17 @@ class ManageAccessController extends Controller
     public function password($user_id)
     {
         return view('user.password', compact('user_id'));
+    }
+
+    /**
+     * An office's people manage their staff on the office's own logins
+     * page, with the permission grid; this screen is the website's.
+     */
+    protected function toOffice()
+    {
+        $office = Auth::user()->office;
+
+        return $office ? redirect()->route('offices.users', $office) : null;
     }
 
     /**

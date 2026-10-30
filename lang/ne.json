@@ -841,5 +841,10 @@
     "optional — leave empty to allow every category": "ऐच्छिक — सबै वर्गमा अनुमति दिन खाली छोड्नुहोस्",
     "This office": "यो कार्यालय",
     "Items & categories": "सामग्री र वर्ग",
-    "Invoice & business settings": "बिल र व्यवसाय सेटिङ"
+    "Invoice & business settings": "बिल र व्यवसाय सेटिङ",
+    "See all": "सबै हेर्नुहोस्",
+    "Show less": "कम देखाउनुहोस्",
+    "You can give only what you can do yourself.": "तपाईं आफूले गर्न सक्ने कुरा मात्र दिन सक्नुहुन्छ।",
+    "Your own permissions are changed by the service provider.": "तपाईंको आफ्नै अनुमति सेवा प्रदायकले मात्र बदल्छ।",
+    "You cannot remove your own login.": "तपाईं आफ्नै लगइन हटाउन सक्नुहुन्न।"
 }

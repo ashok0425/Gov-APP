@@ -59,11 +59,13 @@ class OfficeController extends Controller
      * row by row — only the parts it has switched on — and its staff, then
      * the shared website.
      */
-    public static function permissionRows(?Office $office)
+    public static function permissionRows(?Office $office, $withWebsite = true)
     {
         $books = Permissions::groupsFor($office)->map(fn ($group) => $group[0])->all();
+        $rows = ['This office' => $books + ['user' => 'Staff logins']];
 
-        return ['This office' => $books + ['user' => 'Staff logins']] + self::WEBSITE_PERMISSIONS;
+        // The shared website is the super admin's to hand out.
+        return $withWebsite ? $rows + self::WEBSITE_PERMISSIONS : $rows;
     }
 
     /** Everything an office admin gets: every part of its books, and its staff. */
@@ -204,26 +206,32 @@ class OfficeController extends Controller
         return redirect()->route('offices.index');
     }
 
-    /** The office's logins, and a form to add one to it. */
+    /**
+     * The office's logins, and a form to add one to it. A super admin sees
+     * any office's; an office's own admin sees theirs, and hands out only
+     * what they hold themselves — never the shared website.
+     */
     public function users(Office $office)
     {
-        $this->allow();
+        $this->allowStaff($office, 'view');
 
         $users = $office->users()->with(['permissions', 'categories.parent.parent.parent'])->orderBy('name')->get();
+        $super = Auth::user()->isSuperAdmin();
 
         return view('offices.users', [
             'office' => $office,
             'users' => $users,
-            'existing' => Permission::pluck('name'),
-            'rows' => self::permissionRows($office),
-            'categoryTree' => Category::treeFor(Auth::user()),
+            'super' => $super,
+            'existing' => $this->grantable(),
+            'rows' => self::permissionRows($office, $super),
+            'categoryTree' => $super ? Category::treeFor(Auth::user()) : collect(),
             'levels' => $users->mapWithKeys(fn ($user) => [$user->id => $this->selectedLevels($user)]),
         ]);
     }
 
     public function storeUser(Request $request, Office $office)
     {
-        $this->allow();
+        $this->allowStaff($office, 'create');
 
         $data = $request->validate([
             'name' => 'required|string|max:255',
@@ -244,16 +252,23 @@ class OfficeController extends Controller
         $user->office_id = $office->id;
         $user->save();
         $user->syncPermissions($this->granted($data, $office));
-        $user->categories()->sync($this->assignedCategories($request));
+        if (Auth::user()->isSuperAdmin()) {
+            $user->categories()->sync($this->assignedCategories($request));
+        }
 
         return back()->with(['alert-type' => 'success', 'message' => __(':name added', ['name' => $user->name])]);
     }
 
-    /** Name, contact, password (when typed), on/off and permissions. */
+    /**
+     * Name, contact, password (when typed), on/off and permissions. What the
+     * editor cannot hand out stays as it was; an office admin's own login
+     * keeps its permissions and stays on, so nobody locks themselves out.
+     */
     public function updateUser(Request $request, Office $office, User $user)
     {
-        $this->allow();
+        $this->allowStaff($office, 'edit');
         abort_unless($user->office_id === $office->id, 404);
+        $self = $user->id === Auth::id() && ! Auth::user()->isSuperAdmin();
 
         $data = $request->validate([
             'name' => 'required|string|max:255',
@@ -267,22 +282,35 @@ class OfficeController extends Controller
             'name' => $data['name'],
             'email' => $data['email'],
             'phone' => $data['phone'],
-            'status' => $request->boolean('status'),
+            'status' => $self ? $user->status : $request->boolean('status'),
         ]);
         if (! empty($data['password'])) {
             $user->password = bcrypt($data['password']);
             $user->save();
         }
-        $user->syncPermissions($this->granted($data, $office));
-        $user->categories()->sync($this->assignedCategories($request));
+
+        if (! $self) {
+            $user->syncPermissions(
+                $user->getPermissionNames()->diff($this->offered($office))
+                    ->merge($this->granted($data, $office)->pluck('name'))
+                    ->unique()->values()->all()
+            );
+        }
+        if (Auth::user()->isSuperAdmin()) {
+            $user->categories()->sync($this->assignedCategories($request));
+        }
 
         return back()->with(['alert-type' => 'success', 'message' => __(':name saved', ['name' => $user->name])]);
     }
 
     public function destroyUser(Office $office, User $user)
     {
-        $this->allow();
+        $this->allowStaff($office, 'delete');
         abort_unless($user->office_id === $office->id, 404);
+
+        if ($user->id === Auth::id()) {
+            return back()->with(['alert-type' => 'error', 'message' => __('You cannot remove your own login.')]);
+        }
 
         $user->delete();
 
@@ -295,11 +323,25 @@ class OfficeController extends Controller
      */
     protected function granted(array $data, Office $office)
     {
-        $offered = collect(self::permissionRows($office))->flatMap(fn ($rows) => array_keys($rows))
-            ->crossJoin(array_keys(self::PERMISSION_ACTIONS))
-            ->map(fn ($pair) => implode(':', $pair));
+        return Permission::whereIn('name', $this->offered($office)->intersect((array) ($data['permissions'] ?? [])))->get();
+    }
 
-        return Permission::whereIn('name', $offered->intersect((array) ($data['permissions'] ?? [])))->get();
+    /** The boxes on the signed-in admin's grid for $office: its rows, as far as they may hand them out. */
+    protected function offered(Office $office)
+    {
+        return collect(self::permissionRows($office, Auth::user()->isSuperAdmin()))->flatMap(fn ($rows) => array_keys($rows))
+            ->crossJoin(array_keys(self::PERMISSION_ACTIONS))
+            ->map(fn ($pair) => implode(':', $pair))
+            ->intersect($this->grantable())
+            ->values();
+    }
+
+    /** What the signed-in admin may hand out: anything for a super admin, else what they hold. */
+    protected function grantable()
+    {
+        $me = Auth::user();
+
+        return $me->isSuperAdmin() ? Permission::pluck('name') : $me->getAllPermissions()->pluck('name');
     }
 
     protected function allow()
@@ -307,6 +349,18 @@ class OfficeController extends Controller
         if (! Auth::user()->isSuperAdmin()) {
             abort(403);
         }
+    }
+
+    /** A super admin, or someone from this office allowed to $action its staff. */
+    protected function allowStaff(Office $office, $action)
+    {
+        $me = Auth::user();
+
+        if ($me->isSuperAdmin()) {
+            return;
+        }
+
+        abort_unless($me->office_id === $office->id && $me->can("user:{$action}"), 403);
     }
 
     protected function validated(Request $request)
