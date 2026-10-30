@@ -22,6 +22,13 @@ class Office extends Model
         'categories' => 'Categories & items',
         'item_payments' => 'Pay item by item',
         'reports' => 'Reports',
+        'minutes' => 'Minute book',
+        'member_dues' => 'Member dues',
+        'labour' => 'Labour attendance & payroll',
+        'advances' => 'Advances & deposits',
+        'registers' => 'Irregularities & assets',
+        'stock' => 'Stock',
+        'funds' => 'Fund split',
     ];
 
     protected $fillable = ['name', 'phone', 'email', 'address', 'modules', 'status'];

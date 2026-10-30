@@ -18,7 +18,7 @@ class Invoice extends Model
     public const TYPES = ['income', 'expense'];
 
     protected $fillable = [
-        'type', 'sequence', 'number', 'party_id', 'date', 'due_date',
+        'type', 'sequence', 'number', 'party_id', 'minute_id', 'date', 'due_date',
         'subtotal', 'discount', 'tax_percent', 'tax_amount', 'total', 'paid',
         'note', 'created_by',
     ];
@@ -37,6 +37,55 @@ class Invoice extends Model
     public function party()
     {
         return $this->belongsTo(Party::class);
+    }
+
+    /** The minute-book decision behind this entry, if any. */
+    public function minute()
+    {
+        return $this->belongsTo(Minute::class);
+    }
+
+    /**
+     * A plain entry made by another screen — a wage paid, a member's dues —
+     * with $lines as [description, quantity, rate] and $paid handed over
+     * at once, in cash.
+     */
+    public static function record($type, array $attributes, array $lines, $paid = 0)
+    {
+        [$sequence, $number] = static::nextNumber($type);
+
+        $rows = collect($lines)->map(fn ($line) => [
+            'description' => $line[0],
+            'quantity' => $line[1],
+            'rate' => $line[2],
+            'amount' => round($line[1] * $line[2], 2),
+        ]);
+        $total = round($rows->sum('amount'), 2);
+
+        $invoice = static::create($attributes + [
+            'type' => $type,
+            'sequence' => $sequence,
+            'number' => $number,
+            'date' => today(),
+            'subtotal' => $total,
+            'total' => $total,
+            'created_by' => auth()->id(),
+        ]);
+        $invoice->lines()->createMany($rows->all());
+
+        $paid = round(min((float) $paid, $total), 2);
+        if ($paid > 0) {
+            $invoice->payments()->create([
+                'type' => $type,
+                'party_id' => $invoice->party_id,
+                'date' => $invoice->date,
+                'amount' => $paid,
+                'method' => 'cash',
+                'created_by' => auth()->id(),
+            ]);
+        }
+
+        return $invoice->refreshPaid();
     }
 
     public function lines()

@@ -92,6 +92,9 @@
                     @if ($invoice->party)
                         <a href="{{ route('accounts.parties.show', $invoice->party) }}">{{ $invoice->party->name }}</a> — {{ __('Full history & total balance') }}<br>
                     @endif
+                    @if ($invoice->minute)
+                        <i class="fas fa-book"></i> {{ __('Decision') }} {{ $invoice->minute->label }} ({{ $invoice->minute->date->format('Y-m-d') }})<br>
+                    @endif
                     @if ($invoice->creator){{ __('Recorded by :name', ['name' => $invoice->creator->name]) }}, @endif
                     {{ $invoice->created_at->format('Y-m-d H:i') }}
                 </div>

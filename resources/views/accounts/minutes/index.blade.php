@@ -1,0 +1,69 @@
+@extends('layout.master')
+@section('main-content')
+<div class="container-fluid p-0">
+    <div class="row">
+        @can('accounts:create')
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-header bg-dark"><h5 class="card-title text-white mb-0">{{ __('New decision') }}</h5></div>
+                <div class="card-body">
+                    <form method="POST" action="{{ route('accounts.minutes.store') }}">
+                        @csrf
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <label class="form-label">{{ __('Decision no.') }}</label>
+                                <input type="text" name="number" class="form-control" required value="{{ old('number') }}" placeholder="{{ __('e.g. 6') }}">
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label">{{ __('Date') }}</label>
+                                <input type="date" name="date" class="form-control" required value="{{ old('date', today()->toDateString()) }}">
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Subject') }}</label>
+                            <input type="text" name="title" class="form-control" required value="{{ old('title') }}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Summary') }} <small class="text-info">({{ __('optional') }})</small></label>
+                            <textarea name="summary" rows="3" class="form-control">{{ old('summary') }}</textarea>
+                        </div>
+                        <button class="btn btn-primary btn-block">{{ __('Save to minute book') }}</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        @endcan
+        <div class="col-lg">
+            <div class="card">
+                <div class="card-header d-flex flex-wrap justify-content-between align-items-center" style="gap:6px">
+                    <h5 class="card-title mb-0"><i class="fas fa-book"></i> {{ __('Minute book') }}</h5>
+                    <form method="GET"><input type="search" name="q" class="form-control form-control-sm" value="{{ request('q') }}" placeholder="{{ __('Search') }}"></form>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small">{{ __('Record each decision here once; income, expenses, wages and registers can then point to the decision behind them.') }}</p>
+                    @forelse ($minutes as $minute)
+                        <div class="border-bottom py-2 d-flex justify-content-between" style="gap:8px">
+                            <div>
+                                <strong>{{ $minute->number }}</strong> — <span class="text-primary">{{ $minute->title }}</span>
+                                @if ($minute->summary)<div class="small text-muted">{{ $minute->summary }}</div>@endif
+                                @if ($minute->invoices_count)
+                                    <small class="text-muted">{{ __(':count entries in the books', ['count' => $minute->invoices_count]) }}</small>
+                                @endif
+                            </div>
+                            <div class="text-right text-nowrap">
+                                <small class="text-muted d-block">{{ $minute->date->format('Y-m-d') }}</small>
+                                @can('accounts:delete')
+                                    <a href="{{ route('accounts.minutes.destroy', $minute) }}" class="btn btn-sm btn-outline-danger delete_btn"><i class="fas fa-trash"></i></a>
+                                @endcan
+                            </div>
+                        </div>
+                    @empty
+                        <p class="text-center text-muted mb-0">{{ __('No decisions yet.') }}</p>
+                    @endforelse
+                    <div class="mt-2">{{ $minutes->links() }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+@endsection

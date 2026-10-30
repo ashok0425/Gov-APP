@@ -125,6 +125,21 @@
                         <i class="fas fa-plus-circle"></i><span>{{ __('Add Item') }}</span></a></li>
                     @endcan
                     @endif
+                    {{-- The registers kept beside the cash book. --}}
+                    @foreach ([
+                        'member_dues' => ['dues', 'fas fa-hand-holding-usd', 'Member dues'],
+                        'labour' => ['labour', 'fas fa-hard-hat', 'Labour & payroll'],
+                        'advances' => ['advances', 'fas fa-exchange-alt', 'Advances & deposits'],
+                        'registers' => ['registers', 'fas fa-clipboard-check', 'Irregularities & assets'],
+                        'stock' => ['stock', 'fas fa-cubes', 'Stock'],
+                        'funds' => ['funds', 'fas fa-percentage', 'Fund split'],
+                        'minutes' => ['minutes', 'fas fa-book', 'Minute book'],
+                    ] as $module => [$path, $icon, $label])
+                        @if ($uses($module))
+                        <li><a class="sidebar-link {{ Request::is("accounts/{$path}*") ? 'text-light' : '' }}" href="{{ route("accounts.{$path}.index") }}">
+                            <i class="{{ $icon }}"></i><span>{{ __($label) }}</span></a></li>
+                        @endif
+                    @endforeach
                     @if ($uses('reports'))
                     <li><a class="sidebar-link {{ Request::is('accounts/reports*') ? 'text-light' : '' }}" href="{{ route('accounts.reports.index') }}">
                         <i class="fas fa-file-excel"></i><span>{{ __('Reports') }}</span></a></li>

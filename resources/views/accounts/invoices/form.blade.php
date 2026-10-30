@@ -56,6 +56,7 @@
                     <label class="form-label">{{ __('Note') }} <small class="text-info">({{ __('optional') }})</small></label>
                     <input type="text" name="note" class="form-control" value="{{ old('note', $invoice->note) }}">
                 </div>
+                @include('accounts.partials.minute-field', ['class' => 'mb-3 col-md-5', 'selected' => $invoice->minute_id])
             </div>
 
             @if ($useItems && $items->isEmpty())

@@ -19,6 +19,7 @@ class InvoiceSetting extends Model
     protected $casts = [
         'default_tax_percent' => 'float',
         'show_signature' => 'boolean',
+        'funds' => 'array',
     ];
 
     /** The column defaults, for the stand-in used when no office is open. */

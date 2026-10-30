@@ -76,6 +76,23 @@ Route::middleware('auth')->group(function () {
         Route::put('settings', [\App\Http\Controllers\Accounts\SettingController::class, 'update'])->name('settings.update');
         // Posted from the settings form (PUT) — shows a sample invoice, saves nothing.
         Route::match(['post', 'put'], 'settings/preview', [\App\Http\Controllers\Accounts\SettingController::class, 'preview'])->name('settings.preview');
+
+        // The registers an office can switch on beside its cash book.
+        Route::resource('minutes', \App\Http\Controllers\Accounts\MinuteController::class)->only(['index', 'store', 'destroy']);
+        Route::get('dues', [\App\Http\Controllers\Accounts\DueController::class, 'index'])->name('dues.index');
+        Route::post('dues', [\App\Http\Controllers\Accounts\DueController::class, 'store'])->name('dues.store');
+        Route::post('dues/{party}/receive', [\App\Http\Controllers\Accounts\DueController::class, 'receive'])->name('dues.receive');
+        Route::get('labour/voucher', [\App\Http\Controllers\Accounts\LabourController::class, 'voucher'])->name('labour.voucher');
+        Route::post('labour/{entry}/pay', [\App\Http\Controllers\Accounts\LabourController::class, 'pay'])->name('labour.pay');
+        Route::resource('labour', \App\Http\Controllers\Accounts\LabourController::class)->only(['index', 'store', 'destroy'])->parameters(['labour' => 'entry']);
+        Route::post('advances/{advance}/settle', [\App\Http\Controllers\Accounts\AdvanceController::class, 'settle'])->name('advances.settle');
+        Route::resource('advances', \App\Http\Controllers\Accounts\AdvanceController::class)->only(['index', 'store', 'destroy']);
+        Route::post('registers/{entry}/clear', [\App\Http\Controllers\Accounts\RegisterController::class, 'clear'])->name('registers.clear');
+        Route::resource('registers', \App\Http\Controllers\Accounts\RegisterController::class)->only(['index', 'store', 'destroy'])->parameters(['registers' => 'entry']);
+        Route::post('stock/{product}/move', [\App\Http\Controllers\Accounts\StockController::class, 'move'])->name('stock.move');
+        Route::resource('stock', \App\Http\Controllers\Accounts\StockController::class)->only(['index', 'store', 'destroy'])->parameters(['stock' => 'product']);
+        Route::get('funds', [\App\Http\Controllers\Accounts\FundController::class, 'index'])->name('funds.index');
+        Route::put('funds', [\App\Http\Controllers\Accounts\FundController::class, 'update'])->name('funds.update');
     });
 
     Route::group(['prefix' => 'manage-access'], function () {

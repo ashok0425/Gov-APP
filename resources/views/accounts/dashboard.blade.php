@@ -63,6 +63,49 @@
         </div>
     </div>
 
+    @if ($watch || $funds)
+    <div class="row">
+        @if ($watch)
+        <div class="{{ $funds ? 'col-xl-7' : 'col-12' }}">
+            <div class="card">
+                <div class="card-header"><i class="fas fa-shield-alt"></i> {{ __('Watch list') }} <small class="text-muted">— {{ __('money out of the cash book, not yet accounted for') }}</small></div>
+                <div class="card-body">
+                    <div class="row">
+                        @foreach ($watch as $label => [$amount, $tone, $path])
+                            <div class="col-6 col-md-4 mb-2">
+                                <a href="{{ route("accounts.{$path}.index") }}" class="d-block border rounded p-2 text-decoration-none text-dark">
+                                    <small class="text-muted">{{ __($label) }}</small>
+                                    <div class="h5 mb-0 text-{{ $tone }}">{{ money($amount) }}</div>
+                                </a>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+        </div>
+        @endif
+        @if ($funds)
+        <div class="{{ $watch ? 'col-xl-5' : 'col-12' }}">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between">
+                    <span><i class="fas fa-percentage"></i> {{ __('Fund split') }}</span>
+                    <a href="{{ route('accounts.funds.index', ['period' => $period->preset]) }}" class="small">{{ __('View all') }}</a>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-sm mb-0">
+                        @forelse ($funds['funds'] as $fund)
+                            <tr><td>{{ $fund['name'] }} <small class="text-muted">{{ $fund['percent'] + 0 }}%</small></td><td class="num">{{ money($fund['amount']) }}</td></tr>
+                        @empty
+                            <tr><td class="text-muted text-center">{{ __('No funds set up yet.') }}</td></tr>
+                        @endforelse
+                    </table>
+                </div>
+            </div>
+        </div>
+        @endif
+    </div>
+    @endif
+
     <div class="row">
         <div class="col-xl-8">
             <div class="card">

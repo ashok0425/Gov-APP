@@ -172,7 +172,7 @@ class InvoiceController extends Controller
     {
         $this->allow('view');
 
-        $invoice->load(['party', 'lines.category', 'payments.creator', 'payments.allocations', 'creator', 'attachments']);
+        $invoice->load(['party', 'minute', 'lines.category', 'payments.creator', 'payments.allocations', 'creator', 'attachments']);
         $settings = InvoiceSetting::current();
 
         return view('accounts.invoices.show', compact('invoice', 'settings'));
@@ -394,6 +394,7 @@ class InvoiceController extends Controller
 
         return [[
             'party_id' => ($data['party_id'] ?? null) ?: null,
+            'minute_id' => ($data['minute_id'] ?? null) ?: null,
             'date' => $data['date'],
             'due_date' => ($data['due_date'] ?? null) ?: null,
             'note' => $data['note'] ?? null,
@@ -430,6 +431,7 @@ class InvoiceController extends Controller
             'paid_now' => 'nullable|numeric|min:0',
             'payment_method' => ['nullable', Rule::in(Payment::METHODS)],
             'payment_reference' => 'nullable|string|max:100',
+            'minute_id' => ['nullable', $this->ours('minutes')],
             'attachments' => 'nullable|array',
             'attachments.*.name' => 'nullable|string|max:255',
             'remove_attachments' => 'nullable|array',
