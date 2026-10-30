@@ -13,7 +13,7 @@ class LabourEntry extends Model
 {
     use BelongsToOffice;
 
-    protected $fillable = ['date', 'worker', 'work', 'rate', 'days', 'amount', 'minute_id', 'invoice_id', 'created_by'];
+    protected $fillable = ['worker_id', 'date', 'worker', 'work', 'rate', 'days', 'amount', 'minute_id', 'invoice_id', 'created_by'];
 
     protected $casts = [
         'date' => 'date',
@@ -30,6 +30,12 @@ class LabourEntry extends Model
     public function invoice()
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    /** The attendance days this payment paid. */
+    public function attendances()
+    {
+        return $this->hasMany(Attendance::class)->orderBy('date');
     }
 
     public function getIsPaidAttribute()

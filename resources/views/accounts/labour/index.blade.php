@@ -1,121 +1,130 @@
 @extends('layout.master')
+@php
+    $daysInMonth = $month->daysInMonth;
+@endphp
 @section('main-content')
 <div class="container-fluid p-0">
-    <div class="row">
-        @can('accounts:create')
-        <div class="col-lg-4">
-            <div class="card">
-                <div class="card-header bg-dark"><h5 class="card-title text-white mb-0">{{ __('Record attendance') }}</h5></div>
-                <div class="card-body">
-                    <form method="POST" action="{{ route('accounts.labour.store') }}" id="labourForm">
-                        @csrf
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Worker') }}</label>
-                            <input type="text" name="worker" class="form-control" required value="{{ old('worker') }}">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Work') }}</label>
-                            <input type="text" name="work" class="form-control" required value="{{ old('work') }}" placeholder="{{ __('e.g. Weeding and bush clearing') }}">
-                        </div>
-                        <div class="row">
-                            <div class="col-6 mb-3">
-                                <label class="form-label">{{ __('Daily rate') }}</label>
-                                <input type="number" step="0.01" min="0" name="rate" class="form-control" required value="{{ old('rate') }}" data-rate>
-                            </div>
-                            <div class="col-6 mb-3">
-                                <label class="form-label">{{ __('Days') }}</label>
-                                <input type="number" step="0.5" min="0.5" name="days" class="form-control" required value="{{ old('days', 1) }}" data-days>
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Date') }}</label>
-                            <input type="date" name="date" class="form-control" required value="{{ old('date', today()->toDateString()) }}">
-                        </div>
-                        @include('accounts.partials.minute-field')
-                        <p class="mb-2">{{ __('Wage') }}: <strong data-wage>0.00</strong></p>
-                        <button class="btn btn-primary btn-block">{{ __('Add to attendance') }}</button>
-                    </form>
-                </div>
+    @include('accounts.labour.tabs')
+
+    <div class="card">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center" style="gap:6px">
+            <h5 class="card-title mb-0">{{ __('Mark attendance') }}</h5>
+            <form method="GET" class="d-flex align-items-center" style="gap:6px">
+                <a href="{{ route('accounts.labour.index', ['date' => $date->copy()->subDay()->toDateString()]) }}" class="btn btn-light btn-sm" title="{{ __('Previous day') }}"><i class="fas fa-chevron-left"></i></a>
+                <input type="date" name="date" class="form-control form-control-sm" value="{{ $date->toDateString() }}" max="{{ today()->toDateString() }}" onchange="this.form.submit()">
+                @if ($date->lt(today()))
+                    <a href="{{ route('accounts.labour.index', ['date' => $date->copy()->addDay()->toDateString()]) }}" class="btn btn-light btn-sm" title="{{ __('Next day') }}"><i class="fas fa-chevron-right"></i></a>
+                @endif
+            </form>
+        </div>
+        <div class="card-body">
+            @if ($workers->isEmpty())
+                <p class="text-muted mb-0">
+                    {{ __('No workers yet.') }}
+                    <a href="{{ route('accounts.labour.workers') }}">{{ __('Add your workers first') }}</a>.
+                </p>
+            @else
+                <form method="POST" action="{{ route('accounts.labour.mark') }}" id="attendanceForm">
+                    @csrf
+                    <input type="hidden" name="date" value="{{ $date->toDateString() }}">
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th>{{ __('Worker') }}</th>
+                                    <th class="num">{{ __('Daily rate') }}</th>
+                                    <th class="text-center">{{ __('Present') }}</th>
+                                    <th class="text-center">{{ __('Half day') }}</th>
+                                    <th class="text-center">{{ __('Absent') }}</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($workers as $worker)
+                                    @php
+                                        $mark = $marks->get($worker->id);
+                                        $value = $mark ? (string) ($mark->days + 0) : '0';
+                                        $paid = $mark?->is_paid;
+                                    @endphp
+                                    <tr>
+                                        <td>
+                                            <strong>{{ $worker->name }}</strong>
+                                            @if ($worker->work)<small class="text-muted d-block">{{ $worker->work }}</small>@endif
+                                        </td>
+                                        <td class="num">{{ money($mark?->rate ?? $worker->rate, false) }}</td>
+                                        @foreach (['1', '0.5', '0'] as $option)
+                                            <td class="text-center">
+                                                <input type="radio" name="marks[{{ $worker->id }}]" value="{{ $option }}" style="transform:scale(1.4)"
+                                                       @checked($value === $option) @disabled($paid) data-mark="{{ $option }}">
+                                            </td>
+                                        @endforeach
+                                        <td>
+                                            @if ($paid)
+                                                <span class="badge bg-success">{{ __('Paid') }}</span>
+                                                <input type="hidden" name="marks[{{ $worker->id }}]" value="{{ $value }}">
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    @can('accounts:create')
+                        <button type="button" class="btn btn-outline-success btn-sm" id="allPresent"><i class="fas fa-check-double"></i> {{ __('Everyone present') }}</button>
+                        <button class="btn btn-primary">{{ __('Save attendance for :date', ['date' => $date->format('Y-m-d')]) }}</button>
+                    @endcan
+                </form>
+            @endif
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center" style="gap:6px">
+            <h5 class="card-title mb-0">{{ __('Attendance sheet') }} — {{ $month->format('Y F') }}</h5>
+            <div class="d-flex" style="gap:6px">
+                <a href="{{ route('accounts.labour.index', ['date' => $month->copy()->subMonth()->endOfMonth()->toDateString()]) }}" class="btn btn-light btn-sm"><i class="fas fa-chevron-left"></i> {{ __('Previous month') }}</a>
+                @if ($month->copy()->endOfMonth()->lt(today()))
+                    <a href="{{ route('accounts.labour.index', ['date' => min($month->copy()->addMonth()->endOfMonth(), today())->toDateString()]) }}" class="btn btn-light btn-sm">{{ __('Next month') }} <i class="fas fa-chevron-right"></i></a>
+                @endif
             </div>
         </div>
-        @endcan
-        <div class="col-lg">
-            <div class="row">
-                <div class="col-6"><div class="card shadow-sm border-0"><div class="card-body">
-                    <small class="text-muted">{{ __('Wages due') }}</small>
-                    <h4 class="mb-0 text-danger">{{ money($totals['due']) }}</h4>
-                </div></div></div>
-                <div class="col-6"><div class="card shadow-sm border-0"><div class="card-body">
-                    <small class="text-muted">{{ __('Wages paid') }}</small>
-                    <h4 class="mb-0">{{ money($totals['paid']) }}</h4>
-                </div></div></div>
-            </div>
-            <div class="card">
-                <div class="card-header d-flex flex-wrap justify-content-between align-items-center" style="gap:6px">
-                    <h5 class="card-title mb-0">{{ __('Labour attendance & payroll') }}</h5>
-                    <div class="d-flex" style="gap:6px">
-                        <form method="GET">
-                            <select name="status" class="form-control form-control-sm" onchange="this.form.submit()">
-                                <option value="">{{ __('All') }}</option>
-                                <option value="due" @selected($status === 'due')>{{ __('Due') }}</option>
-                                <option value="paid" @selected($status === 'paid')>{{ __('Paid') }}</option>
-                            </select>
-                        </form>
-                        <a href="{{ route('accounts.labour.voucher', ['status' => $status]) }}" target="_blank" class="btn btn-secondary btn-sm text-nowrap"><i class="fas fa-print"></i> {{ __('Voucher') }}</a>
-                    </div>
-                </div>
-                <div class="card-body table-responsive">
-                    <table class="table table-sm">
-                        <thead>
-                            <tr>
-                                <th>{{ __('Date') }}</th>
-                                <th>{{ __('Worker') }}</th>
-                                <th>{{ __('Work') }}</th>
-                                <th class="num">{{ __('Wage') }}</th>
-                                <th>{{ __('Status') }}</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse ($entries as $entry)
-                                <tr>
-                                    <td class="text-nowrap">{{ $entry->date->format('Y-m-d') }}</td>
-                                    <td>{{ $entry->worker }}</td>
-                                    <td>
-                                        {{ $entry->work }}
-                                        <small class="text-muted d-block">{{ $entry->days + 0 }} {{ __('days') }} × {{ money($entry->rate, false) }}</small>
-                                        @include('accounts.partials.minute-link', ['minute' => $entry->minute])
-                                    </td>
-                                    <td class="num">{{ money($entry->amount, false) }}</td>
-                                    <td>
-                                        @if ($entry->is_paid)
-                                            <a href="{{ route('accounts.invoices.show', $entry->invoice_id) }}" class="badge bg-success">{{ __('Paid') }} · {{ $entry->invoice?->number }}</a>
-                                        @else
-                                            <span class="badge bg-warning text-dark">{{ __('Due') }}</span>
-                                        @endif
-                                    </td>
-                                    <td class="text-right text-nowrap">
-                                        @unless ($entry->is_paid)
-                                            @can('accounts:create')
-                                                <form method="POST" action="{{ route('accounts.labour.pay', $entry) }}" class="d-inline">
-                                                    @csrf
-                                                    <button class="btn btn-success btn-sm"><i class="fas fa-money-bill-wave"></i> {{ __('Pay') }}</button>
-                                                </form>
-                                            @endcan
-                                            @can('accounts:delete')
-                                                <a href="{{ route('accounts.labour.destroy', $entry) }}" class="btn btn-outline-danger btn-sm delete_btn"><i class="fas fa-trash"></i></a>
-                                            @endcan
-                                        @endunless
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="6" class="text-center text-muted">{{ __('No attendance yet.') }}</td></tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                    {{ $entries->links() }}
-                </div>
-            </div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm table-bordered acc-sheet mb-2">
+                <thead>
+                    <tr>
+                        <th>{{ __('Worker') }}</th>
+                        @for ($d = 1; $d <= $daysInMonth; $d++)
+                            <th class="text-center {{ $month->copy()->day($d)->isSaturday() ? 'table-secondary' : '' }}">{{ $d }}</th>
+                        @endfor
+                        <th class="num">{{ __('Days') }}</th>
+                        <th class="num">{{ __('Unpaid') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($sheetWorkers as $worker)
+                        @php $days = $sheet->get($worker->id, collect()); @endphp
+                        <tr>
+                            <td class="text-nowrap">{{ $worker->name }}</td>
+                            @for ($d = 1; $d <= $daysInMonth; $d++)
+                                @php $day = $days->get($d); @endphp
+                                <td class="text-center {{ $day ? ($day->is_paid ? 'acc-sheet-paid' : 'acc-sheet-due') : '' }}"
+                                    title="{{ $day ? ($day->is_paid ? __('Paid') : __('Not paid yet')) : '' }}">
+                                    @if ($day){{ $day->days == 1 ? '✓' : '½' }}@endif
+                                </td>
+                            @endfor
+                            <td class="num">{{ $days->sum('days') + 0 }}</td>
+                            <td class="num text-danger">{{ isset($unpaid[$worker->id]) ? money($unpaid[$worker->id]['amount'], false) : '' }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="{{ $daysInMonth + 3 }}" class="text-center text-muted">{{ __('No attendance yet.') }}</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+            <small class="text-muted">
+                <span class="acc-sheet-due px-2">✓</span> {{ __('Not paid yet') }} &nbsp;
+                <span class="acc-sheet-paid px-2">✓</span> {{ __('Paid') }} &nbsp;
+                ½ {{ __('Half day') }} — {{ __('Pay workers from "Workers & pay".') }}
+            </small>
         </div>
     </div>
 </div>
@@ -123,14 +132,11 @@
 @push('scripts')
 <script>
     (function () {
-        var form = document.getElementById('labourForm');
-        if (!form) return;
-        function wage() {
-            var w = (parseFloat(form.querySelector('[data-rate]').value) || 0) * (parseFloat(form.querySelector('[data-days]').value) || 0);
-            form.querySelector('[data-wage]').textContent = w.toFixed(2);
-        }
-        form.addEventListener('input', wage);
-        wage();
+        var button = document.getElementById('allPresent');
+        if (!button) return;
+        button.addEventListener('click', function () {
+            document.querySelectorAll('#attendanceForm input[data-mark="1"]:not(:disabled)').forEach(function (r) { r.checked = true; });
+        });
     })();
 </script>
 @endpush

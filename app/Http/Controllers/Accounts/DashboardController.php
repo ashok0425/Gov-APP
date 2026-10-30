@@ -6,7 +6,7 @@ use App\Http\Controllers\Accounts\Concerns\GuardsAccounts;
 use App\Http\Controllers\Controller;
 use App\Models\Advance;
 use App\Models\Invoice;
-use App\Models\LabourEntry;
+use App\Models\Worker;
 use App\Models\Office;
 use App\Models\Party;
 use App\Models\RegisterEntry;
@@ -65,7 +65,7 @@ class DashboardController extends Controller
             $watch['Deposits held'] = [(float) Advance::open()->where('kind', 'deposit')->sum('amount'), 'primary', 'advances'];
         }
         if (Office::uses('labour')) {
-            $watch['Wages due'] = [(float) LabourEntry::whereNull('invoice_id')->sum('amount'), 'danger', 'labour'];
+            $watch['Wages due'] = [(float) Worker::unpaidTotals()->sum('amount'), 'danger', 'labour'];
         }
         if (Office::uses('registers')) {
             $watch['Irregularities to recover'] = [(float) RegisterEntry::open()->where('kind', 'irregularity')->sum('amount'), 'danger', 'registers'];

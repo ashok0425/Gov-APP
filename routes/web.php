@@ -82,9 +82,14 @@ Route::middleware('auth')->group(function () {
         Route::get('dues', [\App\Http\Controllers\Accounts\DueController::class, 'index'])->name('dues.index');
         Route::post('dues', [\App\Http\Controllers\Accounts\DueController::class, 'store'])->name('dues.store');
         Route::post('dues/{party}/receive', [\App\Http\Controllers\Accounts\DueController::class, 'receive'])->name('dues.receive');
+        Route::get('labour', [\App\Http\Controllers\Accounts\LabourController::class, 'index'])->name('labour.index');
+        Route::post('labour/attendance', [\App\Http\Controllers\Accounts\LabourController::class, 'mark'])->name('labour.mark');
+        Route::get('labour/workers', [\App\Http\Controllers\Accounts\LabourController::class, 'workers'])->name('labour.workers');
+        Route::post('labour/workers', [\App\Http\Controllers\Accounts\LabourController::class, 'storeWorker'])->name('labour.workers.store');
+        Route::put('labour/workers/{worker}', [\App\Http\Controllers\Accounts\LabourController::class, 'updateWorker'])->name('labour.workers.update');
+        Route::post('labour/workers/{worker}/pay', [\App\Http\Controllers\Accounts\LabourController::class, 'pay'])->name('labour.pay');
+        Route::get('labour/payroll', [\App\Http\Controllers\Accounts\LabourController::class, 'payroll'])->name('labour.payroll');
         Route::get('labour/voucher', [\App\Http\Controllers\Accounts\LabourController::class, 'voucher'])->name('labour.voucher');
-        Route::post('labour/{entry}/pay', [\App\Http\Controllers\Accounts\LabourController::class, 'pay'])->name('labour.pay');
-        Route::resource('labour', \App\Http\Controllers\Accounts\LabourController::class)->only(['index', 'store', 'destroy'])->parameters(['labour' => 'entry']);
         Route::post('advances/{advance}/settle', [\App\Http\Controllers\Accounts\AdvanceController::class, 'settle'])->name('advances.settle');
         Route::resource('advances', \App\Http\Controllers\Accounts\AdvanceController::class)->only(['index', 'store', 'destroy']);
         Route::post('registers/{entry}/clear', [\App\Http\Controllers\Accounts\RegisterController::class, 'clear'])->name('registers.clear');

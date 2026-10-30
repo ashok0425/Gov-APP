@@ -222,3 +222,8 @@
 @media print {
     .sidebar, .navbar, .acc-noprint { display: none !important; }
 }
+
+/* The month attendance sheet: one narrow column a day. */
+.acc-sheet th, .acc-sheet td { padding: 2px 4px; font-size: 0.8rem; min-width: 22px; }
+.acc-sheet-due { background: #fff3cd; color: #856404; }
+.acc-sheet-paid { background: #d4edda; color: #155724; }

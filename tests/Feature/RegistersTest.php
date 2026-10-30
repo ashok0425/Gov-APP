@@ -3,15 +3,16 @@
 namespace Tests\Feature;
 
 use App\Models\Advance;
+use App\Models\Attendance;
 use App\Models\Invoice;
 use App\Models\InvoiceSetting;
-use App\Models\LabourEntry;
 use App\Models\Minute;
 use App\Models\Office;
 use App\Models\Party;
 use App\Models\RegisterEntry;
 use App\Models\StockProduct;
 use App\Models\User;
+use App\Models\Worker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -60,28 +61,60 @@ class RegistersTest extends TestCase
         $this->get(route('accounts.minutes.index'))->assertOk()->assertSee('Fire line budget approved');
     }
 
-    public function test_labour_is_owed_until_paid_then_lands_in_expenses(): void
+    public function test_attendance_is_marked_daily_and_paid_by_worker(): void
     {
-        $this->post(route('accounts.labour.store'), [
-            'date' => $this->today(), 'worker' => 'Ram Bahadur Thapa', 'work' => 'Bush clearing', 'rate' => 800, 'days' => 5,
+        $this->post(route('accounts.labour.workers.store'), [
+            'name' => 'Ram Bahadur Thapa', 'work' => 'Bush clearing', 'rate' => 800,
         ])->assertSessionHasNoErrors();
+        $this->post(route('accounts.labour.workers.store'), ['name' => 'Sita Shrestha', 'rate' => 700]);
+        [$ram, $sita] = Worker::orderBy('id')->get()->all();
 
-        $entry = LabourEntry::firstOrFail();
-        $this->assertSame(4000.0, $entry->amount);
-        $this->assertFalse($entry->is_paid);
+        // Three days: Ram full, full, half; Sita one day.
+        foreach ([[2, '1', '1'], [1, '1', '0'], [0, '0.5', '0']] as [$ago, $ramMark, $sitaMark]) {
+            $this->post(route('accounts.labour.mark'), [
+                'date' => today()->subDays($ago)->toDateString(),
+                'marks' => [$ram->id => $ramMark, $sita->id => $sitaMark],
+            ])->assertSessionHasNoErrors();
+        }
 
-        $this->post(route('accounts.labour.pay', $entry))->assertSessionHasNoErrors();
+        $this->assertSame(['days' => 2.5, 'amount' => 2000.0], Worker::unpaidTotals()[$ram->id]);
+        $this->assertSame(['days' => 1.0, 'amount' => 700.0], Worker::unpaidTotals()[$sita->id]);
+        $this->get(route('accounts.labour.index'))->assertOk()->assertSee('Ram Bahadur Thapa')->assertSee('½');
+        $this->get(route('accounts.labour.voucher', ['status' => 'due']))->assertOk()->assertSee('Ram Bahadur Thapa')->assertSee('2,000.00');
 
+        // Paying Ram pays all his days in one expense bill.
+        $this->post(route('accounts.labour.pay', $ram))->assertSessionHasNoErrors();
         $bill = Invoice::ofType('expense')->firstOrFail();
-        $this->assertSame($bill->id, $entry->fresh()->invoice_id);
-        $this->assertSame(4000.0, $bill->total);
-        $this->assertSame(4000.0, $bill->paid);
+        $this->assertSame(2000.0, $bill->total);
+        $this->assertSame(2000.0, $bill->paid);
+        $this->assertArrayNotHasKey($ram->id, Worker::unpaidTotals()->all());
+        $this->assertSame(0, Attendance::where('worker_id', $ram->id)->whereNull('labour_entry_id')->count());
 
-        // Paying twice makes no second bill.
-        $this->post(route('accounts.labour.pay', $entry));
+        // Nothing more to pay; a paid day cannot be re-marked.
+        $this->post(route('accounts.labour.pay', $ram));
         $this->assertSame(1, Invoice::count());
+        $this->post(route('accounts.labour.mark'), ['date' => $this->today(), 'marks' => [$ram->id => '1']]);
+        $this->assertSame(0.5, Attendance::where('worker_id', $ram->id)->whereDate('date', today())->value('days') + 0.0);
 
-        $this->get(route('accounts.labour.voucher'))->assertOk()->assertSee('Ram Bahadur Thapa');
+        // Deleting the bill puts the days back to owed.
+        $this->delete(route('accounts.invoices.destroy', $bill));
+        $this->assertSame(2000.0, Worker::unpaidTotals()[$ram->id]['amount']);
+
+        $this->get(route('accounts.labour.payroll'))->assertOk();
+        $this->get(route('accounts.labour.workers'))->assertOk()->assertSee('Sita Shrestha');
+    }
+
+    public function test_attendance_cannot_be_marked_for_another_office_or_the_future(): void
+    {
+        $other = Office::create(['name' => 'Other']);
+        $stranger = (new Worker)->forceFill(['office_id' => $other->id, 'name' => 'Stranger', 'rate' => 500]);
+        $stranger->save();
+
+        $this->post(route('accounts.labour.mark'), ['date' => $this->today(), 'marks' => [$stranger->id => '1']]);
+        $this->assertSame(0, Attendance::withoutGlobalScope('office')->count());
+
+        $this->post(route('accounts.labour.mark'), ['date' => today()->addDay()->toDateString(), 'marks' => []])
+            ->assertSessionHasErrors('date');
     }
 
     public function test_member_dues_are_received_into_income(): void

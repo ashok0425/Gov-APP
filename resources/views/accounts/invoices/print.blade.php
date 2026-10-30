@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $invoice->number }} — {{ $settings->business_name }}</title>
     <link href="{{ asset('admin/css/app.css') }}" rel="stylesheet">
-    <link href="{{ asset('admin/css/accounts.css') }}?v=2" rel="stylesheet">
+    <link href="{{ asset('admin/css/accounts.css') }}?v=3" rel="stylesheet">
     <style>
         body { background: #e9ecef; }
         .sheet { max-width: 820px; margin: 20px auto; background: #fff; padding: 32px; border: 1px solid #dee2e6; }

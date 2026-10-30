@@ -24,7 +24,7 @@
         {{-- brand palette, after the theme so it wins --}}
         <link href="{{ asset('admin/css/brand.css') }}?v=8" rel="stylesheet" />
         {{-- the accounts screens, and anything else that wants its cards --}}
-        <link href="{{ asset('admin/css/accounts.css') }}?v=2" rel="stylesheet" />
+        <link href="{{ asset('admin/css/accounts.css') }}?v=3" rel="stylesheet" />
         {{-- toastr --}}
         <link
             rel="stylesheet"
