@@ -825,5 +825,18 @@
     "New password": "नयाँ पासवर्ड",
     "Leave empty to keep": "उही राख्न खाली छोड्नुहोस्",
     "Active (can log in)": "सक्रिय (लगइन गर्न सक्छ)",
-    "No logins yet.": "अहिलेसम्म कुनै लगइन छैन।"
+    "No logins yet.": "अहिलेसम्म कुनै लगइन छैन।",
+    "Books (income, expenses, registers)": "लेखा (आम्दानी, खर्च, स्रेस्ता)",
+    "Staff logins": "कर्मचारी लगइन",
+    "Website — shared by all offices": "वेबसाइट — सबै कार्यालयको साझा",
+    "Posts / blog": "पोस्ट / ब्लग",
+    "Notices": "सूचनाहरू",
+    "Media files": "मिडिया फाइलहरू",
+    "Sub-categories": "उप-वर्गहरू",
+    "Organizations": "संस्थाहरू",
+    "Site settings": "साइट सेटिङ",
+    "See": "हेर्ने",
+    "What this login can do": "यो लगइनले के गर्न सक्छ",
+    "Posts only in these categories": "यी वर्गहरूमा मात्र पोस्ट",
+    "optional — leave empty to allow every category": "ऐच्छिक — सबै वर्गमा अनुमति दिन खाली छोड्नुहोस्"
 }

@@ -137,12 +137,13 @@ class OfficesTest extends TestCase
 
         $this->post(route('offices.users.store', $forest), [
             'name' => 'Accountant', 'email' => 'acc@example.com', 'phone' => '9823333333', 'password' => 'secret123',
-            'permissions' => ['accounts:view', 'accounts:create', 'cms:edit'],
+            'permissions' => ['accounts:view', 'post:create', 'cms:edit', 'do:anything'],
         ])->assertSessionHasNoErrors();
 
         $accountant = User::where('email', 'acc@example.com')->firstOrFail();
         $this->assertSame($forest->id, $accountant->office_id);
-        $this->assertEqualsCanonicalizing(['accounts:view', 'accounts:create'], $accountant->getPermissionNames()->all());
+        // Website permissions can be given; nothing outside the grid can.
+        $this->assertEqualsCanonicalizing(['accounts:view', 'post:create', 'cms:edit'], $accountant->getPermissionNames()->all());
 
         // Switched off, with one more permission and a new password.
         $this->put(route('offices.users.update', [$forest, $accountant]), [

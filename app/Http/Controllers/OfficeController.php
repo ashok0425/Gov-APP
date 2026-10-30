@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\PinsCategories;
+use App\Models\Category;
 use App\Models\Invoice;
 use App\Models\Office;
 use App\Models\Party;
@@ -19,10 +21,43 @@ use Spatie\Permission\Models\Permission;
  */
 class OfficeController extends Controller
 {
+    use PinsCategories;
+
     /** What an office's first login may do: its books, and its own staff. */
     protected const ADMIN_PERMISSIONS = [
         'accounts:view', 'accounts:create', 'accounts:edit', 'accounts:delete', 'accounts:settings',
         'user:view', 'user:create', 'user:edit', 'user:delete',
+    ];
+
+    /**
+     * Everything a login can be given, as rows of the permission grid: the
+     * office's own books, then the website every office shares.
+     */
+    public const PERMISSION_GROUPS = [
+        'Office' => [
+            'accounts' => 'Books (income, expenses, registers)',
+            'user' => 'Staff logins',
+        ],
+        'Website — shared by all offices' => [
+            'post' => 'Posts / blog',
+            'notice' => 'Notices',
+            'page' => 'Pages',
+            'banners' => 'Banners',
+            'attachment' => 'Media files',
+            'category' => 'Categories',
+            'subcategory' => 'Sub-categories',
+            'organization' => 'Organizations',
+            'cms' => 'Site settings',
+        ],
+    ];
+
+    /** The grid's columns: the action after the colon. */
+    public const PERMISSION_ACTIONS = [
+        'view' => 'See',
+        'create' => 'Add',
+        'edit' => 'Edit',
+        'delete' => 'Delete',
+        'settings' => 'Settings',
     ];
 
     public function index(Request $request)
@@ -159,10 +194,14 @@ class OfficeController extends Controller
     {
         $this->allow();
 
+        $users = $office->users()->with(['permissions', 'categories.parent.parent.parent'])->orderBy('name')->get();
+
         return view('offices.users', [
             'office' => $office,
-            'users' => $office->users()->with('permissions')->orderBy('name')->get(),
-            'permissions' => $this->officePermissions(),
+            'users' => $users,
+            'existing' => Permission::pluck('name'),
+            'categoryTree' => Category::treeFor(Auth::user()),
+            'levels' => $users->mapWithKeys(fn ($user) => [$user->id => $this->selectedLevels($user)]),
         ]);
     }
 
@@ -188,7 +227,8 @@ class OfficeController extends Controller
         ]);
         $user->office_id = $office->id;
         $user->save();
-        $user->syncPermissions($this->officePermissions()->whereIn('name', (array) ($data['permissions'] ?? [])));
+        $user->syncPermissions($this->granted($data));
+        $user->categories()->sync($this->assignedCategories($request));
 
         return back()->with(['alert-type' => 'success', 'message' => __(':name added', ['name' => $user->name])]);
     }
@@ -217,7 +257,8 @@ class OfficeController extends Controller
             $user->password = bcrypt($data['password']);
             $user->save();
         }
-        $user->syncPermissions($this->officePermissions()->whereIn('name', (array) ($data['permissions'] ?? [])));
+        $user->syncPermissions($this->granted($data));
+        $user->categories()->sync($this->assignedCategories($request));
 
         return back()->with(['alert-type' => 'success', 'message' => __(':name saved', ['name' => $user->name])]);
     }
@@ -232,13 +273,17 @@ class OfficeController extends Controller
         return back()->with(['alert-type' => 'success', 'message' => __(':name deleted', ['name' => $user->name])]);
     }
 
-    /** What an office login can be given: its books and its own staff. */
-    protected function officePermissions()
+    /**
+     * The ticked permissions that the grid offers and that exist. Nothing
+     * outside the grid — "do anything" above all — can be handed out here.
+     */
+    protected function granted(array $data)
     {
-        // In the order of ADMIN_PERMISSIONS: see, add, edit, delete — not A to Z.
-        return Permission::whereIn('name', self::ADMIN_PERMISSIONS)->get()
-            ->sortBy(fn ($permission) => array_search($permission->name, self::ADMIN_PERMISSIONS))
-            ->values();
+        $offered = collect(self::PERMISSION_GROUPS)->flatMap(fn ($rows) => array_keys($rows))
+            ->crossJoin(array_keys(self::PERMISSION_ACTIONS))
+            ->map(fn ($pair) => implode(':', $pair));
+
+        return Permission::whereIn('name', $offered->intersect((array) ($data['permissions'] ?? [])))->get();
     }
 
     protected function allow()
