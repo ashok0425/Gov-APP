@@ -1,8 +1,9 @@
-{{-- Every permission a login can hold, as a grid: what (rows) by what to
-     do with it (columns). $granted: the names already held. $key: makes
-     the checkbox ids unique on a page with several grids. --}}
+{{-- Every permission a login can hold, as a grid: what (rows, from
+     OfficeController::permissionRows, as $rows) by what to do with it
+     (columns). $granted: the names already held. $key: makes the checkbox
+     ids unique on a page with several grids. --}}
 @php
-    $groups = \App\Http\Controllers\OfficeController::PERMISSION_GROUPS;
+    $groups = $rows;
     $actions = \App\Http\Controllers\OfficeController::PERMISSION_ACTIONS;
     $granted = collect($granted ?? []);
 @endphp

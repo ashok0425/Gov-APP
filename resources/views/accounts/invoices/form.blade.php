@@ -39,7 +39,7 @@
                             </option>
                         @endforeach
                     </select>
-                    @can('accounts:create')
+                    @can(($isIncome ? 'customers' : 'payees').':create')
                         <small><a href="{{ route('accounts.parties.create', ['type' => $partyType]) }}" target="_blank">{{ __('Add :name', ['name' => $partyLabel]) }}</a></small>
                     @endcan
                 </div>
@@ -84,7 +84,7 @@
             </template>
             <button type="button" class="btn btn-outline-primary btn-sm" id="addLine"><i class="fas fa-plus"></i> {{ __('Add line') }}</button>
             @if ($useItems)
-            @can('accounts:create')
+            @can('items:create')
                 <button type="button" class="btn btn-outline-success btn-sm" id="newItemButton"><i class="fas fa-plus"></i> {{ __('New item') }}</button>
             @endcan
             @endif
@@ -191,7 +191,7 @@
 </div>
 
 @if ($useItems)
-@can('accounts:create')
+@can('items:create')
 {{-- "+ New item": not a <form> - it sits outside the invoice form and
      saves over fetch, so the invoice being typed is never lost. --}}
 <div class="modal fade" id="newItemModal" tabindex="-1" role="dialog" aria-hidden="true">

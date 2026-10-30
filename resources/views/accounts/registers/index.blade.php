@@ -2,7 +2,7 @@
 @section('main-content')
 <div class="container-fluid p-0">
     <div class="row">
-        @can('accounts:create')
+        @can('registers:create')
         <div class="col-lg-4">
             <div class="card">
                 <div class="card-header bg-dark"><h5 class="card-title text-white mb-0">{{ __('Add to register') }}</h5></div>
@@ -102,14 +102,14 @@
                                     </td>
                                     <td class="text-right text-nowrap">
                                         @unless ($entry->cleared_on)
-                                            @can('accounts:edit')
+                                            @can('registers:edit')
                                                 <form method="POST" action="{{ route('accounts.registers.clear', $entry) }}" class="d-inline">
                                                     @csrf
                                                     <button class="btn btn-sm {{ $isAsset ? 'btn-outline-secondary' : 'btn-success' }}">{{ $isAsset ? __('Write off') : __('Recovered') }}</button>
                                                 </form>
                                             @endcan
                                         @endunless
-                                        @can('accounts:delete')
+                                        @can('registers:delete')
                                             <a href="{{ route('accounts.registers.destroy', $entry) }}" class="btn btn-outline-danger btn-sm delete_btn"><i class="fas fa-trash"></i></a>
                                         @endcan
                                     </td>

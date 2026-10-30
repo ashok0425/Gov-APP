@@ -6,7 +6,7 @@
             <h5 class="card-title text-white mb-0">{{ $type === 'income' ? __('Income Categories') : __('Expense Categories') }}</h5>
             <div>
                 <a href="{{ route('accounts.items.index', ['type' => $type]) }}" class="btn btn-light btn-sm">{{ __('Items') }}</a>
-                @can('accounts:create')
+                @can('items:create')
                     <a href="{{ route('accounts.categories.create', ['type' => $type]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('Add Category') }}</a>
                 @endcan
             </div>
@@ -42,13 +42,13 @@
                             </td>
                             <td>
                                 <div class="btn-group" role="group">
-                                    @can('accounts:create')
+                                    @can('items:create')
                                         <a href="{{ route('accounts.items.create', ['type' => $type, 'category' => $category->id]) }}" class="btn btn-info" title="{{ __('Add Item') }}"><i class="fas fa-plus"></i></a>
                                     @endcan
-                                    @can('accounts:edit')
+                                    @can('items:edit')
                                         <a href="{{ route('accounts.categories.edit', $category) }}" class="btn btn-primary"><i class="far fa-edit"></i></a>
                                     @endcan
-                                    @can('accounts:delete')
+                                    @can('items:delete')
                                         <a href="{{ route('accounts.categories.destroy', $category) }}" class="btn btn-danger delete_btn"><i class="fas fa-trash"></i></a>
                                     @endcan
                                 </div>

@@ -23,9 +23,10 @@ class PaymentController extends Controller
 {
     use GuardsAccounts;
 
+    /** Money in is "income:create", money out "expense:create". */
     public function store(Request $request)
     {
-        $this->allow('create');
+        abort_unless($request->user()->canAny(['income:create', 'expense:create']), 403);
 
         $data = $request->validate([
             'invoice_id' => ['nullable', 'required_without:party_id', $this->ours('invoices')],
@@ -53,6 +54,7 @@ class PaymentController extends Controller
         if (! empty($data['invoice_id'])) {
             $invoice = Invoice::findOrFail($data['invoice_id']);
             $this->needs($invoice->type);
+            $this->allow('create', $invoice->type);
 
             // Paying item by item: the amount is what the items add up to.
             if ($parts->isNotEmpty()) {
@@ -97,6 +99,7 @@ class PaymentController extends Controller
 
         $party = Party::findOrFail($data['party_id']);
         $type = $party->invoiceType();
+        $this->allow('create', $type);
 
         DB::transaction(function () use ($party, $type, $amount, $common) {
             $left = $amount;
@@ -125,7 +128,7 @@ class PaymentController extends Controller
 
     public function destroy(Payment $payment)
     {
-        $this->allow('delete');
+        $this->allow('delete', $payment->type);
 
         DB::transaction(function () use ($payment) {
             $invoice = $payment->invoice;

@@ -32,6 +32,7 @@
     // The office whose books are open, and the parts of them it uses.
     $office = \App\Models\Office::current();
     $uses = fn ($module) => (bool) $office?->hasModule($module);
+    $sees = fn ($module, $group) => $uses($module) && Auth::user()->can("{$group}:view");
 
     // A group starts open when the page is one of its entries.
     $open = [
@@ -62,7 +63,7 @@
             {{-- Each group is a toggle over its own list; the [data-toggle]
                  script in the master layout opens and closes it. --}}
 
-            @canAny(['accounts:view', 'accounts:settings'])
+            @canAny(\App\Support\Accounts\Permissions::names()->all())
             <li class="sidebar-item nav-group">
                 <a class="sidebar-link nav-group-toggle {{ $open['accounts'] ? 'is-open' : '' }}" href="javascript:void(0)" data-toggle="nav-accounts">
                     <i class="fas fa-wallet"></i>
@@ -77,28 +78,30 @@
                         <i class="fas fa-building"></i><span>{{ $office ? $office->name : __('Offices') }}</span></a></li>
                     @endif
                     @if ($office)
+                    {{-- Each entry: the office uses that part, and this login may see it. --}}
                     @can('accounts:view')
                     <li><a class="sidebar-link {{ Request::is('accounts') ? 'text-light' : '' }}" href="{{ route('accounts.dashboard') }}">
                         <i class="fas fa-chart-pie"></i><span>{{ __('Overview') }}</span></a></li>
-                    @if ($uses('income'))
+                    @endcan
+                    @if ($sees('income', 'income'))
                     <li><a class="sidebar-link {{ Request::is('accounts/invoices*') && $acctType !== 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.invoices.index', ['type' => 'income']) }}">
                         <i class="fas fa-arrow-circle-down"></i><span>{{ __('Income') }}</span></a></li>
                     @endif
-                    @if ($uses('expense'))
+                    @if ($sees('expense', 'expense'))
                     <li><a class="sidebar-link {{ Request::is('accounts/invoices*') && $acctType === 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.invoices.index', ['type' => 'expense']) }}">
                         <i class="fas fa-arrow-circle-up"></i><span>{{ __('Expense & Purchase') }}</span></a></li>
                     @endif
-                    @if ($uses('income') && $uses('customers'))
+                    @if ($uses('income') && $sees('customers', 'customers'))
                     <li><a class="sidebar-link {{ Request::is('accounts/parties*') && $acctType !== 'supplier' ? 'text-light' : '' }}" href="{{ route('accounts.parties.index', ['type' => 'customer']) }}">
                         <i class="fas fa-user-graduate"></i><span>{{ \App\Models\Party::label('customer', true) }}</span></a></li>
                     @endif
-                    @if ($uses('expense') && $uses('payees'))
+                    @if ($uses('expense') && $sees('payees', 'payees'))
                     <li><a class="sidebar-link {{ Request::is('accounts/parties*') && $acctType === 'supplier' ? 'text-light' : '' }}" href="{{ route('accounts.parties.index', ['type' => 'supplier']) }}">
                         <i class="fas fa-people-carry"></i><span>{{ \App\Models\Party::label('supplier', true) }}</span></a></li>
                     @endif
                     {{-- One entry: the items page has income/expense tabs, and
                          categories open from a button on it. --}}
-                    @if ($uses('categories') && ($uses('income') || $uses('expense')))
+                    @if ($sees('categories', 'items') && ($uses('income') || $uses('expense')))
                     <li><a class="sidebar-link {{ Request::is('accounts/items*', 'accounts/categories*') ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => $uses('income') ? 'income' : 'expense']) }}">
                         <i class="fas fa-boxes"></i><span>{{ __('Items') }}</span></a></li>
                     @endif
@@ -112,17 +115,16 @@
                         'funds' => ['funds', 'fas fa-percentage', 'Fund split'],
                         'minutes' => ['minutes', 'fas fa-book', 'Minute book'],
                     ] as $module => [$path, $icon, $label])
-                        @if ($uses($module))
+                        @if ($sees($module, $path))
                         <li><a class="sidebar-link {{ Request::is("accounts/{$path}*") ? 'text-light' : '' }}" href="{{ route("accounts.{$path}.index") }}">
                             <i class="{{ $icon }}"></i><span>{{ __($label) }}</span></a></li>
                         @endif
                     @endforeach
-                    @if ($uses('reports'))
+                    @if ($sees('reports', 'reports'))
                     <li><a class="sidebar-link {{ Request::is('accounts/reports*') ? 'text-light' : '' }}" href="{{ route('accounts.reports.index') }}">
                         <i class="fas fa-file-excel"></i><span>{{ __('Reports') }}</span></a></li>
                     @endif
-                    @endcan
-                    @can('accounts:settings')
+                    @can('settings:edit')
                     <li><a class="sidebar-link {{ Request::is('accounts/settings*') ? 'text-light' : '' }}" href="{{ route('accounts.settings.edit') }}">
                         <i class="fas fa-cog"></i><span>{{ __('Settings') }}</span></a></li>
                     @endcan

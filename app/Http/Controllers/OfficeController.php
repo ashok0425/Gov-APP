@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Models\Office;
 use App\Models\Party;
 use App\Models\User;
+use App\Support\Accounts\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -23,21 +24,14 @@ class OfficeController extends Controller
 {
     use PinsCategories;
 
-    /** What an office's first login may do: its books, and its own staff. */
-    protected const ADMIN_PERMISSIONS = [
-        'accounts:view', 'accounts:create', 'accounts:edit', 'accounts:delete', 'accounts:settings',
-        'user:view', 'user:create', 'user:edit', 'user:delete',
-    ];
+    /** The office's own staff logins, beside every part of its books. */
+    protected const STAFF_PERMISSIONS = ['user:view', 'user:create', 'user:edit', 'user:delete'];
 
     /**
-     * Everything a login can be given, as rows of the permission grid: the
-     * office's own books, then the website every office shares.
+     * The website every office shares, as rows of the permission grid. The
+     * office's own rows come from its books (see permissionRows()).
      */
-    public const PERMISSION_GROUPS = [
-        'Office' => [
-            'accounts' => 'Books (income, expenses, registers)',
-            'user' => 'Staff logins',
-        ],
+    public const WEBSITE_PERMISSIONS = [
         'Website — shared by all offices' => [
             'post' => 'Posts / blog',
             'notice' => 'Notices',
@@ -59,6 +53,27 @@ class OfficeController extends Controller
         'delete' => 'Delete',
         'settings' => 'Settings',
     ];
+
+    /**
+     * The grid's rows for $office: section => [group => label]. Its books
+     * row by row — only the parts it has switched on — and its staff, then
+     * the shared website.
+     */
+    public static function permissionRows(?Office $office)
+    {
+        $books = Permissions::groupsFor($office)->map(fn ($group) => $group[0])->all();
+
+        return ['This office' => $books + ['user' => 'Staff logins']] + self::WEBSITE_PERMISSIONS;
+    }
+
+    /** Everything an office admin gets: every part of its books, and its staff. */
+    public static function adminPermissions(?Office $office)
+    {
+        return Permissions::groupsFor($office)
+            ->flatMap(fn ($group, $key) => collect($group[2])->map(fn ($action) => "{$key}:{$action}"))
+            ->merge(self::STAFF_PERMISSIONS)
+            ->values();
+    }
 
     public function index(Request $request)
     {
@@ -115,7 +130,7 @@ class OfficeController extends Controller
             $user->office_id = $office->id;
             $user->save();
 
-            $user->syncPermissions(Permission::whereIn('name', self::ADMIN_PERMISSIONS)->get());
+            $user->syncPermissions(Permission::whereIn('name', self::adminPermissions($office))->get());
 
             return $office;
         });
@@ -200,6 +215,7 @@ class OfficeController extends Controller
             'office' => $office,
             'users' => $users,
             'existing' => Permission::pluck('name'),
+            'rows' => self::permissionRows($office),
             'categoryTree' => Category::treeFor(Auth::user()),
             'levels' => $users->mapWithKeys(fn ($user) => [$user->id => $this->selectedLevels($user)]),
         ]);
@@ -227,7 +243,7 @@ class OfficeController extends Controller
         ]);
         $user->office_id = $office->id;
         $user->save();
-        $user->syncPermissions($this->granted($data));
+        $user->syncPermissions($this->granted($data, $office));
         $user->categories()->sync($this->assignedCategories($request));
 
         return back()->with(['alert-type' => 'success', 'message' => __(':name added', ['name' => $user->name])]);
@@ -257,7 +273,7 @@ class OfficeController extends Controller
             $user->password = bcrypt($data['password']);
             $user->save();
         }
-        $user->syncPermissions($this->granted($data));
+        $user->syncPermissions($this->granted($data, $office));
         $user->categories()->sync($this->assignedCategories($request));
 
         return back()->with(['alert-type' => 'success', 'message' => __(':name saved', ['name' => $user->name])]);
@@ -277,9 +293,9 @@ class OfficeController extends Controller
      * The ticked permissions that the grid offers and that exist. Nothing
      * outside the grid — "do anything" above all — can be handed out here.
      */
-    protected function granted(array $data)
+    protected function granted(array $data, Office $office)
     {
-        $offered = collect(self::PERMISSION_GROUPS)->flatMap(fn ($rows) => array_keys($rows))
+        $offered = collect(self::permissionRows($office))->flatMap(fn ($rows) => array_keys($rows))
             ->crossJoin(array_keys(self::PERMISSION_ACTIONS))
             ->map(fn ($pair) => implode(':', $pair));
 

@@ -25,6 +25,7 @@ class PartyController extends Controller
         $this->middleware(function ($request, $next) {
             $party = $request->route('party');
             $type = $party instanceof Party ? $party->type : $this->pick($request->input('type'), Party::TYPES);
+            $this->permissionGroup = $this->moduleFor($type);
             $this->needs($this->moduleFor($type), $type === 'supplier' ? 'expense' : 'income');
 
             return $next($request);

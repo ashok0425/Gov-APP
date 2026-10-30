@@ -2,7 +2,7 @@
 @section('main-content')
 <div class="container-fluid p-0">
     <div class="row">
-        @can('accounts:create')
+        @can('dues:create')
         <div class="col-lg-4">
             <div class="card">
                 <div class="card-header bg-dark"><h5 class="card-title text-white mb-0">{{ __('Add a due') }}</h5></div>
@@ -57,7 +57,7 @@
                                     </td>
                                     <td class="num text-danger">{{ money($member->balance, false) }}</td>
                                     <td class="text-right">
-                                        @can('accounts:create')
+                                        @can('dues:create')
                                             <form method="POST" action="{{ route('accounts.dues.receive', $member) }}" class="d-inline">
                                                 @csrf
                                                 <button class="btn btn-success btn-sm"><i class="fas fa-check"></i> {{ __('Received') }}</button>

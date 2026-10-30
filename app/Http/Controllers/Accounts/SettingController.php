@@ -49,7 +49,7 @@ class SettingController extends Controller
 
     public function edit(Request $request)
     {
-        $this->allow('settings');
+        $this->allow('edit', 'settings');
 
         return view('accounts.settings', [
             'settings' => InvoiceSetting::current(),
@@ -64,7 +64,7 @@ class SettingController extends Controller
      */
     public function preview(Request $request)
     {
-        $this->allow('settings');
+        $this->allow('edit', 'settings');
 
         $settings = InvoiceSetting::current()->replicate();
         $settings->fill(collect($request->only([
@@ -142,7 +142,7 @@ class SettingController extends Controller
 
     public function update(Request $request)
     {
-        $this->allow('settings');
+        $this->allow('edit', 'settings');
 
         $tab = $this->pick($request->input('tab'), self::TABS);
         $settings = InvoiceSetting::current();

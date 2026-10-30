@@ -22,6 +22,7 @@ class DueController extends Controller
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
+            $this->permissionGroup = 'dues';
             $this->needs('member_dues');
 
             return $next($request);

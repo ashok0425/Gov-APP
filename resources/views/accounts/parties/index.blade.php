@@ -2,6 +2,7 @@
 @php
     $label = \App\Models\Party::label($type);
     $plural = \App\Models\Party::label($type, true);
+    $group = $type === 'supplier' ? 'payees' : 'customers';
 @endphp
 @section('main-content')
 <div class="container-fluid p-0">
@@ -10,7 +11,7 @@
             <h5 class="card-title text-white mb-0">{{ $plural }}</h5>
             <div>
                 <a href="{{ route('accounts.parties.export', request()->query() + ['type' => $type]) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel"></i> {{ __('Excel') }}</a>
-                @can('accounts:create')
+                @can($group.':create')
                     <a href="{{ route('accounts.parties.create', ['type' => $type]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('Add :name', ['name' => $label]) }}</a>
                 @endcan
             </div>
@@ -99,7 +100,7 @@
                                 <td>
                                     <div class="btn-group" role="group">
                                         <a href="{{ route('accounts.parties.show', $party) }}" class="btn btn-info" title="{{ __('History') }}"><i class="fas fa-list"></i></a>
-                                        @can('accounts:edit')
+                                        @can($group.':edit')
                                             <a href="{{ route('accounts.parties.edit', ['party' => $party, 'back' => request()->fullUrl()]) }}" class="btn btn-primary"><i class="far fa-edit"></i></a>
                                         @endcan
                                     </div>

@@ -1,6 +1,6 @@
 @extends('layout.master')
 @php
-    $things = collect(\App\Http\Controllers\OfficeController::PERMISSION_GROUPS)->collapse();
+    $things = collect($rows)->collapse();
     $actions = \App\Http\Controllers\OfficeController::PERMISSION_ACTIONS;
     // "Posts / blog: See, Add" — one line per thing a login may touch.
     $summary = fn ($names) => collect($names)
@@ -44,7 +44,7 @@
                 </div>
 
                 <h6>{{ __('What this login can do') }}</h6>
-                @include('offices.permission-grid', ['granted' => old('permissions', ['accounts:view', 'accounts:create']), 'key' => 'new'])
+                @include('offices.permission-grid', ['granted' => old('permissions', ['accounts:view', 'income:view', 'income:create', 'expense:view', 'expense:create']), 'key' => 'new'])
 
                 <h6 class="mt-3">{{ __('Posts only in these categories') }} <small class="text-muted">({{ __('optional — leave empty to allow every category') }})</small></h6>
                 @error('category')<div class="text-danger small mb-2">{{ $message }}</div>@enderror

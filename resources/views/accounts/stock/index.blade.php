@@ -3,12 +3,12 @@
 <div class="container-fluid p-0">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap:6px">
         <h3 class="mb-0">{{ __('Stock') }}</h3>
-        @can('accounts:create')
+        @can('stock:create')
             <button type="button" class="btn btn-primary btn-sm" data-toggle="collapse" data-target="#newProduct"><i class="fas fa-plus"></i> {{ __('Add product') }}</button>
         @endcan
     </div>
 
-    @can('accounts:create')
+    @can('stock:create')
     <div id="newProduct" class="card collapse {{ $products->isEmpty() || $errors->has('name') ? 'show' : '' }}">
         <div class="card-body">
             <form method="POST" action="{{ route('accounts.stock.store') }}" class="row align-items-end">
@@ -38,12 +38,12 @@
                     <div class="card-body">
                         <div class="d-flex justify-content-between">
                             <span class="text-muted">{{ $product->name }}</span>
-                            @can('accounts:delete')
+                            @can('stock:delete')
                                 <a href="{{ route('accounts.stock.destroy', $product) }}" class="text-danger small delete_btn" title="{{ __('Delete') }}"><i class="fas fa-trash"></i></a>
                             @endcan
                         </div>
                         <h2 class="my-2 {{ $product->quantity > 0 ? 'text-success' : 'text-danger' }}">{{ $product->quantity + 0 }} <small class="h5">{{ $product->unit }}</small></h2>
-                        @can('accounts:create')
+                        @can('stock:create')
                             <form method="POST" action="{{ route('accounts.stock.move', $product) }}">
                                 @csrf
                                 <input type="hidden" name="date" value="{{ today()->toDateString() }}">

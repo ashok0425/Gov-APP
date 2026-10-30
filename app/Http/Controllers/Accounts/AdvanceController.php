@@ -19,6 +19,7 @@ class AdvanceController extends Controller
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
+            $this->permissionGroup = 'advances';
             $this->needs('advances');
 
             return $next($request);

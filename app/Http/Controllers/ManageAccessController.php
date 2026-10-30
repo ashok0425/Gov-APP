@@ -254,13 +254,16 @@ class ManageAccessController extends Controller
             });
     }
 
-    /** The checkboxes this admin may tick: an office's books and its staff only. */
+    /**
+     * The checkboxes this admin may tick. An office admin: the parts of the
+     * books their office uses, and its staff — nothing of the shared site.
+     */
     protected function grantable()
     {
+        $me = Auth::user();
+
         return Permission::orderBy('name')
-            ->when(Auth::user()->office_id, fn ($query) => $query->where(function ($query) {
-                $query->where('name', 'like', 'accounts:%')->orWhere('name', 'like', 'user:%');
-            }))
+            ->when($me->office_id, fn ($query) => $query->whereIn('name', OfficeController::adminPermissions($me->office)))
             ->get();
     }
 

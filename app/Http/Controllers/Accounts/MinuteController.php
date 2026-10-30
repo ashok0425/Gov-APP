@@ -15,6 +15,7 @@ class MinuteController extends Controller
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
+            $this->permissionGroup = 'minutes';
             $this->needs('minutes');
 
             return $next($request);

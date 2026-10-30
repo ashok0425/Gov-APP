@@ -20,6 +20,7 @@ class StockController extends Controller
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
+            $this->permissionGroup = 'stock';
             $this->needs('stock');
 
             return $next($request);

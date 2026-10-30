@@ -7,15 +7,18 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 
 /**
- * The books answer to one permission group, "accounts:", plus
- * "accounts:settings" for the invoice settings screen — and to the modules
- * the current office has switched on.
+ * Each part of the books answers to a permission group of its own
+ * ("income:create", "stock:view" — see Support\Accounts\Permissions), and to
+ * the modules the current office has switched on.
  */
 trait GuardsAccounts
 {
-    protected function allow($action)
+    /** The group allow() checks, unless it is told another. */
+    protected $permissionGroup = 'accounts';
+
+    protected function allow($action, $group = null)
     {
-        if (! Auth::user()->can("accounts:{$action}")) {
+        if (! Auth::user()->can(($group ?? $this->permissionGroup).":{$action}")) {
             abort(403);
         }
     }

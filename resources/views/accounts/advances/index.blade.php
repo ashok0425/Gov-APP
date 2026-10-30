@@ -2,7 +2,7 @@
 @section('main-content')
 <div class="container-fluid p-0">
     <div class="row">
-        @can('accounts:create')
+        @can('advances:create')
         <div class="col-lg-4">
             <div class="card">
                 <div class="card-header bg-dark"><h5 class="card-title text-white mb-0">{{ __('New advance or deposit') }}</h5></div>
@@ -97,7 +97,7 @@
                                     </td>
                                     <td class="text-right text-nowrap">
                                         @unless ($advance->settled_on)
-                                            @can('accounts:edit')
+                                            @can('advances:edit')
                                                 <form method="POST" action="{{ route('accounts.advances.settle', $advance) }}" class="d-inline-flex" style="gap:4px">
                                                     @csrf
                                                     <input type="text" name="settle_note" class="form-control form-control-sm" placeholder="{{ __('Note') }}" style="width:110px">
@@ -105,7 +105,7 @@
                                                 </form>
                                             @endcan
                                         @endunless
-                                        @can('accounts:delete')
+                                        @can('advances:delete')
                                             <a href="{{ route('accounts.advances.destroy', $advance) }}" class="btn btn-outline-danger btn-sm delete_btn"><i class="fas fa-trash"></i></a>
                                         @endcan
                                     </td>

@@ -13,14 +13,14 @@
                     <option value="{{ $key }}" @selected($period->preset === $key)>{{ __($label) }}</option>
                 @endforeach
             </select>
-            @can('accounts:create')
-                @if ($uses('income'))
+            @canany(['income:create', 'expense:create'])
+                @if ($uses('income') && auth()->user()->can('income:create'))
                     <a href="{{ route('accounts.invoices.create', ['type' => 'income']) }}" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> {{ __('Income') }}</a>
                 @endif
-                @if ($uses('expense'))
+                @if ($uses('expense') && auth()->user()->can('expense:create'))
                     <a href="{{ route('accounts.invoices.create', ['type' => 'expense']) }}" class="btn btn-danger btn-sm"><i class="fas fa-plus"></i> {{ __('Expense') }}</a>
                 @endif
-            @endcan
+            @endcanany
         </form>
     </div>
 

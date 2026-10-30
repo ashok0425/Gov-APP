@@ -2,7 +2,7 @@
 @section('main-content')
 <div class="container-fluid p-0">
     <div class="row">
-        @can('accounts:create')
+        @can('minutes:create')
         <div class="col-lg-4">
             <div class="card">
                 <div class="card-header bg-dark"><h5 class="card-title text-white mb-0">{{ __('New decision') }}</h5></div>
@@ -52,7 +52,7 @@
                             </div>
                             <div class="text-right text-nowrap">
                                 <small class="text-muted d-block">{{ $minute->date->format('Y-m-d') }}</small>
-                                @can('accounts:delete')
+                                @can('minutes:delete')
                                     <a href="{{ route('accounts.minutes.destroy', $minute) }}" class="btn btn-sm btn-outline-danger delete_btn"><i class="fas fa-trash"></i></a>
                                 @endcan
                             </div>

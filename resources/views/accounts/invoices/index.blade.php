@@ -14,7 +14,7 @@
                     <a href="{{ route('accounts.categories.index', ['type' => $type]) }}" class="btn btn-light btn-sm">{{ __('Categories') }}</a>
                 @endif
                 <a href="{{ route('accounts.invoices.export', request()->query() + ['type' => $type]) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel"></i> {{ __('Excel') }}</a>
-                @can('accounts:create')
+                @can($type.':create')
                     <a href="{{ route('accounts.invoices.create', ['type' => $type]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ $isIncome ? __('New Income') : __('New Expense') }}</a>
                 @endcan
             </div>
@@ -105,7 +105,7 @@
                                         @include('accounts.partials.pay-button')
                                         <a href="{{ route('accounts.invoices.show', $invoice) }}" class="btn btn-info" title="{{ __('Details & history') }}"><i class="far fa-eye"></i></a>
                                         <a href="{{ route('accounts.invoices.print', $invoice) }}" target="_blank" class="btn btn-secondary"><i class="fas fa-print"></i></a>
-                                        @can('accounts:edit')
+                                        @can($type.':edit')
                                             <a href="{{ route('accounts.invoices.edit', ['invoice' => $invoice, 'back' => request()->fullUrl()]) }}" class="btn btn-primary"><i class="far fa-edit"></i></a>
                                         @endcan
                                     </div>

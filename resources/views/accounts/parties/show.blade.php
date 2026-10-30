@@ -2,6 +2,9 @@
 @php
     $label = \App\Models\Party::label($party->type);
     $isCustomer = $party->type === 'customer';
+    // The party itself answers to customers:/payees:, its bills and payments to income:/expense:.
+    $group = $isCustomer ? 'customers' : 'payees';
+    $side = $party->invoiceType();
 @endphp
 @section('main-content')
 <div class="container-fluid p-0">
@@ -9,11 +12,11 @@
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center bg-dark" style="gap:6px">
             <h5 class="card-title text-white mb-0">{{ $party->name }} <small class="text-white-50">— {{ $party->role_label ?? $label }}</small></h5>
             <div class="acc-noprint">
-                @can('accounts:create')
+                @can($side.':create')
                     <a href="{{ route('accounts.invoices.create', ['type' => $party->invoiceType(), 'party' => $party->id]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ $isCustomer ? __('New invoice') : __('New bill') }}</a>
                     <button type="button" class="btn btn-success btn-sm" data-toggle="modal" data-target="#paymentModal">{{ $isCustomer ? __('Receive payment') : __('Make payment') }}</button>
                 @endcan
-                @can('accounts:edit')
+                @can($group.':edit')
                     <a href="{{ route('accounts.parties.edit', $party) }}" class="btn btn-light btn-sm"><i class="far fa-edit"></i></a>
                 @endcan
                 <button type="button" onclick="window.print()" class="btn btn-light btn-sm"><i class="fas fa-print"></i></button>
@@ -110,7 +113,7 @@
                                 <td class="num">{{ money($entry['balance'], false) }}</td>
                                 <td class="acc-noprint">
                                     @if ($entry['kind'] === 'payment')
-                                        @can('accounts:delete')
+                                        @can($side.':delete')
                                             <a href="{{ route('accounts.payments.destroy', $model) }}" class="btn btn-sm btn-outline-danger delete_btn" title="{{ __('Remove payment') }}"><i class="fas fa-times"></i></a>
                                         @endcan
                                     @endif
@@ -131,7 +134,7 @@
                 </table>
             </div>
 
-            @can('accounts:delete')
+            @can($group.':delete')
                 @if ($entries->isEmpty())
                     <div class="text-right acc-noprint">
                         <a href="{{ route('accounts.parties.destroy', $party) }}" class="btn btn-outline-danger btn-sm delete_btn"><i class="fas fa-trash"></i> {{ __('Delete') }}</a>
@@ -144,7 +147,7 @@
 
 @include('accounts.partials.pay-invoice-modal')
 
-@can('accounts:create')
+@can($side.':create')
     {{-- invoice null: the pending-invoices loop above leaves its own behind. --}}
     @include('accounts.partials.payment-form', ['party' => $party, 'invoice' => null])
 @endcan

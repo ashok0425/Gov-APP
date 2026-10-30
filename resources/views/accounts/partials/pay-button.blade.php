@@ -1,6 +1,6 @@
 {{-- Opens #payInvoiceModal for $invoice. Only for bills with money still due. --}}
 @if ($invoice->due > 0)
-    @can('accounts:create')
+    @can($invoice->type.':create')
         <button type="button" class="btn btn-success {{ $class ?? '' }}" title="{{ $invoice->type === 'income' ? __('Receive payment') : __('Make payment') }}"
                 data-toggle="modal" data-target="#payInvoiceModal"
                 data-invoice="{{ $invoice->id }}"

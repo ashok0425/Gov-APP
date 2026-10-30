@@ -31,7 +31,7 @@
                             <option value="{{ $category->id }}" @selected(old('account_category_id', $item->account_category_id) == $category->id)>{{ $category->name }}</option>
                         @endforeach
                     </select>
-                    @can('accounts:create')
+                    @can('items:create')
                         <small><a href="{{ route('accounts.categories.create', ['type' => $type]) }}">{{ __('New category') }}</a></small>
                     @endcan
                 </div>

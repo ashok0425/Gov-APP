@@ -23,6 +23,7 @@ class ReportController extends Controller
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
+            $this->permissionGroup = 'reports';
             $this->needs('reports');
 
             return $next($request);

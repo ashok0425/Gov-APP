@@ -43,7 +43,7 @@
                 </div>
             </div>
         </div>
-        @can('accounts:settings')
+        @can('funds:settings')
         <div class="col-lg-5">
             <div class="card">
                 <div class="card-header">{{ __('Funds and their share') }}</div>

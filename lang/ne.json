@@ -838,5 +838,8 @@
     "See": "हेर्ने",
     "What this login can do": "यो लगइनले के गर्न सक्छ",
     "Posts only in these categories": "यी वर्गहरूमा मात्र पोस्ट",
-    "optional — leave empty to allow every category": "ऐच्छिक — सबै वर्गमा अनुमति दिन खाली छोड्नुहोस्"
+    "optional — leave empty to allow every category": "ऐच्छिक — सबै वर्गमा अनुमति दिन खाली छोड्नुहोस्",
+    "This office": "यो कार्यालय",
+    "Items & categories": "सामग्री र वर्ग",
+    "Invoice & business settings": "बिल र व्यवसाय सेटिङ"
 }

@@ -6,7 +6,7 @@
             <h5 class="card-title text-white mb-0">{{ __('Items') }}</h5>
             <div>
                 <a href="{{ route('accounts.categories.index', ['type' => $type]) }}" class="btn btn-light btn-sm"><i class="fas fa-tags"></i> {{ __('Categories') }}</a>
-                @can('accounts:create')
+                @can('items:create')
                     <a href="{{ route('accounts.items.create', ['type' => $type, 'category' => request('category')]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('Add Item') }}</a>
                 @endcan
             </div>
@@ -70,10 +70,10 @@
                                 </td>
                                 <td>
                                     <div class="btn-group" role="group">
-                                        @can('accounts:edit')
+                                        @can('items:edit')
                                             <a href="{{ route('accounts.items.edit', $item) }}" class="btn btn-primary"><i class="far fa-edit"></i></a>
                                         @endcan
-                                        @can('accounts:delete')
+                                        @can('items:delete')
                                             <a href="{{ route('accounts.items.destroy', $item) }}" class="btn btn-danger delete_btn"><i class="fas fa-trash"></i></a>
                                         @endcan
                                     </div>

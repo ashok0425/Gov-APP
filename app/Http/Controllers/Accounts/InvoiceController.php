@@ -33,7 +33,9 @@ class InvoiceController extends Controller
     {
         $this->middleware(function ($request, $next) {
             $invoice = $request->route('invoice');
-            $this->needs($invoice instanceof Invoice ? $invoice->type : $this->pick($request->input('type'), Invoice::TYPES));
+            // Income answers to "income:", expenses to "expense:".
+            $this->permissionGroup = $invoice instanceof Invoice ? $invoice->type : $this->pick($request->input('type'), Invoice::TYPES);
+            $this->needs($this->permissionGroup);
 
             return $next($request);
         });

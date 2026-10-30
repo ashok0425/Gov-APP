@@ -69,7 +69,7 @@
                             </tbody>
                         </table>
                     </div>
-                    @can('accounts:create')
+                    @can('labour:create')
                         <button type="button" class="btn btn-outline-success btn-sm" id="allPresent"><i class="fas fa-check-double"></i> {{ __('Everyone present') }}</button>
                         <button class="btn btn-primary">{{ __('Save attendance for :date', ['date' => $date->format('Y-m-d')]) }}</button>
                     @endcan

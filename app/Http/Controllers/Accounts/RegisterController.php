@@ -18,6 +18,7 @@ class RegisterController extends Controller
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
+            $this->permissionGroup = 'registers';
             $this->needs('registers');
 
             return $next($request);

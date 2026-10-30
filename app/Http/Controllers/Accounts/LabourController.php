@@ -28,6 +28,7 @@ class LabourController extends Controller
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
+            $this->permissionGroup = 'labour';
             $this->needs('labour');
 
             return $next($request);

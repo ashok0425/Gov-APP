@@ -19,6 +19,7 @@ class CategoryController extends Controller
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
+            $this->permissionGroup = 'items';
             $this->needs('categories');
 
             return $next($request);

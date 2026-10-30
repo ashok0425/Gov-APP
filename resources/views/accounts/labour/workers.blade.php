@@ -4,7 +4,7 @@
     @include('accounts.labour.tabs')
 
     <div class="row">
-        @can('accounts:create')
+        @can('labour:create')
         <div class="col-lg-4">
             <div class="card">
                 <div class="card-header bg-dark"><h5 class="card-title text-white mb-0">{{ __('Add worker') }}</h5></div>
@@ -69,7 +69,7 @@
                                     <td class="num {{ $owed ? 'text-danger' : '' }}">{{ money($owed['amount'] ?? 0, false) }}</td>
                                     <td class="text-right text-nowrap">
                                         @if ($owed)
-                                            @can('accounts:create')
+                                            @can('labour:create')
                                                 <form method="POST" action="{{ route('accounts.labour.pay', $worker) }}" class="d-inline"
                                                       onsubmit="return confirm({{ json_encode($confirm) }})">
                                                     @csrf
@@ -77,12 +77,12 @@
                                                 </form>
                                             @endcan
                                         @endif
-                                        @can('accounts:edit')
+                                        @can('labour:edit')
                                             <button type="button" class="btn btn-outline-primary btn-sm" data-toggle="collapse" data-target="#edit-worker-{{ $worker->id }}"><i class="far fa-edit"></i></button>
                                         @endcan
                                     </td>
                                 </tr>
-                                @can('accounts:edit')
+                                @can('labour:edit')
                                     <tr class="collapse" id="edit-worker-{{ $worker->id }}">
                                         <td colspan="5" class="bg-light">
                                             <form method="POST" action="{{ route('accounts.labour.workers.update', $worker) }}" class="row align-items-end">

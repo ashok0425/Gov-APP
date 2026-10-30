@@ -148,11 +148,11 @@ class OfficesTest extends TestCase
         // Switched off, with one more permission and a new password.
         $this->put(route('offices.users.update', [$forest, $accountant]), [
             'name' => 'Accountant', 'email' => 'acc@example.com', 'phone' => '9823333333',
-            'password' => 'newpass123', 'permissions' => ['accounts:view', 'accounts:edit'],
+            'password' => 'newpass123', 'permissions' => ['accounts:view', 'income:edit'],
         ])->assertSessionHasNoErrors();
         $accountant->refresh();
         $this->assertFalse((bool) $accountant->status);
-        $this->assertEqualsCanonicalizing(['accounts:view', 'accounts:edit'], $accountant->getPermissionNames()->all());
+        $this->assertEqualsCanonicalizing(['accounts:view', 'income:edit'], $accountant->getPermissionNames()->all());
         $this->assertTrue(\Hash::check('newpass123', $accountant->password));
 
         // A login is reached only through its own office.
@@ -165,6 +165,62 @@ class OfficesTest extends TestCase
 
         $this->delete(route('offices.users.destroy', [$forest, $accountant]))->assertSessionHasNoErrors();
         $this->assertNull(User::find($accountant->id));
+    }
+
+    public function test_each_part_of_the_books_has_its_own_permissions(): void
+    {
+        [$forest] = $this->office('Forest Group');
+
+        // A labour clerk: attendance and paying wages, nothing else.
+        $this->signIn($this->root)->post(route('offices.users.store', $forest), [
+            'name' => 'Clerk', 'email' => 'clerk@example.com', 'phone' => '9824444444', 'password' => 'secret123',
+            'permissions' => ['labour:view', 'labour:create'],
+        ])->assertSessionHasNoErrors();
+        $clerk = User::where('email', 'clerk@example.com')->firstOrFail();
+
+        $this->signIn($clerk);
+        $this->get(route('accounts.labour.index'))->assertOk();
+        $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'rate' => 800])->assertSessionHasNoErrors();
+        $this->get(route('accounts.invoices.index', ['type' => 'income']))->assertForbidden();
+        $this->get(route('accounts.stock.index'))->assertForbidden();
+        $this->get(route('accounts.dashboard'))->assertForbidden();
+        $this->get(route('accounts.settings.edit'))->assertForbidden();
+
+        // The menu offers what they may open, and only that.
+        $this->get(route('accounts.labour.workers'))->assertOk()
+            ->assertSee(route('accounts.labour.index'), false)
+            ->assertDontSee(route('accounts.invoices.index', ['type' => 'income']), false)
+            ->assertDontSee(route('accounts.stock.index'), false);
+
+        // Income seen but not added: no new-income button, and posting is refused.
+        $this->signIn($this->root)->put(route('offices.users.update', [$forest, $clerk]), [
+            'name' => 'Clerk', 'email' => 'clerk@example.com', 'phone' => '9824444444', 'status' => 1,
+            'permissions' => ['income:view'],
+        ])->assertSessionHasNoErrors();
+        $this->signIn($clerk->fresh());
+        $this->get(route('accounts.invoices.index', ['type' => 'income']))->assertOk()
+            ->assertDontSee(route('accounts.invoices.create', ['type' => 'income']), false);
+        $this->post(route('accounts.invoices.store'), [
+            'type' => 'income', 'date' => today()->toDateString(),
+            'lines' => [['description' => 'X', 'quantity' => 1, 'rate' => 1]],
+        ])->assertForbidden();
+    }
+
+    public function test_the_grid_offers_only_the_parts_an_office_uses(): void
+    {
+        [$ward] = $this->office('Ward Office', ['income', 'expense']);
+
+        $this->signIn($this->root)->get(route('offices.users', $ward))->assertOk()
+            ->assertSee('value="income:create"', false)
+            ->assertDontSee('value="labour:view"', false)
+            ->assertSee('value="post:create"', false);
+
+        // Ticked anyway, a part the office does not use is not given.
+        $this->post(route('offices.users.store', $ward), [
+            'name' => 'Clerk', 'email' => 'clerk@example.com', 'phone' => '9824444444', 'password' => 'secret123',
+            'permissions' => ['income:view', 'labour:view'],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(['income:view'], User::where('email', 'clerk@example.com')->first()->getPermissionNames()->all());
     }
 
     public function test_a_super_admin_opens_an_office_before_its_books(): void

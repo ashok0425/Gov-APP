@@ -11,10 +11,10 @@
         <h3 class="mb-0">{{ $invoice->number }} @include('accounts.partials.status')</h3>
         <div>
             <a href="{{ route('accounts.invoices.print', $invoice) }}" target="_blank" class="btn btn-secondary btn-sm"><i class="fas fa-print"></i> {{ __('Print') }}</a>
-            @can('accounts:edit')
+            @can($invoice->type.':edit')
                 <a href="{{ route('accounts.invoices.edit', $invoice) }}" class="btn btn-primary btn-sm"><i class="far fa-edit"></i> {{ __('Edit') }}</a>
             @endcan
-            @can('accounts:delete')
+            @can($invoice->type.':delete')
                 <a href="{{ route('accounts.invoices.destroy', $invoice) }}" class="btn btn-danger btn-sm delete_btn"><i class="fas fa-trash"></i></a>
             @endcan
             <a href="{{ route('accounts.invoices.index', ['type' => $invoice->type]) }}" class="btn btn-info btn-sm">{{ __('Back') }}</a>
@@ -42,7 +42,7 @@
                         </tr>
                     </table>
                     @if ($invoice->due > 0)
-                        @can('accounts:create')
+                        @can($invoice->type.':create')
                             <button type="button" class="btn btn-success btn-block" data-toggle="modal" data-target="#paymentModal">
                                 <i class="fas fa-money-bill-wave"></i> {{ $isIncome ? __('Receive payment') : __('Make payment') }}
                             </button>
@@ -168,7 +168,7 @@
                             <td class="num">{{ money($paidSoFar, false) }}</td>
                             <td class="num {{ $invoice->total - $paidSoFar > 0.004 ? 'text-danger' : '' }}">{{ money(max(0, $invoice->total - $paidSoFar), false) }}</td>
                             <td class="text-right">
-                                @can('accounts:delete')
+                                @can($invoice->type.':delete')
                                     <a href="{{ route('accounts.payments.destroy', $payment) }}" class="btn btn-sm btn-outline-danger delete_btn" title="{{ __('Remove payment') }}"><i class="fas fa-times"></i></a>
                                 @endcan
                             </td>
@@ -184,7 +184,7 @@
 </div>
 
 @if ($invoice->due > 0)
-    @can('accounts:create')
+    @can($invoice->type.':create')
         @include('accounts.partials.payment-form', ['invoice' => $invoice])
     @endcan
 @endif

@@ -21,6 +21,7 @@ class FundController extends Controller
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
+            $this->permissionGroup = 'funds';
             $this->needs('funds');
 
             return $next($request);
