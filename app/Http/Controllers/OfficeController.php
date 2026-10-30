@@ -154,6 +154,93 @@ class OfficeController extends Controller
         return redirect()->route('offices.index');
     }
 
+    /** The office's logins, and a form to add one to it. */
+    public function users(Office $office)
+    {
+        $this->allow();
+
+        return view('offices.users', [
+            'office' => $office,
+            'users' => $office->users()->with('permissions')->orderBy('name')->get(),
+            'permissions' => $this->officePermissions(),
+        ]);
+    }
+
+    public function storeUser(Request $request, Office $office)
+    {
+        $this->allow();
+
+        $data = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255|unique:users,email',
+            'phone' => 'required|integer|unique:users,phone',
+            'password' => 'required|string|min:6',
+            'permissions' => 'nullable|array',
+        ]);
+
+        $user = User::create([
+            'name' => $data['name'],
+            'email' => $data['email'],
+            'phone' => $data['phone'],
+            'password' => bcrypt($data['password']),
+            'role' => 2,
+            'status' => 1,
+        ]);
+        $user->office_id = $office->id;
+        $user->save();
+        $user->syncPermissions($this->officePermissions()->whereIn('name', (array) ($data['permissions'] ?? [])));
+
+        return back()->with(['alert-type' => 'success', 'message' => __(':name added', ['name' => $user->name])]);
+    }
+
+    /** Name, contact, password (when typed), on/off and permissions. */
+    public function updateUser(Request $request, Office $office, User $user)
+    {
+        $this->allow();
+        abort_unless($user->office_id === $office->id, 404);
+
+        $data = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'phone' => ['required', 'integer', Rule::unique('users', 'phone')->ignore($user->id)],
+            'password' => 'nullable|string|min:6',
+            'permissions' => 'nullable|array',
+        ]);
+
+        $user->update([
+            'name' => $data['name'],
+            'email' => $data['email'],
+            'phone' => $data['phone'],
+            'status' => $request->boolean('status'),
+        ]);
+        if (! empty($data['password'])) {
+            $user->password = bcrypt($data['password']);
+            $user->save();
+        }
+        $user->syncPermissions($this->officePermissions()->whereIn('name', (array) ($data['permissions'] ?? [])));
+
+        return back()->with(['alert-type' => 'success', 'message' => __(':name saved', ['name' => $user->name])]);
+    }
+
+    public function destroyUser(Office $office, User $user)
+    {
+        $this->allow();
+        abort_unless($user->office_id === $office->id, 404);
+
+        $user->delete();
+
+        return back()->with(['alert-type' => 'success', 'message' => __(':name deleted', ['name' => $user->name])]);
+    }
+
+    /** What an office login can be given: its books and its own staff. */
+    protected function officePermissions()
+    {
+        // In the order of ADMIN_PERMISSIONS: see, add, edit, delete — not A to Z.
+        return Permission::whereIn('name', self::ADMIN_PERMISSIONS)->get()
+            ->sortBy(fn ($permission) => array_search($permission->name, self::ADMIN_PERMISSIONS))
+            ->values();
+    }
+
     protected function allow()
     {
         if (! Auth::user()->isSuperAdmin()) {

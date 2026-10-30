@@ -52,6 +52,10 @@ Route::middleware('auth')->group(function () {
     // admins only; the controller checks.
     Route::post('offices/leave', [\App\Http\Controllers\OfficeController::class, 'leave'])->name('offices.leave');
     Route::post('offices/{office}/open', [\App\Http\Controllers\OfficeController::class, 'open'])->name('offices.open');
+    Route::get('offices/{office}/users', [\App\Http\Controllers\OfficeController::class, 'users'])->name('offices.users');
+    Route::post('offices/{office}/users', [\App\Http\Controllers\OfficeController::class, 'storeUser'])->name('offices.users.store');
+    Route::put('offices/{office}/users/{user}', [\App\Http\Controllers\OfficeController::class, 'updateUser'])->name('offices.users.update');
+    Route::delete('offices/{office}/users/{user}', [\App\Http\Controllers\OfficeController::class, 'destroyUser'])->name('offices.users.destroy');
     Route::resource('offices', \App\Http\Controllers\OfficeController::class)->except(['show']);
 
     // The books: income, expenses, customers and suppliers, reports — of

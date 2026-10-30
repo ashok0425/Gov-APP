@@ -76,15 +76,6 @@
                                         <option value="0" {{ $user->status == 0 ? 'selected' : '' }}>{{ __('Draft') }}</option>
                                     </select>
                                 </div>
-                                <div class="form-group col-md-4 mb-3">
-                                    <label for="office_id">{{ __('Office') }}</label>
-                                    <select name="office_id" id="office_id" class="form-control form-select">
-                                        <option value="">{{ __('None (website staff)') }}</option>
-                                        @foreach ($offices as $office)
-                                            <option value="{{ $office->id }}" @selected(old('office_id', $user->office_id) == $office->id)>{{ $office->name }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
                                 <div class="form-group col-md-3 mb-3 mb-3">
                                     <label><input {{ $user->role == 1 ? 'checked' : '' }} name="role" type="radio"
                                             style="transform: scale(2)" value="1"><span class="mx-3">{{ __('Super Admin') }}</span></label>

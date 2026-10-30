@@ -128,6 +128,44 @@ class OfficesTest extends TestCase
         $this->get(route('accounts.dashboard'))->assertOk();
     }
 
+    public function test_an_office_s_logins_are_managed_from_the_office(): void
+    {
+        [$forest, $ranger] = $this->office('Forest Group');
+        [$school] = $this->office('School');
+
+        $this->signIn($this->root)->get(route('offices.users', $forest))->assertOk()->assertSee($ranger->email);
+
+        $this->post(route('offices.users.store', $forest), [
+            'name' => 'Accountant', 'email' => 'acc@example.com', 'phone' => '9823333333', 'password' => 'secret123',
+            'permissions' => ['accounts:view', 'accounts:create', 'cms:edit'],
+        ])->assertSessionHasNoErrors();
+
+        $accountant = User::where('email', 'acc@example.com')->firstOrFail();
+        $this->assertSame($forest->id, $accountant->office_id);
+        $this->assertEqualsCanonicalizing(['accounts:view', 'accounts:create'], $accountant->getPermissionNames()->all());
+
+        // Switched off, with one more permission and a new password.
+        $this->put(route('offices.users.update', [$forest, $accountant]), [
+            'name' => 'Accountant', 'email' => 'acc@example.com', 'phone' => '9823333333',
+            'password' => 'newpass123', 'permissions' => ['accounts:view', 'accounts:edit'],
+        ])->assertSessionHasNoErrors();
+        $accountant->refresh();
+        $this->assertFalse((bool) $accountant->status);
+        $this->assertEqualsCanonicalizing(['accounts:view', 'accounts:edit'], $accountant->getPermissionNames()->all());
+        $this->assertTrue(\Hash::check('newpass123', $accountant->password));
+
+        // A login is reached only through its own office.
+        $this->put(route('offices.users.update', [$school, $accountant]), ['name' => 'X'])->assertNotFound();
+        $this->delete(route('offices.users.destroy', [$school, $accountant]))->assertNotFound();
+
+        // The general staff page is for website staff only.
+        $this->get(route('access.index'))->assertOk()->assertDontSee('acc@example.com');
+        $this->get(route('access.edit', $accountant->id))->assertNotFound();
+
+        $this->delete(route('offices.users.destroy', [$forest, $accountant]))->assertSessionHasNoErrors();
+        $this->assertNull(User::find($accountant->id));
+    }
+
     public function test_a_super_admin_opens_an_office_before_its_books(): void
     {
         [$forest] = $this->office('Forest Group');

@@ -808,5 +808,22 @@
     "Nothing owed to :name.": ":name लाई केही बाँकी छैन।",
     "Attendance saved. :count paid days were left as they were.": "हाजिरी सेभ भयो। भुक्तानी भइसकेका :count दिन जस्ताको तस्तै राखिए।",
     "Daily labour": "दैनिक ज्याला",
-    "No wages paid yet.": "अहिलेसम्म ज्याला भुक्तानी भएको छैन।"
+    "No wages paid yet.": "अहिलेसम्म ज्याला भुक्तानी भएको छैन।",
+    "Add login to :office": ":office मा लगइन थप्नुहोस्",
+    "Can": "गर्न सक्ने",
+    "See the books": "लेखा हेर्ने",
+    "Add entries": "प्रविष्टि थप्ने",
+    "Edit entries": "प्रविष्टि सम्पादन गर्ने",
+    "Delete entries": "प्रविष्टि मेटाउने",
+    "Change settings": "सेटिङ बदल्ने",
+    "See staff": "कर्मचारी हेर्ने",
+    "Add staff": "कर्मचारी थप्ने",
+    "Edit staff": "कर्मचारी सम्पादन गर्ने",
+    "Remove staff": "कर्मचारी हटाउने",
+    "Add login": "लगइन थप्नुहोस्",
+    "Logins of this office": "यो कार्यालयका लगइनहरू",
+    "New password": "नयाँ पासवर्ड",
+    "Leave empty to keep": "उही राख्न खाली छोड्नुहोस्",
+    "Active (can log in)": "सक्रिय (लगइन गर्न सक्छ)",
+    "No logins yet.": "अहिलेसम्म कुनै लगइन छैन।"
 }

@@ -17,7 +17,6 @@
                     <tr>
                         <th>{{ __('Name') }}</th>
                         <th>{{ __('Modules') }}</th>
-                        <th class="num">{{ __('Logins') }}</th>
                         <th class="num">{{ __('Entries') }}</th>
                         <th>{{ __('Status') }}</th>
                         <th>{{ __('Action') }}</th>
@@ -40,7 +39,6 @@
                                     @endif
                                 @endforeach
                             </td>
-                            <td class="num">{{ $office->users_count }}</td>
                             <td class="num">{{ $office->invoices_count }}</td>
                             <td>
                                 @if ($office->status)
@@ -54,12 +52,13 @@
                                     @csrf
                                     <button class="btn btn-success btn-sm" title="{{ __('Open its accounts') }}"><i class="fas fa-sign-in-alt"></i> {{ __('Open') }}</button>
                                 </form>
+                                <a href="{{ route('offices.users', $office) }}" class="btn btn-outline-dark btn-sm" title="{{ __('Logins') }}"><i class="fas fa-users"></i> {{ $office->users_count }}</a>
                                 <a href="{{ route('offices.edit', $office) }}" class="btn btn-primary btn-sm"><i class="far fa-edit"></i></a>
                                 <a href="{{ route('offices.destroy', $office) }}" class="btn btn-danger btn-sm delete_btn"><i class="fas fa-trash"></i></a>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="text-center text-muted">{{ __('No offices yet.') }}</td></tr>
+                        <tr><td colspan="5" class="text-center text-muted">{{ __('No offices yet.') }}</td></tr>
                     @endforelse
                 </tbody>
             </table>

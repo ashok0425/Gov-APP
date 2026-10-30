@@ -86,15 +86,6 @@
 
                         @can('do:anything')
                     <div class="mb-3 col-md-3">
-                        <label class="form-label">{{ __('Office') }}</label>
-                        <select name="office_id" class="form-control form-select">
-                            <option value="">{{ __('None (website staff)') }}</option>
-                            @foreach ($offices as $office)
-                                <option value="{{ $office->id }}" @selected(old('office_id') == $office->id)>{{ $office->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="mb-3 col-md-3">
                         <label class="form-label">{{ __('Status') }}</label>
                         <select name="status" id="" class="form-control form-select">
                             <option value="1" {{old('status')==1?'selected':''}}>{{ __('Publish') }}</option>

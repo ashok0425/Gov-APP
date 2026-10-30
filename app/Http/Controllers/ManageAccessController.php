@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Admin;
 use App\Models\Category;
-use App\Models\Office;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -62,7 +61,6 @@ class ManageAccessController extends Controller
 
         return view('access.create', compact('permissions', 'roles', 'permissionMap') + [
             'categoryTree' => Auth::user()->office_id ? collect() : Category::treeFor(Auth::user()),
-            'offices' => Office::orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -82,7 +80,6 @@ class ManageAccessController extends Controller
                 'password' => 'required',
                 'permissions' => 'nullable|array',
                 'role' => 'nullable|integer',
-                'office_id' => 'nullable|exists:offices,id',
                 'category' => 'nullable|array',
                 'category.*' => 'integer|exists:categories,id',
                 'subcategory' => 'nullable|array',
@@ -104,7 +101,7 @@ class ManageAccessController extends Controller
             'status' => $request->status ?? 1,
             'role' => $this->roleFrom($request),
         ]);
-        $user->office_id = $this->officeFrom($request);
+        $user->office_id = $this->officeFrom();
         $user->save();
 
         // if ($request->is_owner==1) {
@@ -154,7 +151,6 @@ class ManageAccessController extends Controller
         return view('access.edit', compact('user', 'permissions', 'roles', 'permissionMap') + [
             'categoryTree' => Auth::user()->office_id ? collect() : Category::treeFor(Auth::user()),
             'selectedLevels' => $this->selectedLevels($user),
-            'offices' => Office::orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -172,7 +168,6 @@ class ManageAccessController extends Controller
                 'phone' => 'required|integer',
                 'permissions' => 'nullable|array',
                 'role' => 'nullable|integer',
-                'office_id' => 'nullable|exists:offices,id',
                 'category' => 'nullable|array',
                 'category.*' => 'integer|exists:categories,id',
                 'subcategory' => 'nullable|array',
@@ -195,7 +190,7 @@ class ManageAccessController extends Controller
             'status' => $request->status ?? $user->status,
             'role' => $this->roleFrom($request),
         ]);
-        $user->office_id = $this->officeFrom($request);
+        $user->office_id = $this->officeFrom();
         $user->save();
 
         if ($request->password) {
@@ -242,15 +237,16 @@ class ManageAccessController extends Controller
     }
 
     /**
-     * The logins this admin looks after. An office admin sees only their
-     * own office's staff; a super admin sees everyone.
+     * The logins this admin looks after. An office admin sees their own
+     * office's staff; everyone else here is website staff, with no office —
+     * office logins are looked after from the office itself.
      */
     protected function manageable()
     {
         $me = Auth::user();
 
         return User::query()
-            ->when($me->office_id, fn ($query) => $query->where('office_id', $me->office_id))
+            ->when($me->office_id, fn ($query) => $query->where('office_id', $me->office_id), fn ($query) => $query->whereNull('office_id'))
             ->when(!$me->office_id && !$me->can('do:anything'), function ($query) use ($me) {
                 $query->where('business_id', $me->business_id);
             });
@@ -272,16 +268,10 @@ class ManageAccessController extends Controller
         return Auth::user()->isSuperAdmin() && (int) $request->role === 1 ? 1 : 2;
     }
 
-    /** An office admin's staff join their office; a super admin picks one, or none. */
-    protected function officeFrom(Request $request)
+    /** An office admin's staff join their office; website staff stay office-less. */
+    protected function officeFrom()
     {
-        $me = Auth::user();
-
-        if ($me->office_id) {
-            return $me->office_id;
-        }
-
-        return $me->isSuperAdmin() ? ($request->office_id ?: null) : null;
+        return Auth::user()->office_id;
     }
 
     /**
