@@ -123,8 +123,11 @@ class AuthController extends Controller
 
     public function logout()
     {
-        Auth::guard('admin')->logout();
-        session()->flush();
+        // The panel signs in on the web guard; logging out only the admin
+        // guard and flushing left a session the next login could not use.
+        Auth::guard('web')->logout();
+        session()->invalidate();
+        session()->regenerateToken();
         $notification = [
             'alert-type' => 'success',
             'message' => __('successfully logout !'),

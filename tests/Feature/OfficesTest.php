@@ -113,6 +113,21 @@ class OfficesTest extends TestCase
         $this->get(route('access.edit', $this->root->id))->assertNotFound();
     }
 
+    public function test_after_logging_out_another_login_can_sign_in(): void
+    {
+        [, $ranger] = $this->office('Forest Group');
+        $this->flushSession();
+        auth()->logout();
+
+        $this->post('/login', ['email' => 'root@example.com', 'password' => 'secret'])->assertRedirect(route('dashboard'));
+        $this->get(route('logout'))->assertRedirect(route('login'));
+        $this->assertGuest();
+
+        $this->post('/login', ['email' => $ranger->email, 'password' => 'secret123'])->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($ranger);
+        $this->get(route('accounts.dashboard'))->assertOk();
+    }
+
     public function test_a_super_admin_opens_an_office_before_its_books(): void
     {
         [$forest] = $this->office('Forest Group');
