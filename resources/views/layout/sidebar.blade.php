@@ -111,19 +111,15 @@
                     <li><a class="sidebar-link {{ Request::is('accounts/categories*') && $acctCatType === 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.categories.index', ['type' => 'expense']) }}">
                         <i class="fas fa-tag"></i><span>{{ __('Expense Categories') }}</span></a></li>
                     @endif
-                    {{-- The list tabs follow the side of the books; creating has an entry of its own. --}}
+                    {{-- The list tabs follow the side of the books; each list has its own "Add Item". --}}
                     @if ($uses('income'))
-                    <li><a class="sidebar-link {{ Request::is('accounts/items*') && ! Request::is('accounts/items/create') && $acctCatType === 'income' ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => 'income']) }}">
+                    <li><a class="sidebar-link {{ Request::is('accounts/items*') && $acctCatType === 'income' ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => 'income']) }}">
                         <i class="fas fa-boxes"></i><span>{{ __('Income Items') }}</span></a></li>
                     @endif
                     @if ($uses('expense'))
-                    <li><a class="sidebar-link {{ Request::is('accounts/items*') && ! Request::is('accounts/items/create') && $acctCatType === 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => 'expense']) }}">
+                    <li><a class="sidebar-link {{ Request::is('accounts/items*') && $acctCatType === 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => 'expense']) }}">
                         <i class="fas fa-box-open"></i><span>{{ __('Expense Items') }}</span></a></li>
                     @endif
-                    @can('accounts:create')
-                    <li><a class="sidebar-link {{ Request::is('accounts/items/create') ? 'text-light' : '' }}" href="{{ route('accounts.items.create', ['type' => $uses('income') ? 'income' : 'expense']) }}">
-                        <i class="fas fa-plus-circle"></i><span>{{ __('Add Item') }}</span></a></li>
-                    @endcan
                     @endif
                     {{-- The registers kept beside the cash book. --}}
                     @foreach ([
