@@ -29,12 +29,6 @@
     $acctType = $acctInvoice instanceof \App\Models\Invoice ? $acctInvoice->type
         : ($acctParty instanceof \App\Models\Party ? $acctParty->type : request('type'));
 
-    // Categories and items: the ?type of the list, or the record being edited.
-    $acctCategory = request()->route('category');
-    $acctItem = request()->route('item');
-    $acctCatType = $acctCategory instanceof \App\Models\AccountCategory ? $acctCategory->type
-        : ($acctItem instanceof \App\Models\AccountItem ? $acctItem->category?->type : (request('type') ?: 'income'));
-
     // The office whose books are open, and the parts of them it uses.
     $office = \App\Models\Office::current();
     $uses = fn ($module) => (bool) $office?->hasModule($module);
@@ -102,24 +96,11 @@
                     <li><a class="sidebar-link {{ Request::is('accounts/parties*') && $acctType === 'supplier' ? 'text-light' : '' }}" href="{{ route('accounts.parties.index', ['type' => 'supplier']) }}">
                         <i class="fas fa-people-carry"></i><span>{{ \App\Models\Party::label('supplier', true) }}</span></a></li>
                     @endif
-                    @if ($uses('categories'))
-                    @if ($uses('income'))
-                    <li><a class="sidebar-link {{ Request::is('accounts/categories*') && $acctCatType === 'income' ? 'text-light' : '' }}" href="{{ route('accounts.categories.index', ['type' => 'income']) }}">
-                        <i class="fas fa-tags"></i><span>{{ __('Income Categories') }}</span></a></li>
-                    @endif
-                    @if ($uses('expense'))
-                    <li><a class="sidebar-link {{ Request::is('accounts/categories*') && $acctCatType === 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.categories.index', ['type' => 'expense']) }}">
-                        <i class="fas fa-tag"></i><span>{{ __('Expense Categories') }}</span></a></li>
-                    @endif
-                    {{-- The list tabs follow the side of the books; each list has its own "Add Item". --}}
-                    @if ($uses('income'))
-                    <li><a class="sidebar-link {{ Request::is('accounts/items*') && $acctCatType === 'income' ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => 'income']) }}">
-                        <i class="fas fa-boxes"></i><span>{{ __('Income Items') }}</span></a></li>
-                    @endif
-                    @if ($uses('expense'))
-                    <li><a class="sidebar-link {{ Request::is('accounts/items*') && $acctCatType === 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => 'expense']) }}">
-                        <i class="fas fa-box-open"></i><span>{{ __('Expense Items') }}</span></a></li>
-                    @endif
+                    {{-- One entry: the items page has income/expense tabs, and
+                         categories open from a button on it. --}}
+                    @if ($uses('categories') && ($uses('income') || $uses('expense')))
+                    <li><a class="sidebar-link {{ Request::is('accounts/items*', 'accounts/categories*') ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => $uses('income') ? 'income' : 'expense']) }}">
+                        <i class="fas fa-boxes"></i><span>{{ __('Items') }}</span></a></li>
                     @endif
                     {{-- The registers kept beside the cash book. --}}
                     @foreach ([
