@@ -166,9 +166,9 @@ class OfficesTest extends TestCase
         $helper->givePermissionTo('post:create');
         $this->put(route('offices.users.update', [$forest, $helper]), [
             'name' => 'Clerk', 'email' => 'fclerk@example.com', 'phone' => '9825555555', 'status' => 1,
-            'permissions' => ['stock:view'],
+            'permissions' => ['advances:view'],
         ])->assertSessionHasNoErrors();
-        $this->assertEqualsCanonicalizing(['stock:view', 'post:create'], $helper->fresh()->getPermissionNames()->all());
+        $this->assertEqualsCanonicalizing(['advances:view', 'post:create'], $helper->fresh()->getPermissionNames()->all());
 
         // Only what they hold: a staff manager without settings cannot give settings.
         $ranger->revokePermissionTo('settings:edit');

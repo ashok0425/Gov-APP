@@ -36,10 +36,19 @@ class Permissions
             ->values();
     }
 
-    /** The groups an office with these modules uses. */
+    /**
+     * Parts the books keep by themselves, with no screen to hand out: stock
+     * follows purchases and sales of the items kept in it, and shows on the
+     * items lists.
+     */
+    public const INTERNAL = ['stock'];
+
+    /** The groups an office with these modules uses, as the permission grid offers them. */
     public static function groupsFor($office)
     {
-        return collect(self::GROUPS)->filter(fn ($group) => $group[1] === null || ! $office || $office->hasModule($group[1]));
+        return collect(self::GROUPS)
+            ->except(self::INTERNAL)
+            ->filter(fn ($group) => $group[1] === null || ! $office || $office->hasModule($group[1]));
     }
 
     /** The view permissions, for "can see anything in the books at all". */

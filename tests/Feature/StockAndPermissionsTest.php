@@ -195,7 +195,7 @@ class StockAndPermissionsTest extends TestCase
             ->assertSee('name="lines[0][account_item_id]" value="'.$rice->id.'"', false);
 
         // The items list counts the stock; Stock has left the menu but opens from there.
-        $list = $this->get(route('accounts.items.index', ['type' => 'expense']))->assertOk()->assertSee('In stock')->assertSee('Stock moves');
+        $list = $this->get(route('accounts.items.index', ['type' => 'expense']))->assertOk()->assertSee('In stock')->assertDontSee('Stock moves');
         $this->assertMatchesRegularExpression('/<strong class="text-success">14<\/strong>/', $list->getContent());
         $this->assertDoesNotMatchRegularExpression('/sidebar-link[^>]*href="[^"]*accounts\/stock"/', $list->getContent());
     }

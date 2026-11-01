@@ -5,11 +5,6 @@
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center bg-dark" style="gap:6px">
             <h5 class="card-title text-white mb-0">{{ $type === 'income' ? __('Sales items') : __('Purchase items') }}</h5>
             <div>
-                @if (\App\Models\Office::uses('stock'))
-                    @can('stock:view')
-                        <a href="{{ route('accounts.stock.index') }}" class="btn btn-light btn-sm"><i class="fas fa-cubes"></i> {{ __('Stock moves') }}</a>
-                    @endcan
-                @endif
                 <a href="{{ route('accounts.categories.index', ['type' => $type]) }}" class="btn btn-light btn-sm"><i class="fas fa-tags"></i> {{ __('Categories') }}</a>
                 @can('items:create')
                     <a href="{{ route('accounts.items.create', ['type' => $type, 'category' => request('category')]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('Add Item') }}</a>
