@@ -181,11 +181,11 @@ class UserBooksSeeder extends Seeder
         ]);
         $ramesh = Worker::create([
             'name' => 'Ramesh Tamang', 'phone' => '9842000102', 'work' => 'Helper — loading',
-            'pay_type' => 'daily', 'rate' => 900, 'weekly_off' => $saturday, 'leave_allowance' => 12, 'leave_period' => 'year', 'status' => 1,
+            'pay_type' => 'daily', 'minute_id' => $minutes['staff']->id, 'rate' => 900, 'weekly_off' => $saturday, 'leave_allowance' => 12, 'leave_period' => 'year', 'status' => 1,
         ]);
         $kamal = Worker::create([
             'name' => 'Kamal Magar', 'phone' => '9842000103', 'work' => 'Helper — delivery',
-            'pay_type' => 'daily', 'rate' => 800, 'weekly_off' => $saturday, 'status' => 1,
+            'pay_type' => 'daily', 'minute_id' => $minutes['staff']->id, 'rate' => 800, 'weekly_off' => $saturday, 'status' => 1,
         ]);
 
         // Unpaid leave in last month (still due, so it shows as a deduction),

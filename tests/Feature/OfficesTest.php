@@ -258,9 +258,11 @@ class OfficesTest extends TestCase
         ])->assertSessionHasNoErrors();
         $clerk = User::where('email', 'clerk@example.com')->firstOrFail();
 
+        // No minute book, no day-wise work: monthly staff only.
         $this->signIn($clerk);
-        $this->get(route('accounts.labour.index'))->assertOk();
-        $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'rate' => 800])->assertSessionHasNoErrors();
+        $this->get(route('accounts.labour.index'))->assertRedirect(route('accounts.labour.workers'));
+        $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'pay_type' => 'daily', 'rate' => 800])->assertSessionHasErrors('pay_type');
+        $this->post(route('accounts.labour.workers.store'), ['name' => 'Gita', 'pay_type' => 'monthly', 'rate' => 20000])->assertSessionHasNoErrors();
         $this->get(route('accounts.invoices.index', ['type' => 'income']))->assertForbidden();
         $this->get(route('accounts.stock.index'))->assertForbidden();
         $this->get(route('accounts.dashboard'))->assertForbidden();
@@ -268,9 +270,23 @@ class OfficesTest extends TestCase
 
         // The menu offers what they may open, and only that.
         $this->get(route('accounts.labour.workers'))->assertOk()
-            ->assertSee(route('accounts.labour.index'), false)
+            ->assertDontSee('By the day')
+            ->assertDontSee('Daily attendance')
             ->assertDontSee(route('accounts.invoices.index', ['type' => 'income']), false)
             ->assertDontSee(route('accounts.stock.index'), false);
+
+        // With the minute book, day work is taken on under a decision.
+        $this->signIn($this->root)->put(route('offices.users.update', [$forest, $clerk]), [
+            'name' => 'Clerk', 'email' => 'clerk@example.com', 'phone' => '9824444444', 'status' => 1,
+            'permissions' => ['labour:view', 'labour:create', 'minutes:view', 'minutes:create'],
+        ])->assertSessionHasNoErrors();
+        $this->signIn($clerk->fresh());
+        $this->get(route('accounts.labour.index'))->assertOk();
+        $this->post(route('accounts.minutes.store'), ['number' => '5', 'date' => today()->toDateString(), 'title' => 'Hire weeders']);
+        $decision = \App\Models\Minute::withoutGlobalScope('office')->firstOrFail();
+        $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'pay_type' => 'daily', 'rate' => 800])->assertSessionHasErrors('minute_id');
+        $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'pay_type' => 'daily', 'minute_id' => $decision->id, 'rate' => 800])->assertSessionHasNoErrors();
+        $this->get(route('accounts.labour.workers'))->assertOk()->assertSee('By the day')->assertSee('Decision 5');
 
         // Income seen but not added: no new-income button, and posting is refused.
         $this->signIn($this->root)->put(route('offices.users.update', [$forest, $clerk]), [

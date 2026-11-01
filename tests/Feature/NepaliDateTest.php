@@ -103,7 +103,7 @@ class NepaliDateTest extends TestCase
 
     public function test_attendance_sheet_is_a_bs_month(): void
     {
-        $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'rate' => 800]);
+        $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'rate' => 800, 'minute_id' => \App\Models\Minute::create(['number' => 'D1', 'date' => today(), 'title' => 'Hire day workers'])->id]);
         $ram = Worker::firstOrFail();
 
         // 1 Kartik (18 Oct), today (15 Kartik), and 30 Kartik (16 Nov), the last day.

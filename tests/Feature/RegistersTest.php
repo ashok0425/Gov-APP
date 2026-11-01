@@ -63,10 +63,12 @@ class RegistersTest extends TestCase
 
     public function test_attendance_is_marked_daily_and_paid_by_worker(): void
     {
+        // Day workers are taken on under a minute-book decision.
+        $decision = Minute::create(['number' => '3', 'date' => today(), 'title' => 'Hire for bush clearing'])->id;
         $this->post(route('accounts.labour.workers.store'), [
-            'name' => 'Ram Bahadur Thapa', 'work' => 'Bush clearing', 'rate' => 800,
+            'name' => 'Ram Bahadur Thapa', 'work' => 'Bush clearing', 'rate' => 800, 'minute_id' => $decision,
         ])->assertSessionHasNoErrors();
-        $this->post(route('accounts.labour.workers.store'), ['name' => 'Sita Shrestha', 'rate' => 700]);
+        $this->post(route('accounts.labour.workers.store'), ['name' => 'Sita Shrestha', 'rate' => 700, 'minute_id' => $decision]);
         [$ram, $sita] = Worker::orderBy('id')->get()->all();
 
         // Three days: Ram full, full, half; Sita one day.

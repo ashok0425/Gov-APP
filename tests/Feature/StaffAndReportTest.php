@@ -79,7 +79,7 @@ class StaffAndReportTest extends TestCase
 
     public function test_daily_wages_are_salary_too(): void
     {
-        $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'rate' => 800]);
+        $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'rate' => 800, 'minute_id' => \App\Models\Minute::create(['number' => 'D1', 'date' => today(), 'title' => 'Hire day workers'])->id]);
         $ram = Worker::firstOrFail();
         $this->assertSame('daily', $ram->pay_type);
 
@@ -130,7 +130,7 @@ class StaffAndReportTest extends TestCase
     {
         // Off on Saturdays, 2 paid leave days a BS month.
         $this->post(route('accounts.labour.workers.store'), [
-            'name' => 'Sita', 'rate' => 700, 'weekly_off' => 6, 'leave_allowance' => 2, 'leave_period' => 'month',
+            'name' => 'Sita', 'rate' => 700, 'minute_id' => \App\Models\Minute::create(['number' => 'D1', 'date' => today(), 'title' => 'Hire day workers'])->id, 'weekly_off' => 6, 'leave_allowance' => 2, 'leave_period' => 'month',
         ])->assertSessionHasNoErrors();
         $sita = Worker::firstOrFail();
         $this->assertSame([6, 'month'], [$sita->weekly_off, $sita->leave_period]);
@@ -155,7 +155,7 @@ class StaffAndReportTest extends TestCase
 
     public function test_daily_staff_are_paid_for_paid_leave_and_are_not_marked_on_leave_days(): void
     {
-        $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'rate' => 800]);
+        $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'rate' => 800, 'minute_id' => \App\Models\Minute::create(['number' => 'D1', 'date' => today(), 'title' => 'Hire day workers'])->id]);
         $ram = Worker::firstOrFail();
 
         $this->post(route('accounts.labour.mark'), ['date' => '2026-10-30', 'marks' => [$ram->id => '1']]);

@@ -30,7 +30,7 @@ class Worker extends Model
     /** No one is owed for more months than this in one go. */
     protected const MAX_MONTHS = 240;
 
-    protected $fillable = ['name', 'phone', 'work', 'pay_type', 'rate', 'joined_on', 'weekly_off', 'leave_allowance', 'leave_period', 'status'];
+    protected $fillable = ['name', 'phone', 'work', 'pay_type', 'minute_id', 'rate', 'joined_on', 'weekly_off', 'leave_allowance', 'leave_period', 'status'];
 
     protected $casts = [
         'rate' => 'float',
@@ -39,6 +39,22 @@ class Worker extends Model
         'weekly_off' => 'integer',
         'leave_allowance' => 'integer',
     ];
+
+    /**
+     * Whether this login may take on and mark day-wise staff: day work rests
+     * on a minute-book decision, so it needs the minute book, on for the
+     * office and open to the login.
+     */
+    public static function dayWorkAllowed()
+    {
+        return Office::uses('minutes') && (bool) Auth::user()?->can('minutes:view');
+    }
+
+    /** The minute-book decision a daily worker was taken on under. */
+    public function minute()
+    {
+        return $this->belongsTo(Minute::class);
+    }
 
     public function attendances()
     {
@@ -193,7 +209,8 @@ class Worker extends Model
      */
     public function payOwed($minuteId = null): ?Invoice
     {
-        return $this->isMonthly() ? $this->payMonths($minuteId) : $this->payDays($minuteId);
+        // Day work is paid against the decision it was taken on under.
+        return $this->isMonthly() ? $this->payMonths($minuteId) : $this->payDays($minuteId ?? $this->minute_id);
     }
 
     protected function payDays($minuteId)

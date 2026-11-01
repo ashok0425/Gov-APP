@@ -27,8 +27,15 @@ class Office extends Model
         'labour' => 'Staff, attendance & salary',
         'advances' => 'Advances & deposits',
         'registers' => 'Irregularities & assets',
-        'stock' => 'Stock',
         'funds' => 'Fund split',
+    ];
+
+    /**
+     * Parts that come with another rather than being switched on by
+     * themselves: stock follows the items, so it is on wherever they are.
+     */
+    public const PART_OF = [
+        'stock' => 'categories',
     ];
 
     protected $fillable = ['name', 'phone', 'email', 'address', 'modules', 'status'];
@@ -67,6 +74,8 @@ class Office extends Model
 
     public function hasModule($key)
     {
+        $key = self::PART_OF[$key] ?? $key;
+
         return $this->modules === null || in_array($key, $this->modules, true);
     }
 

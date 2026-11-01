@@ -200,6 +200,17 @@ class StockAndPermissionsTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/sidebar-link[^>]*href="[^"]*accounts\/stock"/', $list->getContent());
     }
 
+    public function test_stock_comes_with_the_items_not_as_a_module_of_its_own(): void
+    {
+        $this->get(route('offices.edit', $this->office))->assertOk()
+            ->assertDontSee('value="stock"', false)->assertSee('value="categories"', false);
+
+        $this->office->update(['modules' => ['income', 'expense', 'categories']]);
+        $this->assertTrue($this->office->fresh()->hasModule('stock'));
+        $this->office->update(['modules' => ['income', 'expense']]);
+        $this->assertFalse($this->office->fresh()->hasModule('stock'));
+    }
+
     public function test_sales_and_purchase_items_have_their_own_menu_entries(): void
     {
         $html = $this->get(route('accounts.items.index', ['type' => 'income']))->assertOk()->getContent();

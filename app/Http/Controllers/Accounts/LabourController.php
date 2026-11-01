@@ -42,6 +42,11 @@ class LabourController extends Controller
     {
         $this->allow('view');
 
+        // No minute book, no day-wise work: straight to the staff list.
+        if (! Worker::dayWorkAllowed()) {
+            return redirect()->route('accounts.labour.workers');
+        }
+
         $date = $this->date($request->query('date'));
         $month = Bs::startOfMonth($date);
         $monthEnd = Bs::endOfMonth($date);
@@ -94,6 +99,7 @@ class LabourController extends Controller
     public function mark(Request $request)
     {
         $this->allow('create');
+        abort_unless(Worker::dayWorkAllowed(), 403, __('Day-wise work needs the minute book.'));
 
         $data = $request->validate([
             'date' => 'required|date|before_or_equal:today',
@@ -153,7 +159,8 @@ class LabourController extends Controller
         $this->allow('view');
 
         return view('accounts.labour.workers', [
-            'workers' => Worker::orderByDesc('status')->orderBy('name')->get(),
+            'workers' => Worker::with('minute')->orderByDesc('status')->orderBy('name')->get(),
+            'dayWork' => Worker::dayWorkAllowed(),
             'unpaid' => Worker::unpaidTotals(),
         ]);
     }
@@ -360,11 +367,22 @@ class LabourController extends Controller
 
     protected function validatedWorker(Request $request)
     {
+        $dayWork = Worker::dayWorkAllowed();
+        $daily = $request->input('pay_type', $dayWork ? 'daily' : 'monthly') === 'daily';
+
+        if ($daily && ! $dayWork) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'pay_type' => __('Day-wise staff need the minute book. Ask your admin for minute book access, or add them on a monthly salary.'),
+            ]);
+        }
+
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'phone' => 'nullable|string|max:30',
             'work' => 'nullable|string|max:255',
             'pay_type' => ['nullable', Rule::in(Worker::PAY_TYPES)],
+            // Day work is taken on under a minute-book decision.
+            'minute_id' => [$daily ? 'required' : 'nullable', $this->ours('minutes')],
             'rate' => 'required|numeric|min:0',
             'joined_on' => 'nullable|date',
             'weekly_off' => 'nullable|integer|between:0,6',
@@ -372,7 +390,8 @@ class LabourController extends Controller
             'leave_period' => ['nullable', Rule::in(Worker::LEAVE_PERIODS)],
         ]);
 
-        $data['pay_type'] = $data['pay_type'] ?? 'daily';
+        $data['pay_type'] = $daily ? 'daily' : 'monthly';
+        $data['minute_id'] = $daily ? $data['minute_id'] : null;
         $data['leave_period'] = $data['leave_period'] ?? 'month';
         // An empty "day off" box means none; a missing one leaves it as it was.
         if ($request->has('weekly_off')) {
