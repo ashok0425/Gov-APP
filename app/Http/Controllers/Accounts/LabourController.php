@@ -161,6 +161,8 @@ class LabourController extends Controller
         return view('accounts.labour.workers', [
             'workers' => Worker::with('minute')->orderByDesc('status')->orderBy('name')->get(),
             'dayWork' => Worker::dayWorkAllowed(),
+            // Days in this BS month: a monthly salary's worth a day.
+            'monthDays' => (int) Bs::startOfMonth(today())->diffInDays(Bs::endOfMonth(today())->startOfDay()) + 1,
             'unpaid' => Worker::unpaidTotals(),
         ]);
     }

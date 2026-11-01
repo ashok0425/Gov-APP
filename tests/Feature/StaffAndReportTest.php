@@ -60,7 +60,8 @@ class StaffAndReportTest extends TestCase
         $this->assertSame([16000.0, 31000.0], $months->pluck('amount')->all());
         $this->assertSame(['days' => 47.0, 'amount' => 47000.0, 'months' => 2], Worker::unpaidTotals()[$gita->id]);
 
-        $this->get(route('accounts.labour.workers'))->assertOk()->assertSee('2 months')->assertSee('47,000.00');
+        // Kartik 2083 has 30 days: Rs 31,000 a month is about Rs 1,033.33 a day.
+        $this->get(route('accounts.labour.workers'))->assertOk()->assertSee('2 months')->assertSee('47,000.00')->assertSee('≈ 1,033.33 /day', false);
 
         // Monthly staff are not on the attendance sheet.
         $this->get(route('accounts.labour.index'))->assertOk()->assertDontSee('Gita');

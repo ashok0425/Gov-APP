@@ -875,5 +875,6 @@
     "in stock": "मौज्दातमा",
     "Purchase": "खरिद",
     "What for? e.g. Electricity bill": "केका लागि? जस्तै बिजुली बिल",
-    "Not kept in stock": "मौज्दातमा राखिएको छैन"
+    "Not kept in stock": "मौज्दातमा राखिएको छैन",
+    "≈ :amount a day (:days days this month)": "≈ दिनको :amount (यो महिना :days दिन)"
 }

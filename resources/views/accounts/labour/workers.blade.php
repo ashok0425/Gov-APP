@@ -40,7 +40,9 @@
                         <div class="row">
                             <div class="col-6 mb-3">
                                 <label class="form-label" data-rate-label data-daily="{{ __('Daily rate') }}" data-monthly="{{ __('Monthly salary') }}">{{ $payType === 'monthly' ? __('Monthly salary') : __('Daily rate') }}</label>
-                                <input type="number" step="0.01" min="0" name="rate" class="form-control" required value="{{ old('rate') }}">
+                                <input type="number" step="0.01" min="0" name="rate" class="form-control" required value="{{ old('rate') }}" data-salary>
+                                {{-- Monthly staff: the day's worth, worked out, not typed. --}}
+                                <small class="text-muted {{ $payType === 'monthly' ? '' : 'd-none' }}" data-per-day></small>
                             </div>
                             <div class="col-6 mb-3">
                                 <label class="form-label">{{ __('Phone') }}</label>
@@ -122,7 +124,12 @@
                                             </a>
                                         @endif
                                     </td>
-                                    <td class="num">{{ money($worker->rate, false) }} <small class="text-muted">/{{ $worker->isMonthly() ? __('month') : __('day') }}</small></td>
+                                    <td class="num">
+                                        {{ money($worker->rate, false) }} <small class="text-muted">/{{ $worker->isMonthly() ? __('month') : __('day') }}</small>
+                                        @if ($worker->isMonthly())
+                                            <small class="text-muted d-block">≈ {{ money($worker->rate / $monthDays, false) }} /{{ __('day') }}</small>
+                                        @endif
+                                    </td>
                                     <td class="num">{{ $owedText }}</td>
                                     <td class="num {{ $owed ? 'text-danger' : '' }}">{{ money($owed['amount'] ?? 0, false) }}</td>
                                     <td class="text-right text-nowrap">
@@ -159,7 +166,7 @@
                                                 @if (! $worker->isMonthly() && $dayWork)
                                                     @include('accounts.partials.minute-field', ['class' => 'col-md-4 mb-2', 'selected' => $worker->minute_id, 'required' => true, 'small' => true])
                                                 @endif
-                                                <div class="col-6 col-md-2 mb-2"><label class="small">{{ __('Rate') }}</label><input type="number" step="0.01" min="0" name="rate" class="form-control form-control-sm" value="{{ $worker->rate }}" required></div>
+                                                <div class="col-6 col-md-2 mb-2"><label class="small">{{ $worker->isMonthly() ? __('Monthly salary') : __('Daily rate') }}</label><input type="number" step="0.01" min="0" name="rate" class="form-control form-control-sm" value="{{ $worker->rate }}" required @if ($worker->isMonthly()) data-salary @endif>@if ($worker->isMonthly())<small class="text-muted" data-per-day></small>@endif</div>
                                                 <div class="col-6 col-md-2 mb-2"><label class="small">{{ __('Phone') }}</label><input type="text" name="phone" class="form-control form-control-sm" value="{{ $worker->phone }}"></div>
                                                 <div class="col-6 col-md-3 mb-2"><label class="small">{{ __('Salary from') }} <small>({{ __('monthly') }})</small></label><x-bs-date name="joined_on" :value="$worker->joined_on ?? $worker->created_at" small /></div>
                                                 <div class="col-6 col-md-2 mb-2">
@@ -214,8 +221,10 @@
     var form = document.querySelector('[data-staff-form]');
     if (!form) return;
     function sync() {
-        var checked = form.querySelector('input[name=pay_type]:checked');
-        var monthly = checked && checked.value === 'monthly';
+        // The Daily/Monthly buttons, or the hidden field when only monthly is offered.
+        var checked = form.querySelector('input[name=pay_type]:checked') || form.querySelector('input[type=hidden][name=pay_type]');
+        var monthly = !!checked && checked.value === 'monthly';
+        form.querySelector('[data-per-day]').classList.toggle('d-none', !monthly);
         var label = form.querySelector('[data-rate-label]');
         label.textContent = monthly ? label.dataset.monthly : label.dataset.daily;
         form.querySelector('[data-monthly-only]').classList.toggle('d-none', !monthly);
@@ -228,6 +237,22 @@
     // Bootstrap's toggle buttons change the radio without a native change event on every browser.
     jQuery(form).on('change click', 'input[name=pay_type], .btn-group-toggle .btn', function () { setTimeout(sync); });
     sync();
+
+    // A monthly salary's worth a day: salary ÷ the days in this BS month.
+    var monthDays = {{ $monthDays }};
+    var dayText = @json(__('≈ :amount a day (:days days this month)'));
+    function perDay(input) {
+        var box = input.parentNode.querySelector('[data-per-day]');
+        if (!box) return;
+        var salary = parseFloat(input.value);
+        box.textContent = salary > 0
+            ? dayText.replace(':amount', (salary / monthDays).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })).replace(':days', monthDays)
+            : '';
+    }
+    document.querySelectorAll('input[data-salary]').forEach(function (input) {
+        input.addEventListener('input', function () { perDay(input); });
+        perDay(input);
+    });
 })();
 </script>
 @endpush
