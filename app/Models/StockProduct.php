@@ -2,17 +2,21 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\BelongsToOffice;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** Something the office keeps a count of: timber in cft, firewood in stacks. */
 class StockProduct extends Model
 {
-    use BelongsToOffice;
+    use SoftDeletes;
 
-    protected $fillable = ['name', 'unit', 'quantity'];
+    use Audited, BelongsToOffice;
 
-    protected $casts = ['quantity' => 'float'];
+    protected $fillable = ['name', 'sku', 'unit', 'quantity', 'min_stock'];
+
+    protected $casts = ['quantity' => 'float', 'min_stock' => 'float'];
 
     /** The sales and purchase items counted here. */
     public function items()

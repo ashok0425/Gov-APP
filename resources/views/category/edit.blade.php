@@ -35,7 +35,7 @@
 
                     <div class="mb-3 col-md-4">
                         <label class="form-label">{{ __('Name') }}</label>
-                        <input type="text" name="name" class="form-control" placeholder="{{ __('Category') }}"
+                        <input type="text" name="name" class="form-control"
                                value="{{ old('name', $category->name) }}" required>
                     </div>
 

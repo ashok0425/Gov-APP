@@ -16,7 +16,7 @@
     </label>
     <div class="mt-2 {{ $checked ? '' : 'd-none' }}" data-sell-box>
         <label class="form-label mb-1">{{ __('Selling rate') }}</label>
-        <input type="number" step="0.01" min="0" class="form-control" placeholder="0.00"
+        <input type="number" step="0.01" min="0" class="form-control"
                @if ($modal) data-new="sell_rate" @else name="sell_rate" value="{{ old('sell_rate') }}" @endif>
     </div>
 </div>

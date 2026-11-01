@@ -14,7 +14,7 @@
                 <div class="row">
                     <div class="mb-3 col-md-4">
                         <label class="form-label">{{ __('Name') }}</label>
-                        <input type="text" name="name" class="form-control" placeholder="{{ __('Organization name') }}"
+                        <input type="text" name="name" class="form-control"
                                value="{{ old('name') }}" required>
                     </div>
 

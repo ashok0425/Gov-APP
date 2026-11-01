@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToOffice;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Days a staff member was on leave, from from_date to to_date (a single
@@ -14,6 +15,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class StaffLeave extends Model
 {
+    use SoftDeletes;
+
     use BelongsToOffice;
 
     protected $fillable = ['worker_id', 'from_date', 'to_date', 'days', 'paid', 'reason', 'labour_entry_id', 'created_by'];

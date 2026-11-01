@@ -16,8 +16,7 @@
             <div class="row">
                 <div class="mb-3 col-md-6">
                     <label class="form-label">{{ __('Name') }}</label>
-                    <input type="text" name="name" class="form-control" required value="{{ old('name', $category->name) }}"
-                           placeholder="{{ $category->type === 'income' ? __('e.g. Tuition fees, Sales, Consultation') : __('e.g. Salaries, Rent, Utilities') }}">
+                    <input type="text" name="name" class="form-control" required value="{{ old('name', $category->name) }}">
                 </div>
                 <div class="mb-3 col-md-3">
                     <label class="form-label">{{ __('Status') }}</label>

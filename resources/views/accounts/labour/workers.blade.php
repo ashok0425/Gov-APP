@@ -1,86 +1,15 @@
 @extends('layout.master')
 @section('main-content')
 <div class="container-fluid p-0">
+    <div class="d-flex justify-content-end mb-2">
+        @can('labour:create')
+            <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#addWorkerModal"><i class="fas fa-plus"></i> {{ __('Add staff') }}</button>
+        @endcan
+    </div>
     @include('accounts.labour.tabs')
 
     <div class="row">
-        @can('labour:create')
-        <div class="col-lg-4">
-            <div class="card">
-                <div class="card-header bg-dark"><h5 class="card-title text-white mb-0">{{ __('Add staff') }}</h5></div>
-                <div class="card-body">
-                    <form method="POST" action="{{ route('accounts.labour.workers.store') }}" data-staff-form>
-                        @csrf
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Name') }}</label>
-                            <input type="text" name="name" class="form-control" required value="{{ old('name') }}">
-                        </div>
-                        @php $payType = old('pay_type', $dayWork ? 'daily' : 'monthly'); @endphp
-                        @error('pay_type')<div class="alert alert-danger py-2">{{ $message }}</div>@enderror
-                        @if ($dayWork)
-                            <div class="mb-3">
-                                <label class="form-label">{{ __('Paid') }}</label>
-                                <div class="btn-group btn-group-toggle d-flex" data-toggle="buttons">
-                                    @foreach (['daily' => __('By the day'), 'monthly' => __('Monthly salary')] as $value => $text)
-                                        <label class="btn btn-outline-primary w-100 {{ $payType === $value ? 'active' : '' }}">
-                                            <input type="radio" name="pay_type" value="{{ $value }}" @checked($payType === $value)> {{ $text }}
-                                        </label>
-                                    @endforeach
-                                </div>
-                            </div>
-                            {{-- Day work is taken on under a minute-book decision. --}}
-                            <div class="{{ $payType === 'daily' ? '' : 'd-none' }}" data-daily-only>
-                                @include('accounts.partials.minute-field', ['class' => 'mb-3', 'required' => $payType === 'daily'])
-                            </div>
-                        @else
-                            {{-- No minute book, no day-wise work: monthly staff only. --}}
-                            <input type="hidden" name="pay_type" value="monthly">
-                            <p class="small text-muted mb-3"><i class="fas fa-info-circle"></i> {{ __('Monthly staff only. Day-wise staff need a minute-book decision — ask your admin for minute book access.') }}</p>
-                        @endif
-                        <div class="row">
-                            <div class="col-6 mb-3">
-                                <label class="form-label" data-rate-label data-daily="{{ __('Daily rate') }}" data-monthly="{{ __('Monthly salary') }}">{{ $payType === 'monthly' ? __('Monthly salary') : __('Daily rate') }}</label>
-                                <input type="number" step="0.01" min="0" name="rate" class="form-control" required value="{{ old('rate') }}" data-salary>
-                                {{-- Monthly staff: the day's worth, worked out, not typed. --}}
-                                <small class="text-muted {{ $payType === 'monthly' ? '' : 'd-none' }}" data-per-day></small>
-                            </div>
-                            <div class="col-6 mb-3">
-                                <label class="form-label">{{ __('Phone') }}</label>
-                                <input type="text" name="phone" class="form-control" value="{{ old('phone') }}">
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-12 col-md-5 mb-3">
-                                <label class="form-label">{{ __('Weekly day off') }}</label>
-                                <select name="weekly_off" class="form-control">
-                                    <option value="">{{ __('None') }}</option>
-                                    @foreach (\App\Models\Worker::dayNames() as $n => $dayName)
-                                        <option value="{{ $n }}" @selected((string) old('weekly_off', \App\Models\Worker::DEFAULT_WEEKLY_OFF) === (string) $n)>{{ $dayName }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div class="col-12 col-md-7 mb-3">
-                                <label class="form-label">{{ __('Paid leave') }} <small class="text-info">({{ __('optional') }})</small></label>
-                                <div class="input-group">
-                                    <input type="number" min="0" max="366" step="1" name="leave_allowance" class="form-control" value="{{ old('leave_allowance') }}" placeholder="{{ __('days') }}">
-                                    <select name="leave_period" class="form-control">
-                                        <option value="month" @selected(old('leave_period', 'month') === 'month')>{{ __('a month') }}</option>
-                                        <option value="year" @selected(old('leave_period') === 'year')>{{ __('a year') }}</option>
-                                    </select>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="mb-3 {{ $payType === 'monthly' ? '' : 'd-none' }}" data-monthly-only>
-                            <label class="form-label">{{ __('Salary from') }}</label>
-                            <x-bs-date name="joined_on" :value="old('joined_on', today())" />
-                            <small class="text-muted">{{ __('Salary is owed for every month from this day.') }}</small>
-                        </div>
-                        <button class="btn btn-primary btn-block">{{ __('Add staff') }}</button>
-                    </form>
-                </div>
-            </div>
-        </div>
-        @endcan
+        
         <div class="col-lg">
             <div class="card">
                 <div class="card-header d-flex justify-content-between align-items-center">
@@ -181,7 +110,7 @@
                                                 <div class="col-12 col-md-3 mb-2">
                                                     <label class="small">{{ __('Paid leave') }}</label>
                                                     <div class="input-group input-group-sm">
-                                                        <input type="number" min="0" max="366" step="1" name="leave_allowance" class="form-control" value="{{ $worker->leave_allowance }}" placeholder="{{ __('days') }}">
+                                                        <input type="number" min="0" max="366" step="1" name="leave_allowance" class="form-control" value="{{ $worker->leave_allowance }}">
                                                         <select name="leave_period" class="form-control">
                                                             <option value="month" @selected($worker->leave_period !== 'year')>{{ __('a month') }}</option>
                                                             <option value="year" @selected($worker->leave_period === 'year')>{{ __('a year') }}</option>
@@ -256,4 +185,78 @@
 })();
 </script>
 @endpush
+
+@can('labour:create')
+<x-acc-modal id="addWorkerModal" :title="__('Add staff')" size="modal-lg">
+<form method="POST" action="{{ route('accounts.labour.workers.store') }}" data-staff-form>
+                        @csrf
+                        <input type="hidden" name="_modal" value="addWorkerModal">
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Name') }}</label>
+                            <input type="text" name="name" class="form-control" required value="{{ old('name') }}">
+                        </div>
+                        @php $payType = old('pay_type', $dayWork ? 'daily' : 'monthly'); @endphp
+                        @error('pay_type')<div class="alert alert-danger py-2">{{ $message }}</div>@enderror
+                        @if ($dayWork)
+                            <div class="mb-3">
+                                <label class="form-label">{{ __('Paid') }}</label>
+                                <div class="btn-group btn-group-toggle d-flex" data-toggle="buttons">
+                                    @foreach (['daily' => __('By the day'), 'monthly' => __('Monthly salary')] as $value => $text)
+                                        <label class="btn btn-outline-primary w-100 {{ $payType === $value ? 'active' : '' }}">
+                                            <input type="radio" name="pay_type" value="{{ $value }}" @checked($payType === $value)> {{ $text }}
+                                        </label>
+                                    @endforeach
+                                </div>
+                            </div>
+                            {{-- Day work is taken on under a minute-book decision. --}}
+                            <div class="{{ $payType === 'daily' ? '' : 'd-none' }}" data-daily-only>
+                                @include('accounts.partials.minute-field', ['class' => 'mb-3', 'required' => $payType === 'daily'])
+                            </div>
+                        @else
+                            {{-- No minute book, no day-wise work: monthly staff only. --}}
+                            <input type="hidden" name="pay_type" value="monthly">
+                            <p class="small text-muted mb-3"><i class="fas fa-info-circle"></i> {{ __('Monthly staff only. Day-wise staff need a minute-book decision — ask your admin for minute book access.') }}</p>
+                        @endif
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <label class="form-label" data-rate-label data-daily="{{ __('Daily rate') }}" data-monthly="{{ __('Monthly salary') }}">{{ $payType === 'monthly' ? __('Monthly salary') : __('Daily rate') }}</label>
+                                <input type="number" step="0.01" min="0" name="rate" class="form-control" required value="{{ old('rate') }}" data-salary>
+                                {{-- Monthly staff: the day's worth, worked out, not typed. --}}
+                                <small class="text-muted {{ $payType === 'monthly' ? '' : 'd-none' }}" data-per-day></small>
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label">{{ __('Phone') }}</label>
+                                <input type="text" name="phone" class="form-control" value="{{ old('phone') }}">
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-12 col-md-5 mb-3">
+                                <label class="form-label">{{ __('Weekly day off') }}</label>
+                                <select name="weekly_off" class="form-control">
+                                    <option value="">{{ __('None') }}</option>
+                                    @foreach (\App\Models\Worker::dayNames() as $n => $dayName)
+                                        <option value="{{ $n }}" @selected((string) old('weekly_off', \App\Models\Worker::DEFAULT_WEEKLY_OFF) === (string) $n)>{{ $dayName }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-7 mb-3">
+                                <label class="form-label">{{ __('Paid leave') }} <small class="text-info">({{ __('optional') }})</small></label>
+                                <div class="input-group">
+                                    <input type="number" min="0" max="366" step="1" name="leave_allowance" class="form-control" value="{{ old('leave_allowance') }}">
+                                    <select name="leave_period" class="form-control">
+                                        <option value="month" @selected(old('leave_period', 'month') === 'month')>{{ __('a month') }}</option>
+                                        <option value="year" @selected(old('leave_period') === 'year')>{{ __('a year') }}</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mb-3 {{ $payType === 'monthly' ? '' : 'd-none' }}" data-monthly-only>
+                            <label class="form-label">{{ __('Salary from') }}</label>
+                            <x-bs-date name="joined_on" :value="old('joined_on', today())" />
+                            <small class="text-muted">{{ __('Salary is owed for every month from this day.') }}</small>
+                        </div>
+                        <button class="btn btn-primary btn-block">{{ __('Add staff') }}</button>
+                    </form>
+</x-acc-modal>
+@endcan
 @endsection

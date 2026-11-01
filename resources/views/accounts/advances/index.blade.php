@@ -1,47 +1,13 @@
 @extends('layout.master')
 @section('main-content')
 <div class="container-fluid p-0">
-    <div class="row">
+    <div class="d-flex justify-content-end mb-2">
         @can('advances:create')
-        <div class="col-lg-4">
-            <div class="card">
-                <div class="card-header bg-dark"><h5 class="card-title text-white mb-0">{{ __('New advance or deposit') }}</h5></div>
-                <div class="card-body">
-                    <form method="POST" action="{{ route('accounts.advances.store') }}">
-                        @csrf
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Kind') }}</label>
-                            <select name="kind" class="form-control">
-                                @foreach (\App\Models\Advance::KINDS as $key => $label)
-                                    <option value="{{ $key }}" @selected(old('kind') === $key)>{{ __($label) }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Person or contractor') }}</label>
-                            <input type="text" name="name" class="form-control" required value="{{ old('name') }}">
-                        </div>
-                        <div class="row">
-                            <div class="col-6 mb-3">
-                                <label class="form-label">{{ __('Amount') }}</label>
-                                <input type="number" step="0.01" min="0.01" name="amount" class="form-control" required value="{{ old('amount') }}">
-                            </div>
-                            <div class="col-6 mb-3">
-                                <label class="form-label">{{ __('Date') }}</label>
-                                <x-bs-date name="date" :value="old('date', today())" required />
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Purpose') }} <small class="text-info">({{ __('optional') }})</small></label>
-                            <input type="text" name="purpose" class="form-control" value="{{ old('purpose') }}" placeholder="{{ __('e.g. Timber contract security') }}">
-                        </div>
-                        @include('accounts.partials.minute-field')
-                        <button class="btn btn-primary btn-block">{{ __('Save to register') }}</button>
-                    </form>
-                </div>
-            </div>
-        </div>
+            <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#addAdvanceModal"><i class="fas fa-plus"></i> {{ __('New advance or deposit') }}</button>
         @endcan
+    </div>
+    <div class="row">
+        
         <div class="col-lg">
             <div class="row">
                 <div class="col-6"><div class="card shadow-sm border-0"><div class="card-body">
@@ -100,7 +66,7 @@
                                             @can('advances:edit')
                                                 <form method="POST" action="{{ route('accounts.advances.settle', $advance) }}" class="d-inline-flex" style="gap:4px">
                                                     @csrf
-                                                    <input type="text" name="settle_note" class="form-control form-control-sm" placeholder="{{ __('Note') }}" style="width:110px">
+                                                    <input type="text" name="settle_note" class="form-control form-control-sm" style="width:110px">
                                                     <button class="btn btn-success btn-sm">{{ __('Settle') }}</button>
                                                 </form>
                                             @endcan
@@ -121,4 +87,41 @@
         </div>
     </div>
 </div>
+
+@can('advances:create')
+<x-acc-modal id="addAdvanceModal" :title="__('New advance or deposit')" size="modal-lg">
+<form method="POST" action="{{ route('accounts.advances.store') }}">
+                        @csrf
+                        <input type="hidden" name="_modal" value="addAdvanceModal">
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Kind') }}</label>
+                            <select name="kind" class="form-control">
+                                @foreach (\App\Models\Advance::KINDS as $key => $label)
+                                    <option value="{{ $key }}" @selected(old('kind') === $key)>{{ __($label) }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Person or contractor') }}</label>
+                            <input type="text" name="name" class="form-control" required value="{{ old('name') }}">
+                        </div>
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <label class="form-label">{{ __('Amount') }}</label>
+                                <input type="number" step="0.01" min="0.01" name="amount" class="form-control" required value="{{ old('amount') }}">
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label">{{ __('Date') }}</label>
+                                <x-bs-date name="date" :value="old('date', today())" required />
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Purpose') }} <small class="text-info">({{ __('optional') }})</small></label>
+                            <input type="text" name="purpose" class="form-control" value="{{ old('purpose') }}">
+                        </div>
+                        @include('accounts.partials.minute-field')
+                        <button class="btn btn-primary btn-block">{{ __('Save to register') }}</button>
+                    </form>
+</x-acc-modal>
+@endcan
 @endsection

@@ -21,49 +21,49 @@
 <div class="row">
     <div class="mb-3 col-md-4">
         <label class="form-label">{{ __('Contact Person') }}</label>
-        <input type="text" name="owner_name" class="form-control" placeholder="{{ __('name of the person or office') }}"
+        <input type="text" name="owner_name" class="form-control"
                value="{{ old('owner_name', $category?->owner_name) }}">
     </div>
 
     <div class="mb-3 col-md-4">
         <label class="form-label">{{ __('Phone') }}</label>
-        <input type="text" name="phone" class="form-control" placeholder="9800000000"
+        <input type="text" name="phone" class="form-control"
                value="{{ old('phone', $category?->phone) }}">
     </div>
 
     <div class="mb-3 col-md-4">
         <label class="form-label">WhatsApp</label>
-        <input type="text" name="whatsapp" class="form-control" placeholder="9800000000"
+        <input type="text" name="whatsapp" class="form-control"
                value="{{ old('whatsapp', $category?->whatsapp) }}">
     </div>
 
     <div class="mb-3 col-md-4">
         <label class="form-label">{{ __('Email') }}</label>
-        <input type="email" name="email" class="form-control" placeholder="office@example.gov.np"
+        <input type="email" name="email" class="form-control"
                value="{{ old('email', $category?->email) }}">
     </div>
 
     <div class="mb-3 col-md-8">
         <label class="form-label">{{ __('Address') }}</label>
-        <input type="text" name="address" class="form-control" placeholder="{{ __('office address') }}"
+        <input type="text" name="address" class="form-control"
                value="{{ old('address', $category?->address) }}">
     </div>
 
     <div class="mb-3 col-md-6">
         <label class="form-label">{{ __('Google Map Link') }}</label>
-        <input type="url" name="google_map_link" class="form-control" placeholder="https://maps.google.com/..."
+        <input type="url" name="google_map_link" class="form-control"
                value="{{ old('google_map_link', $category?->google_map_link) }}">
     </div>
 
     <div class="mb-3 col-md-6">
         <label class="form-label">Facebook</label>
-        <input type="url" name="facebook" class="form-control" placeholder="https://facebook.com/..."
+        <input type="url" name="facebook" class="form-control"
                value="{{ old('facebook', $category?->facebook) }}">
     </div>
 
     <div class="mb-3 col-md-6">
         <label class="form-label">Messenger</label>
-        <input type="url" name="messanger" class="form-control" placeholder="https://m.me/..."
+        <input type="url" name="messanger" class="form-control"
                value="{{ old('messanger', $category?->messanger) }}">
     </div>
 

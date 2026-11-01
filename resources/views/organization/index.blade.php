@@ -4,7 +4,7 @@
         <form action="" class="mb-3 card">
             <div class="row card-body">
                 <div class="col-md-5 mb-2">
-                    <input type="search" name="keyword" class="form-control" placeholder="{{ __('Search by name') }}"
+                    <input type="search" name="keyword" class="form-control"
                            value="{{ request()->query('keyword') }}">
                 </div>
                 <div class="col-md-1">

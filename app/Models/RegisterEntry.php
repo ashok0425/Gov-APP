@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToOffice;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * The audit and asset register. An irregularity is money an audit found
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class RegisterEntry extends Model
 {
+    use SoftDeletes;
+
     use BelongsToOffice;
 
     public const KINDS = ['irregularity' => 'Irregularity (to recover)', 'asset' => 'Asset (owned)'];

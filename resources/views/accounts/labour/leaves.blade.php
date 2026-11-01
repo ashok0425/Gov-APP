@@ -1,64 +1,15 @@
 @extends('layout.master')
 @section('main-content')
 <div class="container-fluid p-0">
+    <div class="d-flex justify-content-end mb-2">
+        @can('labour:create')
+            <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#addLeaveModal"><i class="fas fa-plus"></i> {{ __('Record leave') }}</button>
+        @endcan
+    </div>
     @include('accounts.labour.tabs')
 
     <div class="row">
-        @can('labour:create')
-        <div class="col-lg-4">
-            <div class="card">
-                <div class="card-header bg-dark"><h5 class="card-title text-white mb-0">{{ __('Record leave') }}</h5></div>
-                <div class="card-body">
-                    @if ($errors->any())
-                        <div class="alert alert-danger py-2">{{ $errors->first() }}</div>
-                    @endif
-                    <form method="POST" action="{{ route('accounts.labour.leaves.store') }}">
-                        @csrf
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Staff') }}</label>
-                            <select name="worker_id" class="form-control" required>
-                                <option value="">{{ __('Choose…') }}</option>
-                                @foreach ($workers->where('status', true) as $worker)
-                                    <option value="{{ $worker->id }}" @selected(old('worker_id', request('worker')) == $worker->id)>{{ $worker->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="row">
-                            <div class="col-6 mb-3">
-                                <label class="form-label">{{ __('From') }}</label>
-                                <x-bs-date name="from_date" :value="old('from_date', today())" required />
-                            </div>
-                            <div class="col-6 mb-3">
-                                <label class="form-label">{{ __('To') }}</label>
-                                <x-bs-date name="to_date" :value="old('to_date', today())" />
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="small mb-0"><input type="checkbox" name="half_day" value="1" @checked(old('half_day'))> {{ __('Half day (one day only)') }}</label>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Leave is') }}</label>
-                            <div class="btn-group btn-group-toggle d-flex" data-toggle="buttons">
-                                {{-- PHP makes '1'/'0' keys integers: compare as strings. --}}
-                                @foreach (['1' => __('Paid'), '0' => __('Unpaid')] as $value => $text)
-                                    @php $on = (string) old('paid', '1') === (string) $value; @endphp
-                                    <label class="btn btn-outline-primary w-100 {{ $on ? 'active' : '' }}">
-                                        <input type="radio" name="paid" value="{{ $value }}" @checked($on)> {{ $text }}
-                                    </label>
-                                @endforeach
-                            </div>
-                            <small class="text-muted">{{ __('Unpaid leave comes off a monthly salary. Paid leave of daily staff is paid like a day worked.') }}</small>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Reason') }} <small class="text-info">({{ __('optional') }})</small></label>
-                            <input type="text" name="reason" class="form-control" maxlength="255" value="{{ old('reason') }}" placeholder="{{ __('e.g. Sick, Dashain, family') }}">
-                        </div>
-                        <button class="btn btn-primary btn-block">{{ __('Save leave') }}</button>
-                    </form>
-                </div>
-            </div>
-        </div>
-        @endcan
+        
         <div class="col-lg">
             <div class="card">
                 <div class="card-header"><h5 class="card-title mb-0">{{ __('Paid leave') }} <small class="text-muted">({{ __('this month or year, as each person is allowed') }})</small></h5></div>
@@ -141,4 +92,56 @@
         </div>
     </div>
 </div>
+
+@can('labour:create')
+<x-acc-modal id="addLeaveModal" :title="__('Record leave')" size="modal-lg">
+@if ($errors->any())
+                        <div class="alert alert-danger py-2">{{ $errors->first() }}</div>
+                    @endif
+<form method="POST" action="{{ route('accounts.labour.leaves.store') }}">
+                        @csrf
+                        <input type="hidden" name="_modal" value="addLeaveModal">
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Staff') }}</label>
+                            <select name="worker_id" class="form-control" required>
+                                <option value="">{{ __('Choose…') }}</option>
+                                @foreach ($workers->where('status', true) as $worker)
+                                    <option value="{{ $worker->id }}" @selected(old('worker_id', request('worker')) == $worker->id)>{{ $worker->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <label class="form-label">{{ __('From') }}</label>
+                                <x-bs-date name="from_date" :value="old('from_date', today())" required />
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label">{{ __('To') }}</label>
+                                <x-bs-date name="to_date" :value="old('to_date', today())" />
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="small mb-0"><input type="checkbox" name="half_day" value="1" @checked(old('half_day'))> {{ __('Half day (one day only)') }}</label>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Leave is') }}</label>
+                            <div class="btn-group btn-group-toggle d-flex" data-toggle="buttons">
+                                {{-- PHP makes '1'/'0' keys integers: compare as strings. --}}
+                                @foreach (['1' => __('Paid'), '0' => __('Unpaid')] as $value => $text)
+                                    @php $on = (string) old('paid', '1') === (string) $value; @endphp
+                                    <label class="btn btn-outline-primary w-100 {{ $on ? 'active' : '' }}">
+                                        <input type="radio" name="paid" value="{{ $value }}" @checked($on)> {{ $text }}
+                                    </label>
+                                @endforeach
+                            </div>
+                            <small class="text-muted">{{ __('Unpaid leave comes off a monthly salary. Paid leave of daily staff is paid like a day worked.') }}</small>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Reason') }} <small class="text-info">({{ __('optional') }})</small></label>
+                            <input type="text" name="reason" class="form-control" maxlength="255" value="{{ old('reason') }}">
+                        </div>
+                        <button class="btn btn-primary btn-block">{{ __('Save leave') }}</button>
+                    </form>
+</x-acc-modal>
+@endcan
 @endsection

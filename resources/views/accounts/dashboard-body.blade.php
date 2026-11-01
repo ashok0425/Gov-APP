@@ -1,12 +1,12 @@
-@extends('layout.master')
+{{-- The books' part of the dashboard: the period's figures, charts and lists.
+     Included by the dashboard under the day's summary. --}}
 @php
     // Only the parts of the books this office uses.
     $uses = fn ($module) => \App\Models\Office::uses($module);
 @endphp
-@section('main-content')
 <div class="container-fluid p-0">
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap:8px">
-        <h3 class="mb-0">{{ __('Accounts') }} <small class="text-muted h5">— {{ $period->label() }}</small></h3>
+        <h3 class="mb-0 h5">{{ __('This period') }} <small class="text-muted">— {{ $period->label() }}</small></h3>
         <form method="GET" class="d-flex flex-wrap align-items-center acc-filter" style="gap:6px">
             <select name="period" class="form-control form-control-sm" style="width:auto" onchange="this.form.submit()">
                 @foreach (\App\Support\Accounts\Period::presetLabels() as $key => $label)
@@ -213,7 +213,6 @@
         </div>
     </div>
 </div>
-@endsection
 
 @push('scripts')
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>

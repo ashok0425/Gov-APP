@@ -22,9 +22,12 @@
             </div>
         </div>
         <div class="text-right">
-            <h2>{{ $isIncome ? __('INVOICE') : __('BILL / PURCHASE') }}</h2>
+            <h2>{{ $isIncome ? ($settings->bill_title ? mb_strtoupper(__($settings->bill_title)) : __('INVOICE')) : __('BILL / PURCHASE') }}</h2>
             <table class="table table-sm table-borderless mb-0 ml-auto" style="width:auto">
                 <tr><td class="py-0 text-muted">{{ __('Number') }}</td><td class="py-0"><strong>{{ $invoice->number }}</strong></td></tr>
+                @if ($invoice->bill_number)
+                    <tr><td class="py-0 text-muted">{{ __('Supplier bill no.') }}</td><td class="py-0">{{ $invoice->bill_number }}</td></tr>
+                @endif
                 <tr><td class="py-0 text-muted">{{ __('Date') }}</td><td class="py-0">{{ bs_date($invoice->date) }}</td></tr>
                 @if ($invoice->due_date)
                     <tr><td class="py-0 text-muted">{{ __('Due date') }}</td><td class="py-0">{{ bs_date($invoice->due_date) }}</td></tr>

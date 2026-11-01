@@ -24,7 +24,9 @@
         {{-- brand palette, after the theme so it wins --}}
         <link href="{{ asset('admin/css/brand.css') }}?v=8" rel="stylesheet" />
         {{-- the accounts screens, and anything else that wants its cards --}}
-        <link href="{{ asset('admin/css/accounts.css') }}?v=4" rel="stylesheet" />
+        <link href="{{ asset('admin/css/accounts.css') }}?v=5" rel="stylesheet" />
+        {{-- the business-ledger look: navy sidebar, light page, soft cards --}}
+        <link href="{{ asset('admin/css/shell.css') }}?v=6" rel="stylesheet" />
         {{-- Nepali (BS) date picker, @sajanm/nepali-date-picker; above Bootstrap modals --}}
         <link href="{{ asset('vendor/nepali-datepicker/nepali.datepicker.v5.0.6.min.css') }}" rel="stylesheet" />
         <style>.ndp-container { z-index: 1060; }</style>
@@ -200,6 +202,10 @@
         <script src="{{ asset('vendor/nepali-datepicker/nepali.datepicker.v5.0.6.min.js') }}"></script>
         <script src="{{ asset('admin/js/bs-date.js') }}?v=1"></script>
         @stack('scripts')
+        {{-- A popup form that came back with errors opens again. --}}
+        @if (old('_modal'))
+        <script>jQuery(function () { jQuery('#' + @json(old('_modal'))).modal('show'); });</script>
+        @endif
 
         <script>
       /* CKEditor 5 — full toolbar. Applies to any <textarea id="summernote*">. */

@@ -10,15 +10,53 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Jetstream\HasProfilePhoto;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class User extends Authenticatable implements MustVerifyEmail
 {
+    use SoftDeletes;
+
     use HasApiTokens;
     use HasFactory;
     use HasProfilePhoto;
     use Notifiable;
     use TwoFactorAuthenticatable;
-    use HasRoles;
+    use HasRoles {
+        checkPermissionTo as protected rolesCheckPermissionTo;
+    }
+
+    /**
+     * An office login uses the shared website only where its office has
+     * that part switched on (posts, or the menu categories); whatever was
+     * ticked for it stays off otherwise.
+     */
+    public function checkPermissionTo($permission, $guardName = null): bool
+    {
+        if (is_string($permission) && $this->office_id) {
+            $office = $this->homeOffice();
+            $module = Office::WEBSITE_MODULES[strstr($permission, ':', true)] ?? null;
+            if ($module && $office && ! $office->hasModule($module)) {
+                return false;
+            }
+
+            // The office's admin: everything its office has switched on.
+            if ($this->is_office_admin && $office && \App\Http\Controllers\OfficeController::adminPermissions($office)->contains($permission)) {
+                return true;
+            }
+        }
+
+        return $this->rolesCheckPermissionTo($permission, $guardName);
+    }
+
+    /** The office this login belongs to (the one open, when it is the same). */
+    public function homeOffice()
+    {
+        if (! $this->office_id) {
+            return null;
+        }
+
+        return $this->office_id === Office::currentId() ? Office::current() : Office::find($this->office_id);
+    }
 
 
     protected $fillable = [
@@ -31,6 +69,10 @@ class User extends Authenticatable implements MustVerifyEmail
        'role',
        'is_owner',
        'status'
+    ];
+
+    protected $casts = [
+        'is_office_admin' => 'boolean',
     ];
 
     protected $hidden = [

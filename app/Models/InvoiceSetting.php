@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\BelongsToOffice;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\Auth;
  */
 class InvoiceSetting extends Model
 {
-    use BelongsToOffice;
+    use Audited, BelongsToOffice;
 
     protected $guarded = ['id'];
 

@@ -35,7 +35,6 @@
                     <div class="mb-3 col-md-4">
                         <label class="form-label">{{ __('Name') }}</label>
                         <input type="text" name="name" class="form-control"
-                               placeholder="{{ __(':level name', ['level' => __(\App\Models\Category::LEVEL_NAMES[$level])]) }}"
                                value="{{ old('name') }}" required>
                     </div>
 

@@ -16,7 +16,7 @@
                 <div class="row">
                     <div class="col-6 mb-3">
                         <label class="form-label">{{ __('Decision no.') }}</label>
-                        <input type="text" class="form-control" data-minute="number" maxlength="50" placeholder="{{ __('e.g. 6') }}">
+                        <input type="text" class="form-control" data-minute="number" maxlength="50">
                     </div>
                     <div class="col-6 mb-3">
                         <label class="form-label">{{ __('Date') }}</label>

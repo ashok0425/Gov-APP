@@ -1,51 +1,13 @@
 @extends('layout.master')
 @section('main-content')
 <div class="container-fluid p-0">
-    <div class="row">
+    <div class="d-flex justify-content-end mb-2">
         @can('registers:create')
-        <div class="col-lg-4">
-            <div class="card">
-                <div class="card-header bg-dark"><h5 class="card-title text-white mb-0">{{ __('Add to register') }}</h5></div>
-                <div class="card-body">
-                    <form method="POST" action="{{ route('accounts.registers.store') }}">
-                        @csrf
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Kind') }}</label>
-                            <select name="kind" class="form-control">
-                                @foreach (\App\Models\RegisterEntry::KINDS as $key => $label)
-                                    <option value="{{ $key }}" @selected(old('kind', $kind) === $key)>{{ __($label) }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Title') }}</label>
-                            <input type="text" name="title" class="form-control" required value="{{ old('title') }}" placeholder="{{ __('e.g. Office building, or an unreceipted bill') }}">
-                        </div>
-                        <div class="row">
-                            <div class="col-6 mb-3">
-                                <label class="form-label">{{ __('Amount / value') }}</label>
-                                <input type="number" step="0.01" min="0" name="amount" class="form-control" required value="{{ old('amount') }}">
-                            </div>
-                            <div class="col-6 mb-3">
-                                <label class="form-label">{{ __('Date') }}</label>
-                                <x-bs-date name="date" :value="old('date', today())" required />
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Person responsible') }} <small class="text-info">({{ __('optional') }})</small></label>
-                            <input type="text" name="responsible" class="form-control" value="{{ old('responsible') }}">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Note') }} <small class="text-info">({{ __('optional') }})</small></label>
-                            <input type="text" name="note" class="form-control" value="{{ old('note') }}" placeholder="{{ __('Audit remark, or the asset\'s condition') }}">
-                        </div>
-                        @include('accounts.partials.minute-field')
-                        <button class="btn btn-primary btn-block">{{ __('Save to register') }}</button>
-                    </form>
-                </div>
-            </div>
-        </div>
+            <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#addRegisterModal"><i class="fas fa-plus"></i> {{ __('Add to register') }}</button>
         @endcan
+    </div>
+    <div class="row">
+        
         <div class="col-lg">
             <div class="row">
                 <div class="col-6"><div class="card shadow-sm border-0"><div class="card-body">
@@ -125,4 +87,45 @@
         </div>
     </div>
 </div>
+
+@can('registers:create')
+<x-acc-modal id="addRegisterModal" :title="__('Add to register')" size="modal-lg">
+<form method="POST" action="{{ route('accounts.registers.store') }}">
+                        @csrf
+                        <input type="hidden" name="_modal" value="addRegisterModal">
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Kind') }}</label>
+                            <select name="kind" class="form-control">
+                                @foreach (\App\Models\RegisterEntry::KINDS as $key => $label)
+                                    <option value="{{ $key }}" @selected(old('kind', $kind) === $key)>{{ __($label) }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Title') }}</label>
+                            <input type="text" name="title" class="form-control" required value="{{ old('title') }}">
+                        </div>
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <label class="form-label">{{ __('Amount / value') }}</label>
+                                <input type="number" step="0.01" min="0" name="amount" class="form-control" required value="{{ old('amount') }}">
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label">{{ __('Date') }}</label>
+                                <x-bs-date name="date" :value="old('date', today())" required />
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Person responsible') }} <small class="text-info">({{ __('optional') }})</small></label>
+                            <input type="text" name="responsible" class="form-control" value="{{ old('responsible') }}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Note') }} <small class="text-info">({{ __('optional') }})</small></label>
+                            <input type="text" name="note" class="form-control" value="{{ old('note') }}">
+                        </div>
+                        @include('accounts.partials.minute-field')
+                        <button class="btn btn-primary btn-block">{{ __('Save to register') }}</button>
+                    </form>
+</x-acc-modal>
+@endcan
 @endsection

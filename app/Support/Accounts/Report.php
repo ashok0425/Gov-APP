@@ -201,7 +201,7 @@ class Report
     {
         return $this->filterInvoices(
             InvoiceLine::query()
-                ->join('invoices', 'invoices.id', '=', 'invoice_lines.invoice_id')
+                ->join('invoices', 'invoices.id', '=', 'invoice_lines.invoice_id')->whereNull('invoices.deleted_at')
                 ->when($type, fn ($q) => $q->where('invoices.type', $type))
                 ->when($this->period->from, fn ($q) => $q->whereDate('invoices.date', '>=', $this->period->from->toDateString()))
                 ->when($this->period->to, fn ($q) => $q->whereDate('invoices.date', '<=', $this->period->to->toDateString())),

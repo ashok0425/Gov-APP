@@ -53,10 +53,17 @@ Route::middleware('auth')->group(function () {
     Route::post('offices/leave', [\App\Http\Controllers\OfficeController::class, 'leave'])->name('offices.leave');
     Route::post('offices/{office}/open', [\App\Http\Controllers\OfficeController::class, 'open'])->name('offices.open');
     Route::get('offices/{office}/users', [\App\Http\Controllers\OfficeController::class, 'users'])->name('offices.users');
+    Route::put('offices/{office}/admin', [\App\Http\Controllers\OfficeController::class, 'saveAdmin'])->name('offices.admin');
     Route::post('offices/{office}/users', [\App\Http\Controllers\OfficeController::class, 'storeUser'])->name('offices.users.store');
     Route::put('offices/{office}/users/{user}', [\App\Http\Controllers\OfficeController::class, 'updateUser'])->name('offices.users.update');
     Route::delete('offices/{office}/users/{user}', [\App\Http\Controllers\OfficeController::class, 'destroyUser'])->name('offices.users.destroy');
     Route::resource('offices', \App\Http\Controllers\OfficeController::class)->except(['show']);
+
+    // Database backups, for the super admin.
+    Route::get('backups', [\App\Http\Controllers\BackupController::class, 'index'])->name('backups.index');
+    Route::post('backups', [\App\Http\Controllers\BackupController::class, 'store'])->name('backups.store');
+    Route::get('backups/{name}', [\App\Http\Controllers\BackupController::class, 'download'])->name('backups.download');
+    Route::delete('backups/{name}', [\App\Http\Controllers\BackupController::class, 'destroy'])->name('backups.destroy');
 
     // The books: income, expenses, customers and suppliers, reports — of
     // one office. Each controller checks accounts:* and its module itself.
@@ -104,9 +111,28 @@ Route::middleware('auth')->group(function () {
         Route::resource('advances', \App\Http\Controllers\Accounts\AdvanceController::class)->only(['index', 'store', 'destroy']);
         Route::post('registers/{entry}/clear', [\App\Http\Controllers\Accounts\RegisterController::class, 'clear'])->name('registers.clear');
         Route::resource('registers', \App\Http\Controllers\Accounts\RegisterController::class)->only(['index', 'store', 'destroy'])->parameters(['registers' => 'entry']);
+        Route::post('stock/adjust', [\App\Http\Controllers\Accounts\StockController::class, 'adjust'])->name('stock.adjust');
         Route::post('stock/{product}/move', [\App\Http\Controllers\Accounts\StockController::class, 'move'])->name('stock.move');
         Route::delete('stock/moves/{move}', [\App\Http\Controllers\Accounts\StockController::class, 'destroyMove'])->name('stock.moves.destroy');
         Route::resource('stock', \App\Http\Controllers\Accounts\StockController::class)->only(['index', 'store', 'update', 'destroy'])->parameters(['stock' => 'product']);
+        // A shop's books.
+        Route::get('pos', [\App\Http\Controllers\Accounts\PosController::class, 'index'])->name('pos.index');
+        Route::post('pos', [\App\Http\Controllers\Accounts\PosController::class, 'store'])->name('pos.store');
+        Route::resource('products', \App\Http\Controllers\Accounts\ProductController::class)->only(['index', 'store', 'update', 'destroy']);
+        Route::resource('returns', \App\Http\Controllers\Accounts\ReturnController::class)->only(['index', 'store', 'destroy'])->parameters(['returns' => 'productReturn']);
+        Route::resource('vouchers', \App\Http\Controllers\Accounts\VoucherController::class)->only(['index', 'store', 'show', 'destroy']);
+        Route::get('ledger/trial-balance', [\App\Http\Controllers\Accounts\LedgerController::class, 'trial'])->name('ledger.trial');
+        Route::resource('ledger', \App\Http\Controllers\Accounts\LedgerController::class)->only(['index', 'store', 'show', 'update', 'destroy'])->parameters(['ledger' => 'account']);
+        Route::get('cash', [\App\Http\Controllers\Accounts\CashController::class, 'index'])->name('cash.index');
+        Route::post('cash/transfer', [\App\Http\Controllers\Accounts\CashController::class, 'transfer'])->name('cash.transfer');
+        Route::get('receivables', [\App\Http\Controllers\Accounts\ReceivableController::class, 'index'])->name('receivables.index');
+        Route::get('reports/center', [\App\Http\Controllers\Accounts\ReportController::class, 'hub'])->name('reports.hub');
+        Route::get('reports/profit-loss', [\App\Http\Controllers\Accounts\ReportController::class, 'profitLoss'])->name('reports.profit-loss');
+        Route::get('reports/balance-sheet', [\App\Http\Controllers\Accounts\ReportController::class, 'balanceSheet'])->name('reports.balance-sheet');
+        Route::get('reports/cash-flow', [\App\Http\Controllers\Accounts\ReportController::class, 'cashFlow'])->name('reports.cash-flow');
+        Route::get('reports/stock', [\App\Http\Controllers\Accounts\ReportController::class, 'stock'])->name('reports.stock');
+        Route::get('reports/expiry', [\App\Http\Controllers\Accounts\ReportController::class, 'expiry'])->name('reports.expiry');
+        Route::get('audit', [\App\Http\Controllers\Accounts\AuditController::class, 'index'])->name('audit.index');
         Route::get('funds', [\App\Http\Controllers\Accounts\FundController::class, 'index'])->name('funds.index');
         Route::put('funds', [\App\Http\Controllers\Accounts\FundController::class, 'update'])->name('funds.update');
     });

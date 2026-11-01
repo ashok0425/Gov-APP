@@ -6,7 +6,7 @@
             <h5 class="card-title text-white mb-0">{{ __('Offices') }}</h5>
             <div class="d-flex" style="gap:6px">
                 <form method="GET" class="d-flex" style="gap:6px">
-                    <input type="search" name="q" class="form-control form-control-sm" value="{{ request('q') }}" placeholder="{{ __('Search') }}">
+                    <input type="search" name="q" class="form-control form-control-sm" value="{{ request('q') }}">
                 </form>
                 <a href="{{ route('offices.create') }}" class="btn btn-info btn-sm text-nowrap"><i class="fas fa-plus"></i> {{ __('Add Office') }}</a>
             </div>

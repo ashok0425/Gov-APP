@@ -241,3 +241,14 @@
     }
     .acc-lines.acc-lines-plain.acc-lines-amount .acc-line { grid-template-areas: "desc desc" "rate del"; }
 }
+
+/* Purchases: batch and expiry on each line. */
+.acc-lines.acc-lines-batch .acc-line {
+    grid-template-columns: minmax(160px, 2fr) minmax(120px, 1.4fr) 100px 130px 80px 110px 110px 38px;
+}
+
+@media (max-width: 991px) {
+    .acc-lines.acc-lines-batch .acc-line {
+        grid-template-columns: 1fr 1fr;
+    }
+}

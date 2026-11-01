@@ -49,7 +49,7 @@
                                         </td>
                                         <td>
                                             <input type="number" step="0.01" min="0" max="{{ number_format($line->due, 2, '.', '') }}" name="lines[{{ $line->id }}]"
-                                                   class="form-control form-control-sm text-right" value="{{ old('lines.'.$line->id) }}" data-pay-line placeholder="0.00">
+                                                   class="form-control form-control-sm text-right" value="{{ old('lines.'.$line->id) }}" data-pay-line>
                                         </td>
                                     </tr>
                                 @endforeach
@@ -79,7 +79,7 @@
                     </div>
                     <div class="col-6 mb-3">
                         <label class="form-label">{{ __('Reference') }}</label>
-                        <input type="text" name="reference" class="form-control" placeholder="{{ __('Cheque / txn no.') }}" value="{{ old('reference') }}">
+                        <input type="text" name="reference" class="form-control" value="{{ old('reference') }}">
                     </div>
                     <div class="col-12">
                         <label class="form-label">{{ __('Note') }}</label>

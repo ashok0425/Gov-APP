@@ -1,37 +1,13 @@
 @extends('layout.master')
 @section('main-content')
 <div class="container-fluid p-0">
-    <div class="row">
+    <div class="d-flex justify-content-end mb-2">
         @can('dues:create')
-        <div class="col-lg-4">
-            <div class="card">
-                <div class="card-header bg-dark"><h5 class="card-title text-white mb-0">{{ __('Add a due') }}</h5></div>
-                <div class="card-body">
-                    <form method="POST" action="{{ route('accounts.dues.store') }}">
-                        @csrf
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Member') }}</label>
-                            <input type="text" name="name" class="form-control" required list="memberNames" value="{{ old('name') }}" autocomplete="off">
-                            <datalist id="memberNames">
-                                @foreach ($names as $name)<option value="{{ $name }}">@endforeach
-                            </datalist>
-                            <small class="text-muted">{{ __('A new name is added as a member.') }}</small>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Amount due') }}</label>
-                            <input type="number" step="0.01" min="0.01" name="amount" class="form-control" required value="{{ old('amount') }}">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('For') }} <small class="text-info">({{ __('optional') }})</small></label>
-                            <input type="text" name="description" class="form-control" value="{{ old('description') }}" placeholder="{{ __('Membership dues') }}">
-                        </div>
-                        @include('accounts.partials.minute-field')
-                        <button class="btn btn-primary btn-block">{{ __('Add to dues list') }}</button>
-                    </form>
-                </div>
-            </div>
-        </div>
+            <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#addDueModal"><i class="fas fa-plus"></i> {{ __('Add a due') }}</button>
         @endcan
+    </div>
+    <div class="row">
+        
         <div class="col-lg">
             <div class="card">
                 <div class="card-header d-flex justify-content-between align-items-center">
@@ -117,4 +93,31 @@
         </div>
     </div>
 </div>
+
+@can('dues:create')
+<x-acc-modal id="addDueModal" :title="__('Add a due')" size="modal-lg">
+<form method="POST" action="{{ route('accounts.dues.store') }}">
+                        @csrf
+                        <input type="hidden" name="_modal" value="addDueModal">
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Member') }}</label>
+                            <input type="text" name="name" class="form-control" required list="memberNames" value="{{ old('name') }}" autocomplete="off">
+                            <datalist id="memberNames">
+                                @foreach ($names as $name)<option value="{{ $name }}">@endforeach
+                            </datalist>
+                            <small class="text-muted">{{ __('A new name is added as a member.') }}</small>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Amount due') }}</label>
+                            <input type="number" step="0.01" min="0.01" name="amount" class="form-control" required value="{{ old('amount') }}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('For') }} <small class="text-info">({{ __('optional') }})</small></label>
+                            <input type="text" name="description" class="form-control" value="{{ old('description') }}">
+                        </div>
+                        @include('accounts.partials.minute-field')
+                        <button class="btn btn-primary btn-block">{{ __('Add to dues list') }}</button>
+                    </form>
+</x-acc-modal>
+@endcan
 @endsection

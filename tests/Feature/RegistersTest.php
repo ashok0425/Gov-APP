@@ -142,7 +142,7 @@ class RegistersTest extends TestCase
             'kind' => 'deposit', 'date' => $this->today(), 'name' => 'KC Builders', 'amount' => 25000,
         ])->assertSessionHasNoErrors();
 
-        $this->get(route('accounts.dashboard'))->assertOk()->assertSee('12,000.00')->assertSee('25,000.00');
+        $this->get(route('dashboard'))->assertOk()->assertSee('12,000.00')->assertSee('25,000.00');
 
         $advance = Advance::where('kind', 'advance')->firstOrFail();
         $this->post(route('accounts.advances.settle', $advance), ['settle_note' => 'Tools bought'])->assertSessionHasNoErrors();
@@ -212,7 +212,7 @@ class RegistersTest extends TestCase
             $this->get(route("accounts.{$path}.index"))->assertNotFound();
         }
 
-        $this->get(route('accounts.dashboard'))->assertOk()->assertDontSee(__('Watch list'));
+        $this->get(route('dashboard'))->assertOk()->assertDontSee(__('Watch list'));
         $this->get(route('accounts.invoices.create', ['type' => 'income']))->assertOk()->assertDontSee('name="minute_id"', false);
     }
 }

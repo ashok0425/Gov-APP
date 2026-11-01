@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * One organization: the app's home grid shows these first, and each holds
@@ -10,6 +11,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Organization extends Model
 {
+    use SoftDeletes;
+
     protected $fillable = [
         'name',
         'thumbnail',

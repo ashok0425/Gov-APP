@@ -21,7 +21,7 @@ class StockController extends Controller
     {
         $this->middleware(function ($request, $next) {
             $this->permissionGroup = 'stock';
-            $this->needs('stock');
+            $this->needs('inventory');
 
             return $next($request);
         });
@@ -31,10 +31,26 @@ class StockController extends Controller
     {
         $this->allow('view');
 
+        $products = StockProduct::orderBy('name')->get();
+        $costs = (new \App\Support\Accounts\Ledger)->averageCosts();
+
         return view('accounts.stock.index', [
-            'products' => StockProduct::with('items.category')->orderBy('name')->get(),
-            'moves' => StockMove::with(['product', 'minute', 'invoice'])->orderByDesc('date')->orderByDesc('id')->paginate(30),
+            'products' => $products,
+            'costs' => $costs,
+            'value' => $products->sum(fn ($p) => max(0, $p->quantity) * ($costs[$p->id] ?? 0)),
+            'expiring' => \App\Support\Accounts\Stock::expiring(30),
+            // Moves made by hand: adjustments, opening stock. Bills keep their own.
+            'moves' => StockMove::with(['product', 'minute', 'creator'])->whereNull('invoice_id')->whereNull('return_id')
+                ->orderByDesc('date')->orderByDesc('id')->paginate(20),
         ]);
+    }
+
+    /** "Stock adjustment": the product comes from the form. */
+    public function adjust(Request $request)
+    {
+        $request->validate(['product_id' => ['required', $this->ours('stock_products')]]);
+
+        return $this->move($request, StockProduct::findOrFail($request->input('product_id')));
     }
 
     public function store(Request $request)
@@ -73,9 +89,12 @@ class StockController extends Controller
             'direction' => ['required', Rule::in(['in', 'out'])],
             'quantity' => 'required|numeric|min:0.01',
             'date' => 'required|date',
+            'reason' => 'nullable|string|max:60',
             'note' => 'nullable|string|max:255',
             'minute_id' => ['nullable', $this->ours('minutes')],
         ]);
+        // The reason leads the note: "Damaged — two packets torn".
+        $data['note'] = trim(implode(' — ', array_filter([$data['reason'] ?? null, $data['note'] ?? null]))) ?: null;
 
         if ($data['direction'] === 'out' && $data['quantity'] > $product->quantity + 0.001) {
             throw ValidationException::withMessages([

@@ -64,23 +64,22 @@ class OfficeController extends Controller
         $books = Permissions::groupsFor($office)->map(fn ($group) => $group[0])->all();
         $rows = ['This office' => $books + ['user' => 'Staff logins']];
 
-        // The shared website is the super admin's to hand out.
-        return $withWebsite ? $rows + self::WEBSITE_PERMISSIONS : $rows;
+        // The shared website is not the office's: it is handed out from the
+        // Employee screen, never here.
+        return $rows;
     }
 
     /** The office's own admins: the logins that run its staff logins. */
     public static function officeAdmins(Office $office)
     {
-        if (! Permission::where('name', 'user:create')->exists()) {
-            return collect();
-        }
-
-        return User::where('office_id', $office->id)->permission('user:create')->get();
+        return User::where('office_id', $office->id)->where('is_office_admin', true)->get();
     }
 
     /** Everything an office admin gets: every part of its books, and its staff. */
     public static function adminPermissions(?Office $office)
     {
+        // The books and the office's staff. The shared website is never an
+        // office admin's: the super admin ticks it for a login by hand.
         return Permissions::groupsFor($office)
             ->flatMap(fn ($group, $key) => collect($group[2])->map(fn ($action) => "{$key}:{$action}"))
             ->merge(self::STAFF_PERMISSIONS)
@@ -138,8 +137,9 @@ class OfficeController extends Controller
                 'status' => 1,
             ]);
             // Not mass assignable: an employee form must never move a login
-            // into another office.
+            // into another office, or make itself its admin.
             $user->office_id = $office->id;
+            $user->is_office_admin = true;
             $user->save();
 
             $user->syncPermissions(Permission::whereIn('name', self::adminPermissions($office))->get());
@@ -157,7 +157,47 @@ class OfficeController extends Controller
     {
         $this->allow();
 
-        return view('offices.form', compact('office'));
+        return view('offices.form', [
+            'office' => $office,
+            'admins' => self::officeAdmins($office),
+        ]);
+    }
+
+    /**
+     * The office's admin login from the office screen: its details and
+     * password, or a new admin when it has none.
+     */
+    public function saveAdmin(Request $request, Office $office)
+    {
+        $this->allow();
+
+        $admin = $request->filled('admin_id')
+            ? User::where('office_id', $office->id)->where('is_office_admin', true)->findOrFail($request->input('admin_id'))
+            : null;
+
+        $data = $request->validate([
+            'admin_name' => 'required|string|max:255',
+            'admin_email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($admin?->id)],
+            'admin_phone' => ['required', 'integer', Rule::unique('users', 'phone')->ignore($admin?->id)],
+            'admin_password' => [$admin ? 'nullable' : 'required', 'string', 'min:6'],
+        ]);
+
+        $user = $admin ?? new User(['role' => 2, 'status' => 1]);
+        $user->fill(['name' => $data['admin_name'], 'email' => $data['admin_email'], 'phone' => $data['admin_phone']]);
+        if (! empty($data['admin_password'])) {
+            $user->password = bcrypt($data['admin_password']);
+        }
+        if ($admin) {
+            $user->status = $request->boolean('admin_status');
+        } else {
+            $user->role = 2;
+            $user->status = 1;
+        }
+        $user->office_id = $office->id;
+        $user->is_office_admin = true;
+        $user->save();
+
+        return back()->with(['alert-type' => 'success', 'message' => __(':name saved', ['name' => $user->name])]);
     }
 
     public function update(Request $request, Office $office)
@@ -201,6 +241,8 @@ class OfficeController extends Controller
         if (session('office_id') == $office->id) {
             session()->forget('office_id');
         }
+        // Its logins go with it, so none of them can sign in.
+        User::where('office_id', $office->id)->get()->each->delete();
         $office->delete();
 
         return back()->with(['alert-type' => 'success', 'message' => __(':name deleted', ['name' => $office->name])]);
@@ -213,7 +255,7 @@ class OfficeController extends Controller
 
         session(['office_id' => $office->id]);
 
-        return redirect()->route('accounts.dashboard')->with([
+        return redirect()->route('dashboard')->with([
             'alert-type' => 'success',
             'message' => __('Now working in :name', ['name' => $office->name]),
         ]);
@@ -246,8 +288,6 @@ class OfficeController extends Controller
             'super' => $super,
             'existing' => $this->grantable(),
             'rows' => self::permissionRows($office, $super),
-            'categoryTree' => $super ? Category::treeFor(Auth::user()) : collect(),
-            'levels' => $users->mapWithKeys(fn ($user) => [$user->id => $this->selectedLevels($user)]),
         ]);
     }
 
@@ -272,12 +312,9 @@ class OfficeController extends Controller
             'status' => 1,
         ]);
         $user->office_id = $office->id;
+        $user->is_office_admin = Auth::user()->isSuperAdmin() && $request->boolean('is_office_admin');
         $user->save();
         $user->syncPermissions($this->granted($data, $office));
-        if (Auth::user()->isSuperAdmin()) {
-            $user->categories()->sync($this->assignedCategories($request));
-        }
-
         return back()->with(['alert-type' => 'success', 'message' => __(':name added', ['name' => $user->name])]);
     }
 
@@ -300,6 +337,11 @@ class OfficeController extends Controller
             'permissions' => 'nullable|array',
         ]);
 
+        // Only the service provider makes or unmakes an office admin.
+        if (Auth::user()->isSuperAdmin()) {
+            $user->is_office_admin = $request->boolean('is_office_admin');
+        }
+
         $user->update([
             'name' => $data['name'],
             'email' => $data['email'],
@@ -318,10 +360,6 @@ class OfficeController extends Controller
                     ->unique()->values()->all()
             );
         }
-        if (Auth::user()->isSuperAdmin()) {
-            $user->categories()->sync($this->assignedCategories($request));
-        }
-
         return back()->with(['alert-type' => 'success', 'message' => __(':name saved', ['name' => $user->name])]);
     }
 
@@ -363,7 +401,14 @@ class OfficeController extends Controller
     {
         $me = Auth::user();
 
-        return $me->isSuperAdmin() ? Permission::pluck('name') : $me->getAllPermissions()->pluck('name');
+        if ($me->isSuperAdmin()) {
+            return Permission::pluck('name');
+        }
+
+        // An office admin hands out anything their office has.
+        return $me->getAllPermissions()->pluck('name')
+            ->merge($me->is_office_admin && $me->homeOffice() ? self::adminPermissions($me->homeOffice()) : [])
+            ->unique()->values();
     }
 
     protected function allow()

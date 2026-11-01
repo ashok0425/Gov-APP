@@ -11,6 +11,10 @@
         <h3 class="mb-0">{{ $invoice->number }} @include('accounts.partials.status')</h3>
         <div>
             <a href="{{ route('accounts.invoices.print', $invoice) }}" target="_blank" class="btn btn-secondary btn-sm"><i class="fas fa-print"></i> {{ __('Print') }}</a>
+            {{-- Goods back from this sale, or back to the supplier of this purchase. --}}
+            @if (\App\Models\Office::uses('returns') && auth()->user()->can('returns:create') && (($invoice->type === 'income' && $invoice->kind === null) || $invoice->kind === 'purchase'))
+                <a href="{{ route('accounts.returns.index', ['bill' => $invoice->id, 'side' => $invoice->type === 'income' ? 'sales' : 'purchase']) }}" class="btn btn-warning btn-sm"><i class="fas fa-undo-alt"></i> {{ __('Return') }}</a>
+            @endif
             @can($invoice->type.':edit')
                 <a href="{{ route('accounts.invoices.edit', $invoice) }}" class="btn btn-primary btn-sm"><i class="far fa-edit"></i> {{ __('Edit') }}</a>
             @endcan

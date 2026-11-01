@@ -25,7 +25,6 @@
                             type="text"
                             name="title"
                             class="form-control"
-                            placeholder="{{ __('Title') }}"
                             value="{{ old('title') }}"
                             required
                         />

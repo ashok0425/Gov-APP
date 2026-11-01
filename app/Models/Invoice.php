@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\BelongsToOffice;
 use App\Support\Accounts\Allocator;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * One entry in the books. An income invoice bills a customer; an expense
@@ -14,7 +16,9 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Invoice extends Model
 {
-    use BelongsToOffice;
+    use SoftDeletes;
+
+    use Audited, BelongsToOffice;
 
     public const TYPES = ['income', 'expense'];
 
@@ -24,8 +28,11 @@ class Invoice extends Model
     /** The kinds entered on the income/expense form; salary comes from the staff screen. */
     public const FORM_KINDS = ['expense', 'purchase'];
 
+    /** Income that is not a sale of goods: commission, rent, service fees. */
+    public const INCOME_KINDS = ['other'];
+
     protected $fillable = [
-        'type', 'kind', 'sequence', 'number', 'party_id', 'minute_id', 'date', 'due_date',
+        'type', 'kind', 'sequence', 'number', 'bill_number', 'party_id', 'minute_id', 'date', 'due_date',
         'subtotal', 'discount', 'tax_percent', 'tax_amount', 'total', 'paid',
         'note', 'created_by',
     ];
@@ -47,11 +54,15 @@ class Invoice extends Model
         static::saving(function (Invoice $invoice) {
             $invoice->kind = $invoice->type === 'expense'
                 ? (in_array($invoice->kind, self::KINDS, true) ? $invoice->kind : 'expense')
-                : null;
+                : (in_array($invoice->kind, self::INCOME_KINDS, true) ? $invoice->kind : null);
         });
 
-        // Its stock moves go with it, and the stock is counted again.
+        // Its payments and stock moves go with it (marked deleted, like the
+        // bill), and the stock is counted again.
         static::deleting(function (Invoice $invoice) {
+            $invoice->payments()->get()->each->delete();
+            // Wages paid on it are owed again (the database did this when bills were wiped).
+            LabourEntry::where('invoice_id', $invoice->id)->update(['invoice_id' => null]);
             $products = StockMove::where('invoice_id', $invoice->id)->pluck('stock_product_id')->unique();
             StockMove::where('invoice_id', $invoice->id)->delete();
             StockProduct::whereIn('id', $products)->get()->each->refreshQuantity();
@@ -66,8 +77,9 @@ class Invoice extends Model
      */
     public function syncStock()
     {
+        // Worked out again from the lines: the old moves are replaced, not kept.
         $touched = StockMove::where('invoice_id', $this->id)->pluck('stock_product_id');
-        StockMove::where('invoice_id', $this->id)->delete();
+        StockMove::where('invoice_id', $this->id)->forceDelete();
 
         $sign = match (true) {
             $this->type === 'income' => -1,
@@ -180,6 +192,11 @@ class Invoice extends Model
     /** Expenses or purchases; nothing narrows when kind is empty. */
     public function scopeOfKind($query, $kind)
     {
+        // "sale": income that is a sale, not other income.
+        if ($kind === 'sale') {
+            return $query->whereNull('kind');
+        }
+
         return $query->when($kind, fn ($q) => $q->where('kind', $kind));
     }
 
@@ -187,6 +204,7 @@ class Invoice extends Model
     public static function kindLabel($type, $kind = null, $plural = false)
     {
         return match (true) {
+            $type === 'income' && $kind === 'other' => __('Other income'),
             $type === 'income' => __('Sales'),
             $kind === 'purchase' => $plural ? __('Purchases') : __('Purchase'),
             $kind === 'salary' => __('Staff salary'),
@@ -245,7 +263,8 @@ class Invoice extends Model
     public static function nextNumber($type)
     {
         $settings = InvoiceSetting::current();
-        $sequence = (int) static::where('type', $type)->max('sequence') + 1;
+        // Deleted bills keep their numbers: a number is never handed out twice.
+        $sequence = (int) static::withTrashed()->where('type', $type)->max('sequence') + 1;
 
         return [
             $sequence,

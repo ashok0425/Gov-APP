@@ -199,8 +199,8 @@ class AccountsTest extends TestCase
         $this->actingAs($this->admin);
 
         foreach ([
-            route('accounts.dashboard'),
-            route('accounts.dashboard', ['period' => 'all']),
+            route('dashboard'),
+            route('dashboard', ['period' => 'all']),
             route('accounts.categories.index', ['type' => 'income']),
             route('accounts.categories.create', ['type' => 'expense']),
             route('accounts.categories.edit', $category),
@@ -284,7 +284,9 @@ class AccountsTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $this->assertSame(['Receipt', 'Cheque'], $invoice->attachments()->pluck('name')->all());
-        Storage::disk('public')->assertMissing($bill->path);
+        // Removed from the bill, kept on disk: deletes are soft.
+        $this->assertSoftDeleted($bill);
+        Storage::disk('public')->assertExists($bill->path);
 
         $this->put(route('accounts.invoices.update', $invoice), [
             'date' => today()->toDateString(),
@@ -294,7 +296,8 @@ class AccountsTest extends TestCase
 
         $paths = $invoice->attachments()->pluck('path');
         $this->delete(route('accounts.invoices.destroy', $invoice));
-        $paths->each(fn ($path) => Storage::disk('public')->assertMissing($path));
+        $this->assertSoftDeleted($invoice);
+        $paths->each(fn ($path) => Storage::disk('public')->assertExists($path));
     }
 
     public function test_the_preview_shows_the_form_without_saving_it(): void
@@ -323,7 +326,7 @@ class AccountsTest extends TestCase
         ])->assertOk()
             ->assertSee('Shree Vidya School')
             ->assertSee('FEE-001')
-            ->assertSee('Sample Student')
+            ->assertSee('Sample Customer')
             ->assertSee('(NPR)', false);
 
         // Nothing was saved.
@@ -349,18 +352,18 @@ class AccountsTest extends TestCase
             ->assertSessionHasErrors('role');
     }
 
-    public function test_the_customer_label_follows_the_settings(): void
+    public function test_parties_are_always_customers_and_suppliers(): void
     {
+        // The names are fixed: no setting changes them.
         $this->actingAs($this->admin)->put(route('accounts.settings.update'), [
             'tab' => 'business',
             'currency' => 'Rs.',
             'customer_label' => 'Student',
-            'customer_label_plural' => 'Students',
-            'supplier_label' => 'Supplier',
-            'supplier_label_plural' => 'Suppliers',
         ])->assertSessionHasNoErrors();
 
-        $this->get(route('accounts.parties.index', ['type' => 'customer']))->assertSee('Students');
+        $this->get(route('accounts.parties.index', ['type' => 'customer']))->assertSee('Customers')->assertDontSee('Students');
+        $this->get(route('accounts.parties.index', ['type' => 'supplier']))->assertSee('Suppliers');
+        $this->get(route('accounts.settings.edit'))->assertDontSee('name="customer_label"', false);
 
         // The invoice tab saves its own fields and leaves the business ones alone.
         $this->put(route('accounts.settings.update'), [
@@ -371,7 +374,6 @@ class AccountsTest extends TestCase
 
         InvoiceSetting::forget();
         $this->assertSame('FEE-', InvoiceSetting::current()->income_prefix);
-        $this->assertSame('Student', InvoiceSetting::current()->customer_label);
     }
 
     public function test_the_demo_seeder_fills_the_books_once_and_every_screen_still_opens(): void
@@ -390,7 +392,7 @@ class AccountsTest extends TestCase
         InvoiceSetting::forget();
         $this->actingAs($this->admin);
         foreach ([
-            route('accounts.dashboard', ['period' => 'this_year']),
+            route('dashboard', ['period' => 'this_year']),
             route('accounts.invoices.index', ['type' => 'income', 'period' => 'all']),
             route('accounts.invoices.index', ['type' => 'expense', 'status' => 'overdue', 'period' => 'all']),
             route('accounts.parties.index', ['type' => 'supplier', 'role' => 'employee']),
@@ -405,10 +407,10 @@ class AccountsTest extends TestCase
     public function test_the_language_menu_switches_the_admin(): void
     {
         $this->actingAs($this->admin)
-            ->from(route('accounts.dashboard'))
+            ->from(route('dashboard'))
             ->get(route('locale.switch', 'ne'))
-            ->assertRedirect(route('accounts.dashboard'));
+            ->assertRedirect(route('dashboard'));
 
-        $this->get(route('accounts.dashboard'))->assertSee('बिक्री');
+        $this->get(route('dashboard'))->assertSee('बिक्री');
     }
 }

@@ -17,7 +17,7 @@
                 <div class="row">
                     <div class="mb-3 col-md-8">
                         <label class="form-label">{{ __('Title') }}</label>
-                        <input type="text" name="title" class="form-control" placeholder="{{ __('notification title') }}"
+                        <input type="text" name="title" class="form-control"
                                value="{{ old('title') }}" required>
                     </div>
 
@@ -30,13 +30,12 @@
                     <div class="mb-3 col-md-12">
                         <label class="form-label">{{ __('Short Description') }}</label>
                         <input type="text" name="short_description" class="form-control"
-                               placeholder="{{ __('the one line the app shows in the list') }}"
                                value="{{ old('short_description') }}">
                     </div>
 
                     <div class="mb-3 col-md-6">
                         <label class="form-label">{{ __('Link') }} <small class="text-info">{{ __('(optional)') }}</small></label>
-                        <input type="url" name="link" class="form-control" placeholder="https://..."
+                        <input type="url" name="link" class="form-control"
                                value="{{ old('link') }}">
                     </div>
 
@@ -57,8 +56,7 @@
 
                     <div class="mb-3 col-md-12 px-5">
                         <label class="form-label">{{ __('Description') }}</label>
-                        <textarea name="description" id="summernote" class="form-control"
-                                  placeholder="{{ __('notification detail') }}">{{ old('description') }}</textarea>
+                        <textarea name="description" id="summernote" class="form-control">{{ old('description') }}</textarea>
                     </div>
                 </div>
 

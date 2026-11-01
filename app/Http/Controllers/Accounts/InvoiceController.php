@@ -36,6 +36,11 @@ class InvoiceController extends Controller
             // Income answers to "income:", expenses to "expense:".
             $this->permissionGroup = $invoice instanceof Invoice ? $invoice->type : $this->pick($request->input('type'), Invoice::TYPES);
             $this->needs($this->permissionGroup);
+            // Other income is a module of its own, on the income side.
+            $kind = $invoice instanceof Invoice ? $invoice->kind : $request->input('kind');
+            if ($this->permissionGroup === 'income' && $kind === 'other') {
+                $this->needs('other_income');
+            }
 
             return $next($request);
         });
@@ -89,7 +94,7 @@ class InvoiceController extends Controller
         ]);
 
         $kind = $this->kind($request, $type);
-        $title = $type === 'income' ? __('Sales') : ($kind ? Invoice::kindLabel($type, $kind, true) : __('Expense & Purchase'));
+        $title = $type === 'income' ? ($kind === 'other' ? __('Other income') : __('Sales')) : ($kind ? Invoice::kindLabel($type, $kind, true) : __('Expense & Purchase'));
 
         return (new SimpleXlsx)
             ->sheet($title, [
@@ -112,7 +117,9 @@ class InvoiceController extends Controller
 
         $invoice = new Invoice([
             'type' => $type,
-            'kind' => $type === 'expense' ? (in_array($request->query('kind'), Invoice::FORM_KINDS, true) ? $request->query('kind') : 'expense') : null,
+            'kind' => $type === 'expense'
+                ? (in_array($request->query('kind'), Invoice::FORM_KINDS, true) ? $request->query('kind') : 'expense')
+                : (in_array($request->query('kind'), Invoice::INCOME_KINDS, true) ? $request->query('kind') : null),
             'party_id' => $request->query('party'),
             'date' => today(),
             'due_date' => $settings->default_due_days ? today()->addDays($settings->default_due_days) : null,
@@ -135,7 +142,7 @@ class InvoiceController extends Controller
 
             $invoice = new Invoice([
                 'type' => $type,
-                'kind' => in_array($request->input('kind'), Invoice::FORM_KINDS, true) ? $request->input('kind') : null,
+                'kind' => in_array($request->input('kind'), $type === 'expense' ? Invoice::FORM_KINDS : Invoice::INCOME_KINDS, true) ? $request->input('kind') : null,
                 'sequence' => $sequence,
                 'number' => $number,
                 'created_by' => Auth::id(),
@@ -285,7 +292,7 @@ class InvoiceController extends Controller
 
         // A saved line carries its id, so the payments put on it stay put.
         $lines = old('lines', $invoice->exists
-            ? $invoice->lines->map(fn ($line) => $line->only(['id', 'account_item_id', 'description', 'quantity', 'rate']))->all()
+            ? $invoice->lines->map(fn ($line) => $line->only(['id', 'account_item_id', 'description', 'quantity', 'rate', 'batch']) + ['expiry_date' => $line->expiry_date?->toDateString()])->all()
             : [['account_item_id' => null, 'description' => '', 'quantity' => 1, 'rate' => '']]);
 
         // One flat, searchable list. The category only matters to reports,
@@ -314,7 +321,7 @@ class InvoiceController extends Controller
             // Offices without categories type each line, and so does every
             // expense: items are what is sold and bought. Without parties
             // every entry is a walk-in.
-            'useItems' => Office::uses('categories') && ! ($type === 'expense' && $invoice->kind === 'expense'),
+            'useItems' => Office::uses('categories') && ! ($type === 'expense' && $invoice->kind === 'expense') && $invoice->kind !== 'other',
             'useParties' => Office::uses($this->moduleFor($type === 'expense' ? 'supplier' : 'customer')),
         ];
     }
@@ -353,6 +360,14 @@ class InvoiceController extends Controller
     /** Renames kept pictures, drops the ticked ones, stores the new ones. */
     protected function attach(Invoice $invoice, Request $request, array $data)
     {
+        // The supplier's bill, photographed: kept with the other pictures.
+        if ($file = $request->file('bill_photo')) {
+            $invoice->attachments()->create([
+                'name' => __('Bill photo').($invoice->bill_number ? ' '.$invoice->bill_number : ''),
+                'path' => $file->store('uploads/invoices', 'public'),
+            ]);
+        }
+
         $kept = $invoice->attachments()->get()->keyBy('id');
 
         foreach ($data['remove_attachments'] ?? [] as $id) {
@@ -395,6 +410,8 @@ class InvoiceController extends Controller
                 'description' => trim($line['description'] ?? '') ?: ($item?->name ?? ''),
                 'quantity' => $quantity,
                 'rate' => $rate,
+                'batch' => trim((string) ($line['batch'] ?? '')) ?: null,
+                'expiry_date' => ($line['expiry_date'] ?? null) ?: null,
                 'amount' => round($quantity * $rate, 2),
             ];
         });
@@ -406,6 +423,7 @@ class InvoiceController extends Controller
 
         return [[
             'party_id' => ($data['party_id'] ?? null) ?: null,
+            'bill_number' => trim((string) ($data['bill_number'] ?? '')) ?: null,
             'minute_id' => ($data['minute_id'] ?? null) ?: null,
             'date' => $data['date'],
             'due_date' => ($data['due_date'] ?? null) ?: null,
@@ -440,6 +458,10 @@ class InvoiceController extends Controller
             'lines.*.description' => 'nullable|string|max:255',
             'lines.*.quantity' => 'required|numeric|min:0.01',
             'lines.*.rate' => 'required|numeric|min:0',
+            'lines.*.batch' => 'nullable|string|max:60',
+            'lines.*.expiry_date' => 'nullable|date',
+            'bill_number' => 'nullable|string|max:60',
+            'bill_photo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:5120',
             'paid_now' => 'nullable|numeric|min:0',
             'payment_method' => ['nullable', Rule::in(Payment::METHODS)],
             'payment_reference' => 'nullable|string|max:100',
@@ -474,9 +496,14 @@ class InvoiceController extends Controller
     /** Expense or purchase, from ?kind=; null for income, or for both kinds at once. */
     protected function kind(Request $request, $type)
     {
-        return $type === 'expense' && in_array($request->input('kind'), Invoice::KINDS, true)
-            ? $request->input('kind')
-            : null;
+        $kind = $request->input('kind');
+
+        // Income: "sale" for sales only, "other" for other income, none for both.
+        if ($type === 'income') {
+            return in_array($kind, ['sale', ...Invoice::INCOME_KINDS], true) ? $kind : null;
+        }
+
+        return in_array($kind, Invoice::KINDS, true) ? $kind : null;
     }
 
     protected function filtered(Request $request, $type, Period $period)

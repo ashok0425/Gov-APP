@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\BelongsToOffice;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * A heading money is filed under — "Tuition fees", "Rent", "Salaries". Each
@@ -12,7 +14,9 @@ use Illuminate\Database\Eloquent\Model;
  */
 class AccountCategory extends Model
 {
-    use BelongsToOffice;
+    use SoftDeletes;
+
+    use Audited, BelongsToOffice;
 
     public const TYPES = ['income', 'expense'];
 

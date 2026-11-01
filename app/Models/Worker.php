@@ -7,6 +7,7 @@ use App\Support\Bs;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Someone on the office's staff: paid by the day for the days marked
@@ -18,6 +19,8 @@ use Illuminate\Support\Facades\DB;
  */
 class Worker extends Model
 {
+    use SoftDeletes;
+
     use BelongsToOffice;
 
     public const PAY_TYPES = ['daily', 'monthly'];

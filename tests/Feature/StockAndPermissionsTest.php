@@ -86,9 +86,9 @@ class StockAndPermissionsTest extends TestCase
         $this->assertSame(20.0, $product->fresh()->quantity);
         $this->assertSame(1, StockMove::count());
 
-        // The stock screen shows where it came from and what it's worth.
+        // The inventory screen shows the count and what it is worth at cost.
         $this->get(route('accounts.stock.index'))->assertOk()
-            ->assertSee('Bought as Rice bag')->assertSee('Sold as Rice bag')->assertSee('Worth about');
+            ->assertSee('Rice bag')->assertSee('Stock value at cost');
     }
 
     public function test_stock_products_can_be_edited_and_hand_moves_deleted(): void
@@ -141,7 +141,7 @@ class StockAndPermissionsTest extends TestCase
     {
         $mistake = Worker::create(['name' => 'Typo', 'rate' => 1, 'status' => 1]);
         $this->delete(route('accounts.labour.workers.destroy', $mistake));
-        $this->assertModelMissing($mistake);
+        $this->assertSoftDeleted($mistake);
 
         $ram = Worker::create(['name' => 'Ram', 'rate' => 800, 'status' => 1]);
         $this->post(route('accounts.labour.mark'), ['date' => today()->toDateString(), 'marks' => [$ram->id => '1']]);
@@ -184,7 +184,7 @@ class StockAndPermissionsTest extends TestCase
         // An expense has no item box; a purchase picks items and sees the stock.
         $expense = $this->get(route('accounts.invoices.create', ['type' => 'expense', 'kind' => 'expense']))->assertOk()->getContent();
         $this->assertStringNotContainsString('<select name="lines[0][account_item_id]"', $expense);
-        $this->assertStringContainsString('What for? e.g. Electricity bill', $expense);
+        $this->assertDoesNotMatchRegularExpression('/\splaceholder="/', $expense);
         $this->get(route('accounts.invoices.create', ['type' => 'expense', 'kind' => 'purchase']))->assertOk()
             ->assertSee('<select name="lines[0][account_item_id]"', false)->assertSee('Rice bag (bag) — 14 in stock');
 
@@ -194,10 +194,10 @@ class StockAndPermissionsTest extends TestCase
         $this->get(route('accounts.invoices.edit', $old))->assertOk()
             ->assertSee('name="lines[0][account_item_id]" value="'.$rice->id.'"', false);
 
-        // The items list counts the stock; Stock has left the menu but opens from there.
+        // The items list counts the stock; Inventory has its own menu entry.
         $list = $this->get(route('accounts.items.index', ['type' => 'expense']))->assertOk()->assertSee('In stock')->assertDontSee('Stock moves');
         $this->assertMatchesRegularExpression('/<strong class="text-success">14<\/strong>/', $list->getContent());
-        $this->assertDoesNotMatchRegularExpression('/sidebar-link[^>]*href="[^"]*accounts\/stock"/', $list->getContent());
+        $this->assertMatchesRegularExpression('/sidebar-link[^>]*href="[^"]*accounts\/stock"/', $list->getContent());
     }
 
     public function test_stock_comes_with_the_items_not_as_a_module_of_its_own(): void

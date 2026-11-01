@@ -10,7 +10,10 @@ use App\Models\Worker;
 use App\Models\Office;
 use App\Models\Party;
 use App\Models\RegisterEntry;
+use App\Models\StockProduct;
 use App\Support\Accounts\Funds;
+use App\Support\Accounts\Ledger;
+use App\Support\Accounts\Stock;
 use App\Support\Accounts\Period;
 use App\Support\Accounts\Report;
 use Illuminate\Http\Request;
@@ -20,10 +23,17 @@ class DashboardController extends Controller
 {
     use GuardsAccounts;
 
+    /** The dashboard lives at /dashboard now; the old address leads there. */
     public function index(Request $request)
     {
         $this->allow('view');
 
+        return redirect()->route('dashboard', $request->query());
+    }
+
+    /** Everything the dashboard shows of the books. */
+    public function data(Request $request)
+    {
         $period = Period::fromRequest($request);
         $report = new Report($period);
 
@@ -37,7 +47,7 @@ class DashboardController extends Controller
 
         $overdue = Invoice::with('party')->withStatus('overdue')->orderBy('due_date')->limit(6)->get();
 
-        return view('accounts.dashboard', [
+        return $this->today() + [
             'period' => $period,
             'summary' => $report->summary(),
             'outstanding' => Report::outstanding(),
@@ -49,7 +59,23 @@ class DashboardController extends Controller
             'overdue' => $overdue,
             'watch' => $this->watch(),
             'funds' => Office::uses('funds') ? Funds::forPeriod($period) : null,
-        ]);
+        ];
+    }
+
+    /** Today at a glance: sales, purchases, gross profit, credit out, and stock to watch. */
+    protected function today()
+    {
+        $today = today()->toDateString();
+        $stock = Office::uses('inventory') ? StockProduct::orderBy('name')->get() : collect();
+
+        return [
+            'todaySales' => (float) Invoice::ofType('income')->ofKind('sale')->whereDate('date', $today)->sum('total'),
+            'todayPurchase' => (float) Invoice::ofType('expense')->ofKind('purchase')->whereDate('date', $today)->sum('total'),
+            'todayGross' => (new Ledger)->profitLoss(Period::make('today'))['gross'],
+            // Low or out of stock first, then the rest as room allows.
+            'stockAlerts' => $stock->sortBy(fn ($p) => [Stock::status($p) === 'ok' ? 1 : 0, $p->quantity])->take(5)->values(),
+            'expiringCount' => Office::uses('inventory') ? Stock::expiring(30)->count() : 0,
+        ];
     }
 
     /**

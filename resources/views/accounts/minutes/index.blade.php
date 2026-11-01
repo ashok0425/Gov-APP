@@ -1,43 +1,18 @@
 @extends('layout.master')
 @section('main-content')
 <div class="container-fluid p-0">
-    <div class="row">
+    <div class="d-flex justify-content-end mb-2">
         @can('minutes:create')
-        <div class="col-lg-4">
-            <div class="card">
-                <div class="card-header bg-dark"><h5 class="card-title text-white mb-0">{{ __('New decision') }}</h5></div>
-                <div class="card-body">
-                    <form method="POST" action="{{ route('accounts.minutes.store') }}">
-                        @csrf
-                        <div class="row">
-                            <div class="col-6 mb-3">
-                                <label class="form-label">{{ __('Decision no.') }}</label>
-                                <input type="text" name="number" class="form-control" required value="{{ old('number') }}" placeholder="{{ __('e.g. 6') }}">
-                            </div>
-                            <div class="col-6 mb-3">
-                                <label class="form-label">{{ __('Date') }}</label>
-                                <x-bs-date name="date" :value="old('date', today())" required />
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Subject') }}</label>
-                            <input type="text" name="title" class="form-control" required value="{{ old('title') }}">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Summary') }} <small class="text-info">({{ __('optional') }})</small></label>
-                            <textarea name="summary" rows="3" class="form-control">{{ old('summary') }}</textarea>
-                        </div>
-                        <button class="btn btn-primary btn-block">{{ __('Save to minute book') }}</button>
-                    </form>
-                </div>
-            </div>
-        </div>
+            <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#addMinuteModal"><i class="fas fa-plus"></i> {{ __('New decision') }}</button>
         @endcan
+    </div>
+    <div class="row">
+        
         <div class="col-lg">
             <div class="card">
                 <div class="card-header d-flex flex-wrap justify-content-between align-items-center" style="gap:6px">
                     <h5 class="card-title mb-0"><i class="fas fa-book"></i> {{ __('Minute book') }}</h5>
-                    <form method="GET"><input type="search" name="q" class="form-control form-control-sm" value="{{ request('q') }}" placeholder="{{ __('Search') }}"></form>
+                    <form method="GET"><input type="search" name="q" class="form-control form-control-sm" value="{{ request('q') }}"></form>
                 </div>
                 <div class="card-body">
                     <p class="text-muted small">{{ __('Record each decision here once; income, expenses, wages and registers can then point to the decision behind them.') }}</p>
@@ -82,4 +57,32 @@
         </div>
     </div>
 </div>
+
+@can('minutes:create')
+<x-acc-modal id="addMinuteModal" :title="__('New decision')" size="modal-lg">
+<form method="POST" action="{{ route('accounts.minutes.store') }}">
+                        @csrf
+                        <input type="hidden" name="_modal" value="addMinuteModal">
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <label class="form-label">{{ __('Decision no.') }}</label>
+                                <input type="text" name="number" class="form-control" required value="{{ old('number') }}">
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label">{{ __('Date') }}</label>
+                                <x-bs-date name="date" :value="old('date', today())" required />
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Subject') }}</label>
+                            <input type="text" name="title" class="form-control" required value="{{ old('title') }}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Summary') }} <small class="text-info">({{ __('optional') }})</small></label>
+                            <textarea name="summary" rows="3" class="form-control">{{ old('summary') }}</textarea>
+                        </div>
+                        <button class="btn btn-primary btn-block">{{ __('Save to minute book') }}</button>
+                    </form>
+</x-acc-modal>
+@endcan
 @endsection

@@ -10,12 +10,13 @@ class InvoiceLine extends Model
     use BelongsToOffice;
 
     protected $fillable = [
-        'account_item_id', 'account_category_id', 'description', 'quantity', 'rate', 'amount',
+        'account_item_id', 'account_category_id', 'description', 'quantity', 'rate', 'batch', 'expiry_date', 'amount',
         'payable', 'paid',
     ];
 
     protected $casts = [
         'quantity' => 'float',
+        'expiry_date' => 'date',
         'rate' => 'float',
         'amount' => 'float',
         'payable' => 'float',

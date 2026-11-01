@@ -7,7 +7,7 @@
             <div>
                 <a href="{{ route('accounts.items.index', ['type' => $type]) }}" class="btn btn-light btn-sm">{{ __('Items') }}</a>
                 @can('items:create')
-                    <a href="{{ route('accounts.categories.create', ['type' => $type]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('Add Category') }}</a>
+                    <button type="button" class="btn btn-info btn-sm" data-toggle="modal" data-target="#addCategoryModal"><i class="fas fa-plus"></i> {{ __('Add Category') }}</button>
                 @endcan
             </div>
         </div>
@@ -62,4 +62,19 @@
         </div>
     </div>
 </div>
+
+@can('items:create')
+<x-acc-modal id="addCategoryModal" :title="$type === 'income' ? __('Add Sales Category') : __('Add Purchase Category')" :action="route('accounts.categories.store')">
+    <input type="hidden" name="type" value="{{ $type }}">
+    <input type="hidden" name="status" value="1">
+    <div class="mb-3">
+        <label class="form-label">{{ __('Name') }}</label>
+        <input type="text" name="name" class="form-control" required maxlength="255" value="{{ old('name') }}">
+    </div>
+    <div class="mb-1">
+        <label class="form-label">{{ __('Description') }} <small class="text-info">({{ __('optional') }})</small></label>
+        <input type="text" name="description" class="form-control" maxlength="255" value="{{ old('description') }}">
+    </div>
+</x-acc-modal>
+@endcan
 @endsection

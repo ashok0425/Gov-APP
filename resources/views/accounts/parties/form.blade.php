@@ -57,6 +57,13 @@
                         {{ $party->type === 'customer' ? __('Already owed by them before these books began. Negative for an advance.') : __('Already owed to them before these books began. Negative for an advance.') }}
                     </small>
                 </div>
+                @if ($party->type === 'customer')
+                <div class="mb-3 col-md-4">
+                    <label class="form-label">{{ __('Credit limit') }}</label>
+                    <input type="number" step="0.01" min="0" name="credit_limit" class="form-control" value="{{ old('credit_limit', $party->credit_limit) }}">
+                    <small class="text-muted">{{ __('Most they may owe. Empty for no limit.') }}</small>
+                </div>
+                @endif
                 <div class="mb-3 col-md-9">
                     <label class="form-label">{{ __('Note') }}</label>
                     <textarea name="note" class="form-control" rows="2">{{ old('note', $party->note) }}</textarea>

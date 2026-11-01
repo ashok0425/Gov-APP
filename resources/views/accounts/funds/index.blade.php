@@ -53,7 +53,7 @@
                         @method('PUT')
                         @foreach ($rows as $i => $row)
                             <div class="row mb-2">
-                                <div class="col-8"><input type="text" name="funds[{{ $i }}][name]" class="form-control" value="{{ $row['name'] }}" placeholder="{{ __('e.g. Forest development fund') }}"></div>
+                                <div class="col-8"><input type="text" name="funds[{{ $i }}][name]" class="form-control" value="{{ $row['name'] }}"></div>
                                 <div class="col-4">
                                     <div class="input-group">
                                         <input type="number" step="0.01" min="0" max="100" name="funds[{{ $i }}][percent]" class="form-control" value="{{ $row['percent'] }}">

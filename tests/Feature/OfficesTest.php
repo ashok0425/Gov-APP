@@ -170,7 +170,9 @@ class OfficesTest extends TestCase
         ])->assertSessionHasNoErrors();
         $this->assertEqualsCanonicalizing(['advances:view', 'post:create'], $helper->fresh()->getPermissionNames()->all());
 
-        // Only what they hold: a staff manager without settings cannot give settings.
+        // Only what they hold: a staff manager (not the office admin, who has
+        // everything) without settings cannot give settings.
+        $ranger->forceFill(['is_office_admin' => false])->save();
         $ranger->revokePermissionTo('settings:edit');
         $this->signIn($ranger->fresh())->put(route('offices.users.update', [$forest, $helper]), [
             'name' => 'Clerk', 'email' => 'fclerk@example.com', 'phone' => '9825555555', 'status' => 1,
@@ -205,7 +207,7 @@ class OfficesTest extends TestCase
 
         $this->post('/login', ['email' => $ranger->email, 'password' => 'secret123'])->assertRedirect(route('dashboard'));
         $this->assertAuthenticatedAs($ranger);
-        $this->get(route('accounts.dashboard'))->assertOk();
+        $this->get(route('dashboard'))->assertOk();
     }
 
     public function test_an_office_s_logins_are_managed_from_the_office(): void
@@ -222,8 +224,8 @@ class OfficesTest extends TestCase
 
         $accountant = User::where('email', 'acc@example.com')->firstOrFail();
         $this->assertSame($forest->id, $accountant->office_id);
-        // Website permissions can be given; nothing outside the grid can.
-        $this->assertEqualsCanonicalizing(['accounts:view', 'post:create', 'cms:edit'], $accountant->getPermissionNames()->all());
+        // Only the office's own rows: the website is handed out from the Employee screen.
+        $this->assertEqualsCanonicalizing(['accounts:view'], $accountant->getPermissionNames()->all());
 
         // Switched off, with one more permission and a new password.
         $this->put(route('offices.users.update', [$forest, $accountant]), [
@@ -265,7 +267,7 @@ class OfficesTest extends TestCase
         $this->post(route('accounts.labour.workers.store'), ['name' => 'Gita', 'pay_type' => 'monthly', 'rate' => 20000])->assertSessionHasNoErrors();
         $this->get(route('accounts.invoices.index', ['type' => 'income']))->assertForbidden();
         $this->get(route('accounts.stock.index'))->assertForbidden();
-        $this->get(route('accounts.dashboard'))->assertForbidden();
+        $this->get(route('dashboard'))->assertOk()->assertDontSee('Business dashboard');
         $this->get(route('accounts.settings.edit'))->assertForbidden();
 
         // The menu offers what they may open, and only that.
@@ -309,7 +311,7 @@ class OfficesTest extends TestCase
         $this->signIn($this->root)->get(route('offices.users', $ward))->assertOk()
             ->assertSee('value="income:create"', false)
             ->assertDontSee('value="labour:view"', false)
-            ->assertSee('value="post:create"', false);
+            ->assertDontSee('value="post:create"', false); // website posts are a module of their own, off here
 
         // Ticked anyway, a part the office does not use is not given.
         $this->post(route('offices.users.store', $ward), [
@@ -323,10 +325,10 @@ class OfficesTest extends TestCase
     {
         [$forest] = $this->office('Forest Group');
 
-        $this->signIn($this->root)->get(route('accounts.dashboard'))->assertRedirect(route('offices.index'));
+        $this->signIn($this->root)->get(route('dashboard'))->assertOk()->assertSee('No office open');
 
-        $this->post(route('offices.open', $forest))->assertRedirect(route('accounts.dashboard'));
-        $this->get(route('accounts.dashboard'))->assertOk();
+        $this->post(route('offices.open', $forest))->assertRedirect(route('dashboard'));
+        $this->get(route('dashboard'))->assertOk();
         $this->get(route('offices.index'))->assertOk()->assertSee('Forest Group');
     }
 
@@ -352,7 +354,7 @@ class OfficesTest extends TestCase
         // Expenses only: income is not there at all.
         [, $keeper] = $this->office('Store', ['expense']);
         $this->signIn($keeper)->get(route('accounts.invoices.index', ['type' => 'income']))->assertNotFound();
-        $this->get(route('accounts.dashboard'))->assertOk()->assertDontSee(route('accounts.invoices.create', ['type' => 'income']), false);
+        $this->get(route('dashboard'))->assertOk()->assertDontSee(route('accounts.invoices.create', ['type' => 'income']), false);
     }
 
     public function test_a_bill_can_be_paid_item_by_item(): void

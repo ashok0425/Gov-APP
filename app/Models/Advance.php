@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToOffice;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Money out on trust: an advance handed to a worker or contractor, or a
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Advance extends Model
 {
+    use SoftDeletes;
+
     use BelongsToOffice;
 
     public const KINDS = ['advance' => 'Advance paid', 'deposit' => 'Deposit held'];

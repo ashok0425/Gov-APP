@@ -37,16 +37,15 @@
                 </div>
                 <div class="mb-3 col-md-8">
                     <label class="form-label">{{ __('Item name') }}</label>
-                    <input type="text" name="name" class="form-control" required value="{{ old('name', $item->name) }}"
-                           placeholder="{{ $type === 'income' ? __('e.g. Grade 5 monthly fee') : __('e.g. Electricity bill') }}">
+                    <input type="text" name="name" class="form-control" required value="{{ old('name', $item->name) }}">
                 </div>
                 <div class="mb-3 col-6 col-md-3">
                     <label class="form-label">{{ __('Default rate') }}</label>
-                    <input type="number" step="0.01" min="0" name="rate" class="form-control" value="{{ old('rate', $item->exists ? $item->rate : '') }}" placeholder="0.00">
+                    <input type="number" step="0.01" min="0" name="rate" class="form-control" value="{{ old('rate', $item->exists ? $item->rate : '') }}">
                 </div>
                 <div class="mb-3 col-6 col-md-2">
                     <label class="form-label">{{ __('Unit') }}</label>
-                    <input type="text" name="unit" class="form-control" value="{{ old('unit', $item->unit) }}" placeholder="{{ __('pcs, month…') }}">
+                    <input type="text" name="unit" class="form-control" value="{{ old('unit', $item->unit) }}">
                 </div>
                 <div class="mb-3 col-md-2">
                     <label class="form-label">{{ __('Status') }}</label>

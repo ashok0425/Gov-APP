@@ -1,8 +1,7 @@
 @php
     // Which entry the page belongs to. The category create and edit screens
     // live under /categories whatever level they work on, so that highlight
-    // follows the level rather than the URL: the ?level / ?parent of a
-    // create, or the record itself on an edit.
+    // follows the level rather than the URL.
     $menuLevel = null;
 
     if (Request::is('subcategories', 'subcategories/*')) {
@@ -22,228 +21,184 @@
         $menuLevel = 1;
     }
 
-    // Income and expense share one invoices screen, customers and suppliers
-    // one parties screen, so those tabs follow ?type — or the record open.
+    // Sales, other income, expenses and purchases share one invoices screen;
+    // ?type and ?kind — or the record open — say which entry is lit.
     $acctInvoice = request()->route('invoice');
-    $acctParty = request()->route('party');
-    $acctType = $acctInvoice instanceof \App\Models\Invoice ? $acctInvoice->type
-        : ($acctParty instanceof \App\Models\Party ? $acctParty->type : request('type'));
-    // Expenses and purchases are two entries over the same screen.
+    $acctType = $acctInvoice instanceof \App\Models\Invoice ? $acctInvoice->type : request('type');
     $acctKind = $acctInvoice instanceof \App\Models\Invoice ? $acctInvoice->kind : request('kind');
+    $onInvoices = Request::is('accounts/invoices*');
+
+    $acctItem = request()->route('item');
+    $itemsType = $acctItem instanceof \App\Models\AccountItem ? $acctItem->category?->type : request('type');
+    $onItems = Request::is('accounts/items*', 'accounts/categories*');
 
     // The office whose books are open, and the parts of them it uses.
     $office = \App\Models\Office::current();
+    $user = Auth::user();
     $uses = fn ($module) => (bool) $office?->hasModule($module);
-    $sees = fn ($module, $group) => $uses($module) && Auth::user()->can("{$group}:view");
+    $sees = fn ($module, $group) => $uses($module) && $user->can("{$group}:view");
 
-    // A group starts open when the page is one of its entries.
-    $open = [
-        'accounts' => Request::is('accounts', 'accounts/*', 'offices', 'offices/*'),
-        'menu' => $menuLevel !== null || Request::is('organizations', 'organizations/*'),
-        'posts' => Request::is('posts', 'posts/*'),
-        'media' => Request::is('banners', 'banners/*', 'attachments', 'attachments/*'),
-        'general' => Request::is('notices', 'notices/*', 'pages', 'pages/*', 'cms', 'cms/*', 'manage-access', 'manage-access/*'),
-    ];
+    $brand = $office?->name ?? cms('meta_title');
 @endphp
 
-<nav id="sidebar" class="sidebar" style="overflow-y: visible !important">
+<nav id="sidebar" class="sidebar ledger-sidebar">
     <div class="sidebar-content js-simplebar">
-        <a class="sidebar-brand" href="{{ route('dashboard') }}">
-            <span class="align-middle">
-                <img src="{{ getImage(cms()->logo) }}" alt="" width="40" height="40" />
+        <a class="ledger-brand" href="{{ route('dashboard') }}">
+            <span class="ledger-brandmark">
+                @if (cms()->logo)
+                    <img src="{{ getImage(cms()->logo) }}" alt="">
+                @else
+                    {{ mb_strtoupper(mb_substr($brand ?: 'A', 0, 1)) }}
+                @endif
+            </span>
+            <span class="ledger-brandtext">
+                <strong>{{ $brand }}</strong>
+                <small>{{ __('Universal Business Ledger') }}</small>
             </span>
         </a>
 
         <ul class="sidebar-nav">
-            <li class="sidebar-item">
-                <a class="sidebar-link {{ Request::is('dashboard', 'dashboard/*') ? 'text-light' : '' }}" href="{{ route('dashboard') }}">
-                    <i class="fas fa-th"></i>
-                    <span class="align-middle">{{ __('Dashboard') }}</span>
-                </a>
-            </li>
+            @php ob_start(); @endphp
+            <li class="sidebar-header">{{ __('Main menu') }}</li>
+            @include('layout.nav-link', ['on' => Request::is('dashboard', 'accounts'), 'href' => route('dashboard'), 'icon' => 'fas fa-th-large', 'label' => __('Dashboard')])
 
-            {{-- Each group is a toggle over its own list; the [data-toggle]
-                 script in the master layout opens and closes it. --}}
+            @if ($office)
+                @if ($sees('pos', 'pos'))
+                    @include('layout.nav-link', ['on' => Request::is('accounts/pos*'), 'href' => route('accounts.pos.index'), 'icon' => 'fas fa-cash-register', 'label' => __('POS / Sales bill')])
+                @endif
+                @if ($sees('income', 'income'))
+                    @include('layout.nav-link', ['on' => $onInvoices && $acctType === 'income' && $acctKind !== 'other', 'href' => route('accounts.invoices.index', ['type' => 'income', 'kind' => 'sale']), 'icon' => 'fas fa-arrow-up', 'label' => __('Sales')])
+                @endif
+                @if ($sees('expense', 'expense'))
+                    @include('layout.nav-link', ['on' => $onInvoices && $acctType === 'expense' && $acctKind === 'purchase', 'href' => route('accounts.invoices.index', ['type' => 'expense', 'kind' => 'purchase']), 'icon' => 'fas fa-arrow-down', 'label' => __('Purchases')])
+                @endif
+                @if ($sees('inventory', 'stock'))
+                    @include('layout.nav-link', ['on' => Request::is('accounts/products*'), 'href' => route('accounts.products.index'), 'icon' => 'fas fa-box', 'label' => __('Products')])
+                    @include('layout.nav-link', ['on' => Request::is('accounts/stock*'), 'href' => route('accounts.stock.index'), 'icon' => 'fas fa-warehouse', 'label' => __('Inventory / Stock')])
+                @endif
+                @php
+                    $acctParty = request()->route('party');
+                    $partyType = $acctParty instanceof \App\Models\Party ? $acctParty->type : request('type');
+                    $onParties = Request::is('accounts/parties*');
+                @endphp
+                @if ($sees('customers', 'customers'))
+                    @include('layout.nav-link', ['on' => $onParties && $partyType !== 'supplier', 'href' => route('accounts.parties.index', ['type' => 'customer']), 'icon' => 'fas fa-user-friends', 'label' => \App\Models\Party::label('customer', true)])
+                @endif
+                @if ($sees('payees', 'payees'))
+                    @include('layout.nav-link', ['on' => $onParties && $partyType === 'supplier', 'href' => route('accounts.parties.index', ['type' => 'supplier']), 'icon' => 'fas fa-truck', 'label' => \App\Models\Party::label('supplier', true)])
+                @endif
+                @if ($sees('returns', 'returns'))
+                    @include('layout.nav-link', ['on' => Request::is('accounts/returns*'), 'href' => route('accounts.returns.index'), 'icon' => 'fas fa-undo-alt', 'label' => __('Returns')])
+                @endif
 
-            @canAny(\App\Support\Accounts\Permissions::names()->all())
-            <li class="sidebar-item nav-group">
-                <a class="sidebar-link nav-group-toggle {{ $open['accounts'] ? 'is-open' : '' }}" href="javascript:void(0)" data-toggle="nav-accounts">
-                    <i class="fas fa-wallet"></i>
-                    <span class="align-middle">{{ __('Accounts') }}</span>
-                    <i class="fas fa-chevron-down toggle-icon {{ $open['accounts'] ? 'rotate-180' : '' }}"></i>
-                </a>
-                <ul id="nav-accounts" class="nav-sub {{ $open['accounts'] ? 'd-block' : 'd-none' }}">
-                    {{-- A super admin picks the office to work in; its name
-                         stands here while one is open. --}}
-                    @if (Auth::user()->isSuperAdmin())
-                    <li><a class="sidebar-link {{ Request::is('offices*') ? 'text-light' : '' }}" href="{{ route('offices.index') }}">
-                        <i class="fas fa-building"></i><span>{{ $office ? $office->name : __('Offices') }}</span></a></li>
+                <li class="sidebar-header">{{ __('Accounting') }}</li>
+                @if ($sees('other_income', 'income'))
+                    @include('layout.nav-link', ['on' => $onInvoices && $acctType === 'income' && $acctKind === 'other', 'href' => route('accounts.invoices.index', ['type' => 'income', 'kind' => 'other']), 'icon' => 'fas fa-plus', 'label' => __('Income')])
+                @endif
+                @if ($sees('expense', 'expense'))
+                    @include('layout.nav-link', ['on' => $onInvoices && $acctType === 'expense' && $acctKind !== 'purchase', 'href' => route('accounts.invoices.index', ['type' => 'expense', 'kind' => 'expense']), 'icon' => 'fas fa-minus', 'label' => __('Expenses')])
+                @endif
+                @if ($sees('vouchers', 'vouchers'))
+                    @include('layout.nav-link', ['on' => Request::is('accounts/vouchers*'), 'href' => route('accounts.vouchers.index'), 'icon' => 'fas fa-file-invoice', 'label' => __('Vouchers')])
+                @endif
+                @if ($sees('ledger', 'ledger'))
+                    @include('layout.nav-link', ['on' => Request::is('accounts/ledger*'), 'href' => route('accounts.ledger.index'), 'icon' => 'fas fa-book-open', 'label' => __('Ledger & accounts')])
+                @endif
+                @if ($sees('cash_bank', 'cash'))
+                    @include('layout.nav-link', ['on' => Request::is('accounts/cash*'), 'href' => route('accounts.cash.index'), 'icon' => 'fas fa-university', 'label' => __('Cash & bank')])
+                @endif
+                @if ($sees('receivables', 'receivables'))
+                    @if ($uses('income'))
+                        @include('layout.nav-link', ['on' => Request::is('accounts/receivables') && request('side') !== 'payable', 'href' => route('accounts.receivables.index', ['side' => 'receivable']), 'icon' => 'fas fa-hand-holding-usd', 'label' => __('Receivables')])
                     @endif
-                    @if ($office)
-                    {{-- Each entry: the office uses that part, and this login may see it. --}}
-                    @can('accounts:view')
-                    <li><a class="sidebar-link {{ Request::is('accounts') ? 'text-light' : '' }}" href="{{ route('accounts.dashboard') }}">
-                        <i class="fas fa-chart-pie"></i><span>{{ __('Overview') }}</span></a></li>
-                    @endcan
-                    @if ($sees('income', 'income'))
-                    <li><a class="sidebar-link {{ Request::is('accounts/invoices*') && $acctType !== 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.invoices.index', ['type' => 'income']) }}">
-                        <i class="fas fa-arrow-circle-down"></i><span>{{ __('Sales') }}</span></a></li>
+                    @if ($uses('expense'))
+                        @include('layout.nav-link', ['on' => Request::is('accounts/receivables') && request('side') === 'payable', 'href' => route('accounts.receivables.index', ['side' => 'payable']), 'icon' => 'fas fa-file-invoice-dollar', 'label' => __('Payables')])
                     @endif
-                    @if ($sees('expense', 'expense'))
-                    <li><a class="sidebar-link {{ Request::is('accounts/invoices*') && $acctType === 'expense' && $acctKind !== 'purchase' ? 'text-light' : '' }}" href="{{ route('accounts.invoices.index', ['type' => 'expense', 'kind' => 'expense']) }}">
-                        <i class="fas fa-arrow-circle-up"></i><span>{{ __('Expenses') }}</span></a></li>
-                    <li><a class="sidebar-link {{ Request::is('accounts/invoices*') && $acctType === 'expense' && $acctKind === 'purchase' ? 'text-light' : '' }}" href="{{ route('accounts.invoices.index', ['type' => 'expense', 'kind' => 'purchase']) }}">
-                        <i class="fas fa-shopping-cart"></i><span>{{ __('Purchases') }}</span></a></li>
-                    @endif
-                    @if ($uses('income') && $sees('customers', 'customers'))
-                    <li><a class="sidebar-link {{ Request::is('accounts/parties*') && $acctType !== 'supplier' ? 'text-light' : '' }}" href="{{ route('accounts.parties.index', ['type' => 'customer']) }}">
-                        <i class="fas fa-user-graduate"></i><span>{{ \App\Models\Party::label('customer', true) }}</span></a></li>
-                    @endif
-                    @if ($uses('expense') && $sees('payees', 'payees'))
-                    <li><a class="sidebar-link {{ Request::is('accounts/parties*') && $acctType === 'supplier' ? 'text-light' : '' }}" href="{{ route('accounts.parties.index', ['type' => 'supplier']) }}">
-                        <i class="fas fa-people-carry"></i><span>{{ \App\Models\Party::label('supplier', true) }}</span></a></li>
-                    @endif
-                    {{-- Sales items and expense & purchase items, one entry each;
-                         categories open from a button on each. --}}
-                    @if ($sees('categories', 'items'))
-                        @php
-                            $acctItem = request()->route('item');
-                            $itemsType = $acctItem instanceof \App\Models\AccountItem ? $acctItem->category?->type : request('type');
-                            $onItems = Request::is('accounts/items*', 'accounts/categories*');
-                        @endphp
-                        @if ($uses('income'))
-                        <li><a class="sidebar-link {{ $onItems && $itemsType !== 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => 'income']) }}">
-                            <i class="fas fa-tags"></i><span>{{ __('Sales items') }}</span></a></li>
-                        @endif
-                        @if ($uses('expense'))
-                        <li><a class="sidebar-link {{ $onItems && $itemsType === 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => 'expense']) }}">
-                            <i class="fas fa-boxes"></i><span>{{ __('Purchase items') }}</span></a></li>
-                        @endif
-                    @endif
-                    {{-- The registers kept beside the cash book. --}}
-                    @foreach ([
+                @endif
+                @if ($sees('reports', 'reports'))
+                    @include('layout.nav-link', ['on' => Request::is('accounts/reports*'), 'href' => route('accounts.reports.hub'), 'icon' => 'fas fa-chart-bar', 'label' => __('Reports')])
+                @endif
+
+                {{-- The office registers kept beside the books. --}}
+                @php
+                    $registers = collect([
                         'member_dues' => ['dues', 'fas fa-hand-holding-usd', 'Member dues'],
                         'labour' => ['labour', 'fas fa-user-tie', 'Staff & salary'],
                         'advances' => ['advances', 'fas fa-exchange-alt', 'Advances & deposits'],
                         'registers' => ['registers', 'fas fa-clipboard-check', 'Irregularities & assets'],
                         'funds' => ['funds', 'fas fa-percentage', 'Fund split'],
                         'minutes' => ['minutes', 'fas fa-book', 'Minute book'],
-                    ] as $module => [$path, $icon, $label])
-                        @if ($sees($module, $path))
-                        <li><a class="sidebar-link {{ Request::is("accounts/{$path}*") ? 'text-light' : '' }}" href="{{ route("accounts.{$path}.index") }}">
-                            <i class="{{ $icon }}"></i><span>{{ __($label) }}</span></a></li>
-                        @endif
+                    ])->filter(fn ($entry, $module) => $sees($module, $entry[0]));
+                    $showItems = $sees('categories', 'items');
+                @endphp
+                @if ($registers->isNotEmpty() || $showItems)
+                    <li class="sidebar-header">{{ __('Office registers') }}</li>
+                    @if ($showItems && $uses('income'))
+                        @include('layout.nav-link', ['on' => $onItems && $itemsType !== 'expense', 'href' => route('accounts.items.index', ['type' => 'income']), 'icon' => 'fas fa-tags', 'label' => __('Sales items')])
+                    @endif
+                    @if ($showItems && $uses('expense'))
+                        @include('layout.nav-link', ['on' => $onItems && $itemsType === 'expense', 'href' => route('accounts.items.index', ['type' => 'expense']), 'icon' => 'fas fa-boxes', 'label' => __('Purchase items')])
+                    @endif
+                    @foreach ($registers as $module => [$path, $icon, $label])
+                        @include('layout.nav-link', ['on' => Request::is("accounts/{$path}*"), 'href' => route("accounts.{$path}.index"), 'icon' => $icon, 'label' => __($label)])
                     @endforeach
-                    @if ($sees('reports', 'reports'))
-                    <li><a class="sidebar-link {{ Request::is('accounts/reports*') ? 'text-light' : '' }}" href="{{ route('accounts.reports.index') }}">
-                        <i class="fas fa-file-excel"></i><span>{{ __('Reports') }}</span></a></li>
-                    @endif
-                    @can('settings:edit')
-                    <li><a class="sidebar-link {{ Request::is('accounts/settings*') ? 'text-light' : '' }}" href="{{ route('accounts.settings.edit') }}">
-                        <i class="fas fa-cog"></i><span>{{ __('Settings') }}</span></a></li>
-                    @endcan
-                    @endif
-                </ul>
-            </li>
-            @endcanAny
+                @endif
+            @endif
 
-            {{-- The menu tree has a group of its own; posts are what gets
-                 filed into it. --}}
-            @canAny(['organization:view', 'category:view', 'subcategory:view'])
-            <li class="sidebar-item nav-group">
-                <a class="sidebar-link nav-group-toggle {{ $open['menu'] ? 'is-open' : '' }}" href="javascript:void(0)" data-toggle="nav-menu">
-                    <i class="fas fa-sitemap"></i>
-                    <span class="align-middle">{{ __('Manage Category') }}</span>
-                    <i class="fas fa-chevron-down toggle-icon {{ $open['menu'] ? 'rotate-180' : '' }}"></i>
-                </a>
-                <ul id="nav-menu" class="nav-sub {{ $open['menu'] ? 'd-block' : 'd-none' }}">
-                    @can('organization:view')
-                    <li><a class="sidebar-link {{ Request::is('organizations', 'organizations/*') ? 'text-light' : '' }}" href="{{ route('organizations.index') }}">
-                        <i class="fas fa-building"></i><span>{{ __('Organization') }}</span></a></li>
-                    @endcan
-                    @can('category:view')
-                    <li><a class="sidebar-link {{ $menuLevel === 1 ? 'text-light' : '' }}" href="{{ route('categories.index') }}">
-                        <i class="fas fa-shopping-cart"></i><span>{{ __('Category') }}</span></a></li>
-                    @endcan
-                    @can('subcategory:view')
-                    <li><a class="sidebar-link {{ $menuLevel === 2 ? 'text-light' : '' }}" href="{{ route('subcategories.index') }}">
-                        <i class="fas fa-sitemap"></i><span>{{ __('Subcategory') }}</span></a></li>
-                    <li><a class="sidebar-link {{ $menuLevel === 3 ? 'text-light' : '' }}" href="{{ route('childcategories.index') }}">
-                        <i class="fas fa-stream"></i><span>{{ __('Child Category') }}</span></a></li>
-                    <li><a class="sidebar-link {{ $menuLevel === 4 ? 'text-light' : '' }}" href="{{ route('grandchildcategories.index') }}">
-                        <i class="fas fa-code-branch"></i><span>{{ __('Grandchild Category') }}</span></a></li>
-                    @endcan
-                </ul>
-            </li>
-            @endcanAny
+            <li class="sidebar-header">{{ __('System') }}</li>
+            @if ($user->isSuperAdmin())
+                @include('layout.nav-link', ['on' => Request::is('offices*'), 'href' => route('offices.index'), 'icon' => 'fas fa-building', 'label' => $office ? $office->name : __('Offices')])
+            @endif
+            @if ($office && $user->can('settings:edit'))
+                @include('layout.nav-link', ['on' => Request::is('accounts/settings*'), 'href' => route('accounts.settings.edit'), 'icon' => 'fas fa-cog', 'label' => __('Organization setup')])
+            @endif
+            @if ($office && $sees('audit', 'audit'))
+                @include('layout.nav-link', ['on' => Request::is('accounts/audit*'), 'href' => route('accounts.audit.index'), 'icon' => 'fas fa-history', 'label' => __('Audit trail')])
+            @endif
+            @if ($user->isSuperAdmin())
+                @include('layout.nav-link', ['on' => Request::is('backups*'), 'href' => route('backups.index'), 'icon' => 'fas fa-database', 'label' => __('Database backup')])
+            @endif
+            @can('user:view')
+                @include('layout.nav-link', ['on' => Request::is('manage-access', 'manage-access/*'), 'href' => route('access.index'), 'icon' => 'fas fa-users', 'label' => __('Employee')])
+            @endcan
 
-            @canAny(['post:view', 'post:create', 'post:edit', 'post:delete'])
-            <li class="sidebar-item nav-group">
-                <a class="sidebar-link nav-group-toggle {{ $open['posts'] ? 'is-open' : '' }}" href="javascript:void(0)" data-toggle="nav-posts">
-                    <i class="fas fa-photo-video"></i>
-                    <span class="align-middle">{{ __('Manage Post') }}</span>
-                    <i class="fas fa-chevron-down toggle-icon {{ $open['posts'] ? 'rotate-180' : '' }}"></i>
-                </a>
-                {{-- The posts resource answers at /posts, whatever its route
-                     name says, so that is what marks the tab as open. --}}
-                <ul id="nav-posts" class="nav-sub {{ $open['posts'] ? 'd-block' : 'd-none' }}">
-                    <li><a class="sidebar-link {{ Request::is('posts') || (Request::is('posts/*') && ! Request::is('posts/create')) ? 'text-light' : '' }}" href="{{ route('blogs.index') }}">
-                        <i class="fas fa-list"></i><span>{{ __('All Posts') }}</span></a></li>
-                    @can('post:create')
-                    <li><a class="sidebar-link {{ Request::is('posts/create') ? 'text-light' : '' }}" href="{{ route('blogs.create') }}">
-                        <i class="fas fa-plus-circle"></i><span>{{ __('Add Post') }}</span></a></li>
-                    @endcan
-                </ul>
-            </li>
-            @endcanAny
-
-            @canAny(['banners:view', 'attachment:view'])
-            <li class="sidebar-item nav-group">
-                <a class="sidebar-link nav-group-toggle {{ $open['media'] ? 'is-open' : '' }}" href="javascript:void(0)" data-toggle="nav-media">
-                    <i class="fas fa-images"></i>
-                    <span class="align-middle">{{ __('Media') }}</span>
-                    <i class="fas fa-chevron-down toggle-icon {{ $open['media'] ? 'rotate-180' : '' }}"></i>
-                </a>
-                <ul id="nav-media" class="nav-sub {{ $open['media'] ? 'd-block' : 'd-none' }}">
-                    @can('banners:view')
-                    <li><a class="sidebar-link {{ Request::is('banners', 'banners/*') ? 'text-light' : '' }}" href="{{ route('banners.index', ['type' => 1]) }}">
-                        <i class="fas fa-images"></i><span>{{ __('Banners') }}</span></a></li>
-                    @endcan
-                    @can('attachment:view')
-                    <li><a class="sidebar-link {{ Request::is('attachments', 'attachments/*') ? 'text-light' : '' }}" href="{{ route('attachments.index') }}">
-                        <i class="fas fa-copy"></i><span>{{ __('Attachment') }}</span></a></li>
-                    @endcan
-                </ul>
-            </li>
-            @endcanAny
-
-            @canAny(['notice:view', 'page:view', 'cms:edit', 'user:view'])
-            <li class="sidebar-item nav-group">
-                <a class="sidebar-link nav-group-toggle {{ $open['general'] ? 'is-open' : '' }}" href="javascript:void(0)" data-toggle="nav-general">
-                    <i class="fas fa-cog"></i>
-                    <span class="align-middle">{{ __('General') }}</span>
-                    <i class="fas fa-chevron-down toggle-icon {{ $open['general'] ? 'rotate-180' : '' }}"></i>
-                </a>
-                <ul id="nav-general" class="nav-sub {{ $open['general'] ? 'd-block' : 'd-none' }}">
-                    @can('notice:view')
-                    <li><a class="sidebar-link {{ Request::is('notices', 'notices/*') ? 'text-light' : '' }}" href="{{ route('notices.index') }}">
-                        <i class="fas fa-bell"></i><span>{{ __('Notification') }}</span></a></li>
-                    @endcan
-                    @can('page:view')
-                    <li><a class="sidebar-link {{ Request::is('pages', 'pages/*') ? 'text-light' : '' }}" href="{{ route('pages.index') }}">
-                        <i class="far fa-calendar-minus"></i><span>{{ __('Pages') }}</span></a></li>
-                    @endcan
-                    @can('user:view')
-                    <li><a class="sidebar-link {{ Request::is('manage-access', 'manage-access/*') ? 'text-light' : '' }}" href="{{ route('access.index') }}">
-                        <i class="fas fa-users"></i><span>{{ __('Employee') }}</span></a></li>
-                    @endcan
-                    @can('cms:edit')
-                    <li><a class="sidebar-link {{ Request::is('cms', 'cms/*') ? 'text-light' : '' }}" href="{{ route('cms.edit', 1) }}">
-                        <i class="fas fa-sliders-h"></i><span>{{ __('Site Settings') }}</span></a></li>
-                    @endcan
-                </ul>
-            </li>
-            @endcanAny
+            {{-- The public site: its menu tree, posts and pages. --}}
+            @canany(['organization:view', 'category:view', 'subcategory:view', 'post:view', 'post:create', 'banners:view', 'attachment:view', 'notice:view', 'page:view', 'cms:edit'])
+                <li class="sidebar-header">{{ __('Website') }}</li>
+                @can('category:view')
+                    @include('layout.nav-link', ['on' => $menuLevel === 1, 'href' => route('categories.index'), 'icon' => 'fas fa-sitemap', 'label' => __('Category')])
+                @endcan
+                @can('subcategory:view')
+                    @include('layout.nav-link', ['on' => $menuLevel === 2, 'href' => route('subcategories.index'), 'icon' => 'fas fa-stream', 'label' => __('Subcategory')])
+                    @include('layout.nav-link', ['on' => $menuLevel === 3, 'href' => route('childcategories.index'), 'icon' => 'fas fa-code-branch', 'label' => __('Child Category')])
+                    @include('layout.nav-link', ['on' => $menuLevel === 4, 'href' => route('grandchildcategories.index'), 'icon' => 'fas fa-project-diagram', 'label' => __('Grandchild Category')])
+                @endcan
+                @canany(['post:view', 'post:create', 'post:edit', 'post:delete'])
+                    @include('layout.nav-link', ['on' => Request::is('posts') || (Request::is('posts/*') && ! Request::is('posts/create')), 'href' => route('blogs.index'), 'icon' => 'fas fa-photo-video', 'label' => __('All Posts')])
+                @endcanany
+                @can('post:create')
+                    @include('layout.nav-link', ['on' => Request::is('posts/create'), 'href' => route('blogs.create'), 'icon' => 'fas fa-plus-circle', 'label' => __('Add Post')])
+                @endcan
+                @can('banners:view')
+                    @include('layout.nav-link', ['on' => Request::is('banners', 'banners/*'), 'href' => route('banners.index', ['type' => 1]), 'icon' => 'fas fa-images', 'label' => __('Banners')])
+                @endcan
+                @can('attachment:view')
+                    @include('layout.nav-link', ['on' => Request::is('attachments', 'attachments/*'), 'href' => route('attachments.index'), 'icon' => 'fas fa-copy', 'label' => __('Attachment')])
+                @endcan
+                @can('notice:view')
+                    @include('layout.nav-link', ['on' => Request::is('notices', 'notices/*'), 'href' => route('notices.index'), 'icon' => 'fas fa-bell', 'label' => __('Notification')])
+                @endcan
+                @can('page:view')
+                    @include('layout.nav-link', ['on' => Request::is('pages', 'pages/*'), 'href' => route('pages.index'), 'icon' => 'far fa-file-alt', 'label' => __('Pages')])
+                @endcan
+                @can('cms:edit')
+                    @include('layout.nav-link', ['on' => Request::is('cms', 'cms/*'), 'href' => route('cms.edit', 1), 'icon' => 'fas fa-sliders-h', 'label' => __('Site Settings')])
+                @endcan
+            @endcanany
+            @php
+                // A section with nothing this login may open shows no heading.
+                echo preg_replace('#<li class="sidebar-header">[^<]*</li>\s*(?=<li class="sidebar-header"|$)#', '', trim(ob_get_clean()));
+            @endphp
         </ul>
     </div>
 </nav>

@@ -39,7 +39,7 @@
                     </div>
                     <div class="col-6 mb-3">
                         <label class="form-label">{{ __('Reference') }}</label>
-                        <input type="text" name="reference" class="form-control" placeholder="{{ __('Cheque / txn no.') }}" value="{{ old('reference') }}">
+                        <input type="text" name="reference" class="form-control" value="{{ old('reference') }}">
                     </div>
                     <div class="col-12">
                         <label class="form-label">{{ __('Note') }}</label>

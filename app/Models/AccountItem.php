@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\BelongsToOffice;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * One thing that is sold or paid for under a category — "Grade 5 monthly
@@ -11,7 +13,9 @@ use Illuminate\Database\Eloquent\Model;
  */
 class AccountItem extends Model
 {
-    use BelongsToOffice;
+    use SoftDeletes;
+
+    use Audited, BelongsToOffice;
 
     protected $fillable = ['account_category_id', 'stock_product_id', 'name', 'rate', 'unit', 'description', 'status'];
 

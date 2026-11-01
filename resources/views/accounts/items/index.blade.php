@@ -7,7 +7,11 @@
             <div>
                 <a href="{{ route('accounts.categories.index', ['type' => $type]) }}" class="btn btn-light btn-sm"><i class="fas fa-tags"></i> {{ __('Categories') }}</a>
                 @can('items:create')
-                    <a href="{{ route('accounts.items.create', ['type' => $type, 'category' => request('category')]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('Add Item') }}</a>
+                    @if ($categories->isNotEmpty())
+                        <button type="button" class="btn btn-info btn-sm" data-toggle="modal" data-target="#addItemModal"><i class="fas fa-plus"></i> {{ __('Add Item') }}</button>
+                    @else
+                        <a href="{{ route('accounts.categories.index', ['type' => $type]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('Add Item') }}</a>
+                    @endif
                 @endcan
             </div>
         </div>
@@ -32,7 +36,7 @@
                     </select>
                 </div>
                 <div class="col-md-4 mb-2">
-                    <input type="search" name="q" class="form-control" value="{{ request('q') }}" placeholder="{{ __('Search') }}">
+                    <input type="search" name="q" class="form-control" value="{{ request('q') }}">
                 </div>
                 <div class="col-md-4 mb-2">
                     <button class="btn btn-primary">{{ __('Search') }}</button>
@@ -99,4 +103,42 @@
     </div>
     {{ $items->links() }}
 </div>
+
+@can('items:create')
+@if ($categories->isNotEmpty())
+<x-acc-modal id="addItemModal" :title="$type === 'income' ? __('Add Sales Item') : __('Add Purchase Item')" :action="route('accounts.items.store')" size="modal-lg">
+    <div class="row">
+        <div class="mb-3 col-md-5">
+            <label class="form-label">{{ __('Category') }}</label>
+            <select name="account_category_id" class="form-control" required>
+                @foreach ($categories as $category)
+                    <option value="{{ $category->id }}" @selected(old('account_category_id', request('category')) == $category->id)>{{ $category->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="mb-3 col-md-7">
+            <label class="form-label">{{ __('Item name') }}</label>
+            <input type="text" name="name" class="form-control" required maxlength="255" value="{{ old('name') }}">
+        </div>
+        <div class="mb-3 col-6 col-md-4">
+            <label class="form-label">{{ __('Default rate') }}</label>
+            <input type="number" step="0.01" min="0" name="rate" class="form-control" value="{{ old('rate') }}">
+        </div>
+        <div class="mb-3 col-6 col-md-3">
+            <label class="form-label">{{ __('Unit') }}</label>
+            <input type="text" name="unit" class="form-control" maxlength="30" value="{{ old('unit') }}">
+        </div>
+        <div class="mb-3 col-md-5">
+            <label class="form-label">{{ __('Description') }} <small class="text-info">({{ __('optional') }})</small></label>
+            <input type="text" name="description" class="form-control" maxlength="255" value="{{ old('description') }}">
+        </div>
+        <input type="hidden" name="status" value="1">
+        <div class="mb-2 col-md-6">@include('accounts.items.keep-stock', ['checked' => $type === 'expense'])</div>
+        @if ($type === 'expense')
+            <div class="mb-2 col-md-6">@include('accounts.items.also-sell')</div>
+        @endif
+    </div>
+</x-acc-modal>
+@endif
+@endcan
 @endsection

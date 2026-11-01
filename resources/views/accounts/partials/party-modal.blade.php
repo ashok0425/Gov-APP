@@ -30,9 +30,19 @@
                         <input type="text" class="form-control" data-party="tax_number" maxlength="50">
                     </div>
                 </div>
-                <div class="mb-2">
+                <div class="mb-3">
                     <label class="form-label">{{ __('Address') }}</label>
                     <input type="text" class="form-control" data-party="address" maxlength="255">
+                </div>
+                <div class="row">
+                    <div class="col-6 mb-2" data-party-customer-only>
+                        <label class="form-label">{{ __('Credit limit') }}</label>
+                        <input type="number" step="0.01" min="0" class="form-control" data-party="credit_limit">
+                    </div>
+                    <div class="col-6 mb-2">
+                        <label class="form-label">{{ __('Opening balance') }}</label>
+                        <input type="number" step="0.01" class="form-control" data-party="opening_balance">
+                    </div>
                 </div>
             </div>
             <div class="modal-footer">
@@ -64,7 +74,8 @@
         type = this.getAttribute('data-party-modal');
         modal.querySelector('[data-party-title]').textContent = labels[type];
         errors.classList.add('d-none');
-        ['name', 'phone', 'tax_number', 'address'].forEach(function (name) { field(name).value = ''; });
+        ['name', 'phone', 'tax_number', 'address', 'credit_limit', 'opening_balance'].forEach(function (name) { field(name).value = ''; });
+        modal.querySelector('[data-party-customer-only]').classList.toggle('d-none', type !== 'customer');
         $modal.modal('show');
     });
 
@@ -78,7 +89,7 @@
         var body = new FormData();
         body.append('type', type);
         body.append('status', '1');
-        ['name', 'phone', 'tax_number', 'address'].forEach(function (name) { body.append(name, field(name).value); });
+        ['name', 'phone', 'tax_number', 'address', 'credit_limit', 'opening_balance'].forEach(function (name) { body.append(name, field(name).value); });
 
         button.disabled = true;
         fetch(@json(route('accounts.parties.store')), {

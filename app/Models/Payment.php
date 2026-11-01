@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\BelongsToOffice;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Money that actually changed hands: received from a customer, or paid out
@@ -12,7 +14,9 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Payment extends Model
 {
-    use BelongsToOffice;
+    use SoftDeletes;
+
+    use Audited, BelongsToOffice;
 
     public const METHODS = ['cash', 'bank', 'cheque', 'online', 'other'];
 
@@ -28,6 +32,9 @@ class Payment extends Model
     protected static function booted()
     {
         static::creating(fn ($payment) => $payment->office_id ??= $payment->invoice?->office_id ?? $payment->party?->office_id);
+
+        // How it was spread over lines is worked out, not kept: it goes when the payment does.
+        static::deleted(fn ($payment) => $payment->allocations()->delete());
     }
 
     public function invoice()

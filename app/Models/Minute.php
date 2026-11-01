@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToOffice;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * A decision in the office's minute book. Money in and out, advances,
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Minute extends Model
 {
+    use SoftDeletes;
+
     use BelongsToOffice;
 
     protected $fillable = ['number', 'date', 'title', 'summary'];

@@ -20,13 +20,21 @@
         @endif
     </div>
     <div>
-        <input type="text" name="lines[{{ $i }}][description]" class="form-control" value="{{ $line['description'] ?? '' }}" placeholder="{{ $useItems ? __('Description') : __('What for? e.g. Electricity bill') }}">
+        <input type="text" name="lines[{{ $i }}][description]" class="form-control" value="{{ $line['description'] ?? '' }}">
     </div>
+    @if (! empty($withBatch))
+        <div>
+            <input type="text" name="lines[{{ $i }}][batch]" class="form-control" maxlength="60" value="{{ $line['batch'] ?? '' }}" aria-label="{{ __('Batch') }}">
+        </div>
+        <div>
+            <x-bs-date :name="'lines['.$i.'][expiry_date]'" :value="$line['expiry_date'] ?? null" />
+        </div>
+    @endif
     <div>
         <input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][quantity]" class="form-control" value="{{ $line['quantity'] ?? 1 }}" data-qty aria-label="{{ __('Qty') }}">
     </div>
     <div>
-        <input type="number" step="0.01" min="0" name="lines[{{ $i }}][rate]" class="form-control" value="{{ $line['rate'] ?? '' }}" data-rate placeholder="{{ __('Rate') }}" aria-label="{{ __('Rate') }}">
+        <input type="number" step="0.01" min="0" name="lines[{{ $i }}][rate]" class="form-control" value="{{ $line['rate'] ?? '' }}" data-rate aria-label="{{ __('Rate') }}">
     </div>
     <div class="acc-line-amount" data-amount>0.00</div>
     <div>

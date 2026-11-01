@@ -15,13 +15,20 @@ class Permissions
         'income' => ['Sales', 'income', ['view', 'create', 'edit', 'delete']],
         'expense' => ['Expense & Purchase', 'expense', ['view', 'create', 'edit', 'delete']],
         'customers' => ['Customers', 'customers', ['view', 'create', 'edit', 'delete']],
-        'payees' => ['Payees', 'payees', ['view', 'create', 'edit', 'delete']],
+        'payees' => ['Suppliers', 'payees', ['view', 'create', 'edit', 'delete']],
         'items' => ['Items & categories', 'categories', ['view', 'create', 'edit', 'delete']],
         'dues' => ['Member dues', 'member_dues', ['view', 'create', 'edit', 'delete']],
         'labour' => ['Staff, attendance & salary', 'labour', ['view', 'create', 'edit', 'delete']],
         'advances' => ['Advances & deposits', 'advances', ['view', 'create', 'edit', 'delete']],
         'registers' => ['Irregularities & assets', 'registers', ['view', 'create', 'edit', 'delete']],
-        'stock' => ['Stock', 'stock', ['view', 'create', 'edit', 'delete']],
+        'stock' => ['Products & inventory', 'inventory', ['view', 'create', 'edit', 'delete']],
+        'pos' => ['POS / sales bill', 'pos', ['view', 'create']],
+        'returns' => ['Sales & purchase returns', 'returns', ['view', 'create', 'edit', 'delete']],
+        'cash' => ['Cash & bank', 'cash_bank', ['view', 'create', 'delete']],
+        'receivables' => ['Receivables & payables', 'receivables', ['view']],
+        'vouchers' => ['Vouchers', 'vouchers', ['view', 'create', 'edit', 'delete']],
+        'ledger' => ['Ledger & chart of accounts', 'ledger', ['view', 'create', 'edit', 'delete']],
+        'audit' => ['Audit trail', 'audit', ['view']],
         'funds' => ['Fund split', 'funds', ['view', 'settings']],
         'minutes' => ['Minute book', 'minutes', ['view', 'create', 'edit', 'delete']],
         'reports' => ['Reports', 'reports', ['view']],
@@ -36,12 +43,8 @@ class Permissions
             ->values();
     }
 
-    /**
-     * Parts the books keep by themselves, with no screen to hand out: stock
-     * follows purchases and sales of the items kept in it, and shows on the
-     * items lists.
-     */
-    public const INTERNAL = ['stock'];
+    /** Parts the books keep by themselves, with no screen to hand out. */
+    public const INTERNAL = [];
 
     /** The groups an office with these modules uses, as the permission grid offers them. */
     public static function groupsFor($office)

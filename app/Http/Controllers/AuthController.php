@@ -17,10 +17,24 @@ class AuthController extends Controller
         return view('login')->with('message', 'error');
     }
 
+    /**
+     * The one dashboard: the office's books for a login that keeps them,
+     * and the website's posts for a login that may post.
+     */
     public function dashboard(Request $request)
     {
+        $user = Auth::user();
+        $office = \App\Models\Office::current();
 
-        return view('dashboard');
+        $accounts = $office && $user->can('accounts:view') && ($office->status || $user->isSuperAdmin())
+            ? app(\App\Http\Controllers\Accounts\DashboardController::class)->data($request)
+            : null;
+
+        return view('dashboard', [
+            'office' => $office,
+            'accounts' => $accounts,
+            'showPosts' => $user->canAny(['post:view', 'post:create', 'post:edit', 'post:delete']) && \Illuminate\Support\Facades\Schema::hasTable('blogs'),
+        ]);
     }
 
     public function profile()

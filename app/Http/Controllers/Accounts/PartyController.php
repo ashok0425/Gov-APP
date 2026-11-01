@@ -243,10 +243,13 @@ class PartyController extends Controller
             'address' => 'nullable|string|max:255',
             'tax_number' => 'nullable|string|max:50',
             'opening_balance' => 'nullable|numeric',
+            'credit_limit' => 'nullable|numeric|min:0',
             'note' => 'nullable|string',
         ]);
 
         $data['opening_balance'] = $data['opening_balance'] ?? 0;
+        // Only customers buy on credit; empty means no limit.
+        $data['credit_limit'] = $data['type'] === 'customer' && (float) ($data['credit_limit'] ?? 0) > 0 ? $data['credit_limit'] : null;
         $data['role'] = $data['type'] === 'supplier' ? ($data['role'] ?? 'supplier') : null;
         $data['status'] = $request->boolean('status');
 

@@ -38,6 +38,81 @@ class ReportController extends Controller
         });
     }
 
+    /** Every report, one card each. */
+    public function hub()
+    {
+        $this->allow('view');
+
+        return view('accounts.reports.hub');
+    }
+
+    /** Net sales − cost of goods = gross profit; − running costs = net profit. */
+    public function profitLoss(Request $request)
+    {
+        $this->allow('view');
+
+        $period = Period::fromRequest($request, 'this_month');
+
+        return view('accounts.reports.profit-loss', [
+            'period' => $period,
+            'pl' => (new \App\Support\Accounts\Ledger)->profitLoss($period),
+        ]);
+    }
+
+    /** What the business owns against what it owes and its owners' stake. */
+    public function balanceSheet(Request $request)
+    {
+        $this->allow('view');
+
+        $asOf = $request->filled('date') ? \Carbon\Carbon::parse($request->query('date'))->endOfDay() : today()->endOfDay();
+
+        return view('accounts.reports.balance-sheet', [
+            'asOf' => $asOf,
+            'sheet' => (new \App\Support\Accounts\Ledger)->balanceSheet($asOf),
+        ]);
+    }
+
+    /** Cash, bank and QR: received and paid out, by where it came from. */
+    public function cashFlow(Request $request)
+    {
+        $this->allow('view');
+
+        $period = Period::fromRequest($request, 'this_month');
+
+        return view('accounts.reports.cash-flow', [
+            'period' => $period,
+            'flow' => (new \App\Support\Accounts\Ledger)->cashFlow($period),
+        ]);
+    }
+
+    /** Stock on hand, its cost value, and what is low. */
+    public function stock()
+    {
+        $this->allow('view');
+
+        $costs = (new \App\Support\Accounts\Ledger)->averageCosts();
+        $products = \App\Models\StockProduct::with('items.category')->orderBy('name')->get();
+
+        return view('accounts.reports.stock', [
+            'products' => $products,
+            'costs' => $costs,
+            'value' => $products->sum(fn ($p) => max(0, $p->quantity) * ($costs[$p->id] ?? 0)),
+        ]);
+    }
+
+    /** Goods on hand that have expired or will soon. */
+    public function expiry(Request $request)
+    {
+        $this->allow('view');
+
+        $days = max(1, min(365, (int) $request->query('days', 60)));
+
+        return view('accounts.reports.expiry', [
+            'days' => $days,
+            'batches' => \App\Support\Accounts\Stock::expiring($days),
+        ]);
+    }
+
     public function index(Request $request)
     {
         $this->allow('view');

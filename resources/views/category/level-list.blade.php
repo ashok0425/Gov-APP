@@ -27,7 +27,7 @@
                 </div>
 
                 <div class="col-md-4 mb-2">
-                    <input type="text" name="keyword" class="form-control" placeholder="{{ __('search by name') }}"
+                    <input type="text" name="keyword" class="form-control"
                            value="{{ request()->query('keyword') }}">
                 </div>
 

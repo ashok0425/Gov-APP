@@ -27,7 +27,6 @@
                   type="text"
                   name="meta_title"
                   class="form-control"
-                  placeholder="{{ __('Meta Title') }}"
                   value="{{ $cms->meta_title }}"
                 />
               </div>
@@ -39,7 +38,6 @@
                   type="text"
                   name="meta_keyword"
                   class="form-control"
-                  placeholder="{{ __('Meta Keyword') }}"
                   value="{{ $cms->meta_keyword }}"
                 />
               </div>
@@ -51,7 +49,6 @@
                   type="text"
                   name="meta_description"
                   class="form-control"
-                  placeholder="{{ __('Meta Description') }}"
                   value="{{ $cms->meta_description }}"
                 />
               </div>
@@ -63,7 +60,6 @@
                   type="url"
                   name="url"
                   class="form-control"
-                  placeholder="{{ __('CMS URL') }}"
                   value="{{ $cms->url }}"
                 />
               </div>

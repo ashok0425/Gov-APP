@@ -14,8 +14,7 @@
      @if ($min) data-min="{{ bs_date($min) }}" @endif
      @if ($max) data-max="{{ bs_date($max) }}" @endif>
     <div class="{{ $time ? 'd-flex' : '' }}" style="gap:6px">
-        <input type="text" class="form-control {{ $sizing }} bs-date-input" value="{{ bs_date($ad) }}"
-               placeholder="{{ __('YYYY-MM-DD (BS)') }}" autocomplete="off" @required($required)>
+        <input type="text" class="form-control {{ $sizing }} bs-date-input" value="{{ bs_date($ad) }}" autocomplete="off" @required($required)>
         @if ($time)
             <input type="time" class="form-control {{ $sizing }} bs-date-time" value="{{ $ad?->format('H:i') }}" style="max-width:130px">
         @endif

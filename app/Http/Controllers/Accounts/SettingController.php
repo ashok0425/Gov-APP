@@ -25,6 +25,8 @@ class SettingController extends Controller
     protected const RULES = [
         'business' => [
             'business_name' => 'nullable|string|max:255',
+            'owner_name' => 'nullable|string|max:255',
+            'business_type' => 'nullable|string|max:60',
             'address' => 'nullable|string|max:255',
             'phone' => 'nullable|string|max:255',
             'email' => 'nullable|email|max:255',
@@ -32,12 +34,9 @@ class SettingController extends Controller
             'logo' => 'nullable|image|max:2048',
             'currency' => 'required|string|max:20',
             'default_tax_percent' => 'nullable|numeric|min:0|max:100',
-            'customer_label' => 'required|string|max:30',
-            'customer_label_plural' => 'required|string|max:30',
-            'supplier_label' => 'required|string|max:30',
-            'supplier_label_plural' => 'required|string|max:30',
         ],
         'invoice' => [
+            'bill_title' => 'nullable|string|max:60',
             'income_prefix' => 'nullable|string|max:20',
             'expense_prefix' => 'nullable|string|max:20',
             'number_padding' => 'required|integer|min:1|max:10',
@@ -68,9 +67,8 @@ class SettingController extends Controller
 
         $settings = InvoiceSetting::current()->replicate();
         $settings->fill(collect($request->only([
-            'business_name', 'address', 'phone', 'email', 'tax_number', 'currency',
+            'business_name', 'owner_name', 'business_type', 'bill_title', 'address', 'phone', 'email', 'tax_number', 'currency',
             'income_prefix', 'expense_prefix', 'number_padding', 'default_tax_percent',
-            'customer_label', 'customer_label_plural', 'supplier_label', 'supplier_label_plural',
             'terms', 'footer_note',
         ]))->map(fn ($value) => $value ?? '')->all());
         $settings->number_padding = max(1, min(10, (int) $settings->number_padding));

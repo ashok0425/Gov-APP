@@ -4,7 +4,7 @@
         <form action="" class="mb-3 card">
             <div class="row card-body">
                 <div class="col-md-3 mb-2">
-                    <input type="search" name="keyword" value="{{request()->query('keyword')}}" class="form-control" placeholder="{{ __('Search...') }}">
+                    <input type="search" name="keyword" value="{{request()->query('keyword')}}" class="form-control">
                 </div>
                 @include('partials.category-cascade', [
                     'categoryTree' => $categoryTree,

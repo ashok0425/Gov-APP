@@ -21,7 +21,6 @@
                             type="text"
                             name="title"
                             class="form-control"
-                            placeholder="{{ __('Post title') }}"
                             value="{{ old('title') }}"
                             required
                         />
@@ -86,7 +85,6 @@
                             type="text"
                             name="short_description"
                             class="form-control"
-                            placeholder="{{ __('Post Detail') }}"
                             style="padding: 0;margin:0"
                             required
 
@@ -103,7 +101,6 @@
                             name="long_description"
                             id="summernote"
                             class="form-control"
-                            placeholder="{{ __('Post Description') }}"
                             required
                         >
 {{ old('long_description') }}

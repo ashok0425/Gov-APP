@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
 use App\Models\Concerns\BelongsToOffice;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Whoever is on the other side of an invoice. A customer pays us — a school
@@ -14,7 +16,9 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Party extends Model
 {
-    use BelongsToOffice;
+    use SoftDeletes;
+
+    use Audited, BelongsToOffice;
 
     public const TYPES = ['customer', 'supplier'];
 
@@ -28,11 +32,12 @@ class Party extends Model
 
     protected $fillable = [
         'type', 'role', 'name', 'code', 'phone', 'email', 'address',
-        'tax_number', 'opening_balance', 'note', 'status',
+        'tax_number', 'opening_balance', 'credit_limit', 'note', 'status',
     ];
 
     protected $casts = [
         'opening_balance' => 'float',
+        'credit_limit' => 'float',
         'status' => 'boolean',
     ];
 
@@ -75,7 +80,8 @@ class Party extends Model
     {
         return $query->select('parties.*')
             ->selectSub(Invoice::selectRaw('COALESCE(SUM(total), 0)')->whereColumn('party_id', 'parties.id'), 'billed')
-            ->selectSub(Payment::selectRaw('COALESCE(SUM(amount), 0)')->whereColumn('party_id', 'parties.id'), 'settled');
+            ->selectSub(Payment::selectRaw('COALESCE(SUM(amount), 0)')->whereColumn('party_id', 'parties.id'), 'settled')
+            ->selectSub(ProductReturn::selectRaw('COALESCE(SUM(amount - refunded), 0)')->whereColumn('party_id', 'parties.id'), 'returned');
     }
 
     /** Still owed, opening balance included: by them, or for a supplier to them. */
@@ -83,16 +89,17 @@ class Party extends Model
     {
         $billed = $this->billed ?? $this->invoices()->sum('total');
         $settled = $this->settled ?? $this->payments()->sum('amount');
+        // Goods sent back, less money paid back for them, come off the balance.
+        $returned = $this->returned ?? ProductReturn::where('party_id', $this->id)->selectRaw('COALESCE(SUM(amount - refunded), 0) as r')->value('r');
 
-        return round($this->opening_balance + $billed - $settled, 2);
+        return round($this->opening_balance + $billed - $settled - (float) $returned, 2);
     }
 
-    /** What this place calls the kind of party: Customer, Student, Supplier... */
+    /** Customer or Supplier, the same in every office. */
     public static function label($type, $plural = false)
     {
-        $settings = InvoiceSetting::current();
-        $field = ($type === 'supplier' ? 'supplier_label' : 'customer_label').($plural ? '_plural' : '');
-
-        return __($settings->{$field});
+        return $type === 'supplier'
+            ? ($plural ? __('Suppliers') : __('Supplier'))
+            : ($plural ? __('Customers') : __('Customer'));
     }
 }

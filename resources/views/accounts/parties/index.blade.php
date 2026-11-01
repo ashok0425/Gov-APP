@@ -54,7 +54,7 @@
                 </div>
                 <div class="col-md-3 mb-2">
                     <label>{{ __('Search') }}</label>
-                    <input type="search" name="q" value="{{ request('q') }}" class="form-control" placeholder="{{ __('Name, code, phone or email') }}">
+                    <input type="search" name="q" value="{{ request('q') }}" class="form-control">
                 </div>
                 <div class="col-md-3 mb-2 d-flex align-items-end" style="gap:4px">
                     <button class="btn btn-primary">{{ __('Search') }}</button>

@@ -18,7 +18,6 @@
                   type="text"
                   name="name"
                   class="form-control"
-                  placeholder="{{ __('page name') }}"
                   value="{{ old('name',$page->name) }}"
                   required
                 />
@@ -30,7 +29,6 @@
                   type="text"
                   name="slug"
                   class="form-control"
-                  placeholder="{{ __('page slug') }}"
                   value="{{ old('slug',$page->slug) }}"
                   required
                 />
@@ -42,7 +40,6 @@
                   type="text"
                   name="title"
                   class="form-control"
-                  placeholder="Page title"
                   value="{{ old('title',$page->title) }}"
                   required
                 />
@@ -56,7 +53,6 @@
                   name="description"
                   id="summernote"
                   class="form-control"
-                  placeholder="{{ __('Post Description') }}"
                   required
                 >{{ old('description',$page->description) }}
                       </textarea

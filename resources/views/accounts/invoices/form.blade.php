@@ -4,13 +4,17 @@
     $partyType = $isIncome ? 'customer' : 'supplier';
     $partyLabel = \App\Models\Party::label($partyType);
     $isPurchase = $kind === 'purchase';
+    $isOther = $kind === 'other';
     $title = $invoice->exists
         ? __('Edit :number', ['number' => $invoice->number])
-        : ($isIncome ? __('New Sale') : ($isPurchase ? __('New Purchase') : __('New Expense')));
+        : ($isOther ? __('New income') : ($isIncome ? __('New Sale') : ($isPurchase ? __('New Purchase') : __('New Expense'))));
+    // Goods bought: each line may carry its batch and expiry date.
+    $withBatch = $isPurchase && $useItems;
 
     // Expenses and purchases keep to the essentials; the rest waits behind
     // "More options", which opens by itself whenever any of it is in use.
-    $simple = ! $isIncome;
+    // Every bill starts short; the rest waits behind "More options".
+    $simple = true;
     $moreOpen = ! $simple || $errors->any() || (float) $invoice->tax_percent > 0
         || ($invoice->exists && ($invoice->due_date || $invoice->minute_id || $invoice->discount > 0 || $invoice->attachments->isNotEmpty()));
     $more = $simple ? 'acc-more'.($moreOpen ? '' : ' d-none') : '';
@@ -18,17 +22,21 @@
     $amountOnly = $simple && ! $isPurchase && collect($lines)->every(fn ($line) => (float) ($line['quantity'] ?? 1) == 1);
 @endphp
 @section('main-content')
-<div class="card">
-    <div class="card-header d-flex flex-wrap justify-content-between align-items-center bg-dark" style="gap:6px">
-        <h5 class="card-title text-white mb-0">
-            {{ $title }}
-            @unless ($invoice->exists)<small class="text-white-50">— {{ $invoice->number }}</small>@endunless
-        </h5>
-        <a href="{{ $invoice->exists ? route('accounts.invoices.show', $invoice) : route('accounts.invoices.index', ['type' => $type]) }}" class="btn btn-info btn-sm">{{ __('Back') }}</a>
+<div class="container-fluid p-0">
+    <div class="lg-head">
+        <div>
+            <h1>{{ $title }}</h1>
+            <div class="lg-sub">
+                @unless ($invoice->exists){{ $invoice->number }} · @endunless
+                {{ $isPurchase ? __('Goods bought from a supplier: bill, items and what is paid') : ($isIncome ? ($isOther ? __('Income other than sales') : __('Pick the items and take the payment')) : __('What was spent and how it was paid')) }}
+            </div>
+        </div>
+        <div class="lg-actions">
+            <a href="{{ $invoice->exists ? route('accounts.invoices.show', $invoice) : route('accounts.invoices.index', array_filter(['type' => $type, 'kind' => $isIncome && ! $isOther ? 'sale' : $kind])) }}" class="btn btn-outline-secondary">{{ __('Back') }}</a>
+        </div>
     </div>
 
-    <div class="card-body">
-        <form method="POST" id="invoiceForm" enctype="multipart/form-data" action="{{ $invoice->exists ? route('accounts.invoices.update', $invoice) : route('accounts.invoices.store') }}">
+    <form method="POST" id="invoiceForm" enctype="multipart/form-data" action="{{ $invoice->exists ? route('accounts.invoices.update', $invoice) : route('accounts.invoices.store') }}">
             @csrf
             @if ($invoice->exists)
                 @method('PUT')
@@ -38,6 +46,11 @@
             <input type="hidden" name="type" value="{{ $type }}">
             @if ($kind)<input type="hidden" name="kind" value="{{ $kind }}">@endif
 
+
+        <div class="bill-layout">
+            <div>
+                <div class="lg-card">
+                    <h3 class="lg-title">{{ $isPurchase ? __('Supplier & bill') : ($isIncome && ! $isOther ? __('Customer & bill') : __('Details')) }}</h3>
             <div class="row">
                 @if ($useParties)
                 <div class="mb-3 col-md-5">
@@ -55,14 +68,28 @@
                     @endcan
                 </div>
                 @endif
-                <div class="mb-3 col-6 col-md-2">
+                <div class="mb-3 col-6 col-md-3">
                     <label class="form-label">{{ __('Date') }}</label>
                     <x-bs-date name="date" :value="old('date', $invoice->date)" required />
                 </div>
-                <div class="mb-3 col-6 col-md-2 {{ $more }}">
+                <div class="mb-3 col-6 col-md-3 {{ $more }}">
                     <label class="form-label">{{ __('Due date') }}</label>
                     <x-bs-date name="due_date" :value="old('due_date', $invoice->due_date)" />
                 </div>
+                @if ($isPurchase)
+                <div class="mb-3 col-6 col-md-3">
+                    <label class="form-label">{{ __('Supplier bill no.') }}</label>
+                    <input type="text" name="bill_number" class="form-control" maxlength="60" value="{{ old('bill_number', $invoice->bill_number) }}">
+                </div>
+                <div class="mb-3 col-6 col-md-4">
+                    <label class="form-label">{{ __('Bill photo') }}</label>
+                    <input type="file" name="bill_photo" class="form-control-file" accept="image/*" capture="environment">
+                    @error('bill_photo')<small class="text-danger d-block">{{ $message }}</small>@enderror
+                    @if ($invoice->exists && $invoice->attachments->isNotEmpty())
+                        <small class="text-muted">{{ trans_choice(':count picture kept|:count pictures kept', $invoice->attachments->count(), ['count' => $invoice->attachments->count()]) }}</small>
+                    @endif
+                </div>
+                @endif
                 <div class="mb-3 col-md-3">
                     <label class="form-label">{{ __('Note') }} <small class="text-info">({{ __('optional') }})</small></label>
                     <input type="text" name="note" class="form-control" value="{{ old('note', $invoice->note) }}">
@@ -70,6 +97,10 @@
                 @include('accounts.partials.minute-field', ['class' => 'mb-3 col-md-5 '.$more, 'selected' => $invoice->minute_id])
             </div>
 
+                </div>
+
+                <div class="lg-card">
+                    <h3 class="lg-title">{{ $isPurchase ? __('Goods bought') : ($isIncome && ! $isOther ? __('Goods sold') : __('What for')) }}</h3>
             @if ($useItems && $items->isEmpty())
                 <div class="alert alert-info py-2">
                     {{ __('No items yet — type a description on each line, or') }}
@@ -77,10 +108,14 @@
                 </div>
             @endif
 
-            <div class="acc-lines {{ $useItems ? '' : 'acc-lines-plain' }} {{ $amountOnly ? 'acc-lines-amount' : '' }}" id="lines">
+            <div class="acc-lines {{ $useItems ? '' : 'acc-lines-plain' }} {{ $amountOnly ? 'acc-lines-amount' : '' }} {{ $withBatch ? 'acc-lines-batch' : '' }}" id="lines">
                 <div class="acc-line acc-line-head">
                     <div>{{ __('Item') }}</div>
                     <div>{{ __('Description') }}</div>
+                    @if ($withBatch)
+                        <div>{{ __('Batch') }}</div>
+                        <div>{{ __('Expiry date') }}</div>
+                    @endif
                     <div>{{ __('Qty') }}</div>
                     <div>{{ $amountOnly ? __('Amount') : __('Rate') }}</div>
                     <div class="text-right">{{ __('Amount') }}</div>
@@ -91,7 +126,7 @@
                 @endforeach
             </div>
             <template id="lineTemplate">
-                @include('accounts.invoices.line', ['i' => '__I__', 'line' => ['account_item_id' => null, 'description' => '', 'quantity' => 1, 'rate' => '']])
+                @include('accounts.invoices.line', ['i' => '__I__', 'line' => ['account_item_id' => null, 'description' => '', 'quantity' => 1, 'rate' => '', 'batch' => '', 'expiry_date' => null]])
             </template>
             <button type="button" class="btn btn-outline-primary btn-sm" id="addLine"><i class="fas fa-plus"></i> {{ __('Add line') }}</button>
             @if ($useItems)
@@ -100,68 +135,10 @@
             @endcan
             @endif
 
-            <div class="row mt-4">
-                <div class="col-lg-6 mb-3">
-                    @unless ($invoice->exists)
-                        <fieldset class="border rounded p-3">
-                            <legend class="w-auto px-2 mb-0" style="font-size:0.9rem">{{ $isIncome ? __('Received now') : __('Paid now') }}</legend>
-                            <div class="row">
-                                <div class="col-md-5 mb-2">
-                                    <label class="form-label">{{ __('Amount') }}</label>
-                                    <div class="input-group">
-                                        <input type="number" step="0.01" min="0" name="paid_now" id="paidNow" class="form-control" value="{{ old('paid_now') }}" placeholder="0.00">
-                                        <div class="input-group-append"><button type="button" class="btn btn-outline-secondary" id="payFull">{{ __('Full') }}</button></div>
-                                    </div>
-                                </div>
-                                <div class="col-md-3 mb-2">
-                                    <label class="form-label">{{ __('Method') }}</label>
-                                    <select name="payment_method" class="form-control">
-                                        @foreach (\App\Models\Payment::METHODS as $method)
-                                            <option value="{{ $method }}" @selected(old('payment_method') === $method)>{{ __(ucfirst($method)) }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                                <div class="col-md-4 mb-2">
-                                    <label class="form-label">{{ __('Reference') }}</label>
-                                    <input type="text" name="payment_reference" class="form-control" value="{{ old('payment_reference') }}">
-                                </div>
-                            </div>
-                            <small class="text-muted">{{ __('Leave empty to record it as pending.') }}</small>
-                        </fieldset>
-                    @else
-                        <p class="text-muted">
-                            {{ __('Paid so far') }}: <strong>{{ money($invoice->paid) }}</strong>.
-                            {{ __('Record further payments from the invoice page.') }}
-                        </p>
-                    @endunless
                 </div>
-                <div class="col-lg-6">
-                    <div class="acc-totals">
-                        <table class="table table-sm mb-0">
-                            <tr><td>{{ __('Subtotal') }}</td><td class="num" id="tSubtotal">0.00</td></tr>
-                            <tr class="{{ $more }}">
-                                <td>{{ __('Discount') }}</td>
-                                <td><input type="number" step="0.01" min="0" name="discount" id="discount" class="form-control form-control-sm" value="{{ old('discount', $invoice->discount ?: '') }}" placeholder="0.00"></td>
-                            </tr>
-                            <tr class="{{ $more }}">
-                                <td>{{ __('Tax / VAT') }} %</td>
-                                <td><input type="number" step="0.01" min="0" max="100" name="tax_percent" id="taxPercent" class="form-control form-control-sm" value="{{ old('tax_percent', $invoice->tax_percent ?: '') }}" placeholder="0"></td>
-                            </tr>
-                            <tr class="{{ $more }}"><td>{{ __('Tax amount') }}</td><td class="num" id="tTax">0.00</td></tr>
-                            <tr class="font-weight-bold" style="font-size:1.1rem"><td>{{ __('Total') }}</td><td class="num">{{ $settings->currency }} <span id="tTotal">0.00</span></td></tr>
-                        </table>
-                    </div>
-                </div>
-            </div>
 
-            @if ($simple)
-                <button type="button" class="btn btn-link px-0 {{ $moreOpen ? 'd-none' : '' }}" id="moreOptions">
-                    <i class="fas fa-sliders-h"></i> {{ __('More options') }} <small class="text-muted">({{ __('due date, discount, VAT, decision, pictures') }})</small>
-                </button>
-            @endif
-
-            <fieldset class="border rounded p-3 mt-2 {{ $more }}">
-                <legend class="w-auto px-2 mb-0" style="font-size:0.9rem">{{ __('Pictures') }} <small class="text-info">({{ __('optional') }})</small></legend>
+            <div class="lg-card {{ $more }}">
+                <h3 class="lg-title">{{ __('Pictures') }} <small class="text-muted">({{ __('optional') }})</small></h3>
                 @error('new_attachments.*')<div class="alert alert-danger py-2">{{ $message }}</div>@enderror
 
                 @if ($invoice->exists && $invoice->attachments->isNotEmpty())
@@ -184,27 +161,76 @@
                 <template id="attachmentTemplate">
                     <div class="acc-attachment" data-attachment>
                         <input type="file" name="new_attachments[__I__][file]" class="form-control-file" accept="image/*">
-                        <input type="text" name="new_attachments[__I__][name]" class="form-control form-control-sm" maxlength="255"
-                               placeholder="{{ __('Name, e.g. Bill, Receipt, Cheque') }}">
+                        <input type="text" name="new_attachments[__I__][name]" class="form-control form-control-sm" maxlength="255">
                         <button type="button" class="btn btn-sm btn-outline-danger" data-remove-attachment title="{{ __('Remove') }}"><i class="fas fa-times"></i></button>
                     </div>
                 </template>
                 <button type="button" class="btn btn-outline-primary btn-sm" id="addAttachment"><i class="fas fa-plus"></i> {{ __('Add picture') }}</button>
                 <small class="text-muted d-block mt-1">{{ __('Add as many as you need. Leave the name empty to use the file name.') }}</small>
-            </fieldset>
-
-            <div class="mt-3">
-                <button type="submit" class="btn btn-primary">{{ __('Save') }}</button>
-                @unless ($invoice->exists)
-                    <button type="submit" name="after" value="new" class="btn btn-outline-primary">{{ __('Save and add another') }}</button>
-                @endunless
-                {{-- Posts the same form to the preview page in a new tab; nothing is saved. --}}
-                <button type="submit" formaction="{{ route('accounts.invoices.preview') }}" formtarget="_blank" formnovalidate class="btn btn-secondary">
-                    <i class="far fa-eye"></i> {{ __('Preview') }}
-                </button>
             </div>
-        </form>
-    </div>
+            </div>
+
+            <div class="bill-side">
+                <div class="lg-card">
+                    <h3 class="lg-title">{{ __('Bill summary') }}</h3>
+                    <table class="table table-sm mb-2 bill-totals">
+                            <tr><td>{{ __('Subtotal') }}</td><td class="num" id="tSubtotal">0.00</td></tr>
+                            <tr class="{{ $more }}">
+                                <td>{{ __('Discount') }}</td>
+                                <td><input type="number" step="0.01" min="0" name="discount" id="discount" class="form-control form-control-sm" value="{{ old('discount', $invoice->discount ?: '') }}"></td>
+                            </tr>
+                            <tr class="{{ $more }}">
+                                <td>{{ __('Tax / VAT') }} %</td>
+                                <td><input type="number" step="0.01" min="0" max="100" name="tax_percent" id="taxPercent" class="form-control form-control-sm" value="{{ old('tax_percent', $invoice->tax_percent ?: '') }}"></td>
+                            </tr>
+                            <tr class="{{ $more }}"><td>{{ __('Tax amount') }}</td><td class="num" id="tTax">0.00</td></tr>
+                            <tr class="font-weight-bold" style="font-size:1.1rem"><td>{{ __('Total') }}</td><td class="num">{{ $settings->currency }} <span id="tTotal">0.00</span></td></tr>
+                    </table>
+
+                    @unless ($invoice->exists)
+                        <div class="bill-pay">
+                            <label class="form-label">{{ $isIncome ? __('Received now') : __('Paid now') }}</label>
+                            <div class="input-group mb-2">
+                                <input type="number" step="0.01" min="0" name="paid_now" id="paidNow" class="form-control" value="{{ old('paid_now') }}" aria-label="{{ __('Amount') }}">
+                                <div class="input-group-append"><button type="button" class="btn btn-outline-secondary" id="payFull">{{ __('Full') }}</button></div>
+                            </div>
+                            <select name="payment_method" class="form-control mb-2" aria-label="{{ __('Method') }}">
+                                @foreach (\App\Models\Payment::METHODS as $method)
+                                    <option value="{{ $method }}" @selected(old('payment_method') === $method)>{{ __(ucfirst($method)) }}</option>
+                                @endforeach
+                            </select>
+                            <div class="{{ $more }}">
+                                <label class="form-label small">{{ __('Reference') }}</label>
+                                <input type="text" name="payment_reference" class="form-control mb-2" value="{{ old('payment_reference') }}">
+                            </div>
+                            <small class="text-muted d-block mb-2">{{ __('Leave empty to record it as pending.') }}</small>
+                        </div>
+                    @else
+                        <p class="text-muted small">
+                            {{ __('Paid so far') }}: <strong>{{ money($invoice->paid) }}</strong>.
+                            {{ __('Record further payments from the invoice page.') }}
+                        </p>
+                    @endunless
+
+                    @if ($simple)
+                        <button type="button" class="btn btn-link px-0 mb-2 {{ $moreOpen ? 'd-none' : '' }}" id="moreOptions">
+                            <i class="fas fa-sliders-h"></i> {{ __('More options') }}
+                            <small class="text-muted d-block">{{ __('due date, discount, VAT, decision, pictures') }}</small>
+                        </button>
+                    @endif
+
+                    <button type="submit" class="btn btn-primary btn-block">{{ __('Save') }}</button>
+                    @unless ($invoice->exists)
+                        <button type="submit" name="after" value="new" class="btn btn-outline-primary btn-block">{{ __('Save and add another') }}</button>
+                    @endunless
+                    {{-- Posts the same form to the preview page in a new tab; nothing is saved. --}}
+                    <button type="submit" formaction="{{ route('accounts.invoices.preview') }}" formtarget="_blank" formnovalidate class="btn btn-link btn-block">
+                        <i class="far fa-eye"></i> {{ __('Preview') }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </form>
 </div>
 
 @if ($useItems)
@@ -222,17 +248,16 @@
                 <div class="alert alert-danger py-2 d-none" data-errors></div>
                 <div class="mb-3">
                     <label class="form-label">{{ __('Item name') }}</label>
-                    <input type="text" class="form-control" data-new="name" maxlength="255"
-                           placeholder="{{ $isIncome ? __('e.g. Grade 5 monthly fee') : __('e.g. Electricity bill') }}">
+                    <input type="text" class="form-control" data-new="name" maxlength="255">
                 </div>
                 <div class="row">
                     <div class="col-6 mb-3">
                         <label class="form-label">{{ __('Default rate') }}</label>
-                        <input type="number" step="0.01" min="0" class="form-control" data-new="rate" placeholder="0.00">
+                        <input type="number" step="0.01" min="0" class="form-control" data-new="rate">
                     </div>
                     <div class="col-6 mb-3">
                         <label class="form-label">{{ __('Unit') }}</label>
-                        <input type="text" class="form-control" data-new="unit" maxlength="30" placeholder="{{ __('pcs, month…') }}">
+                        <input type="text" class="form-control" data-new="unit" maxlength="30">
                     </div>
                 </div>
                 <div class="mb-2">
@@ -245,8 +270,7 @@
                     </select>
                 </div>
                 <div class="{{ $categories->isEmpty() ? '' : 'd-none' }}" data-new-category-box>
-                    <input type="text" class="form-control" data-new="new_category" maxlength="255"
-                           placeholder="{{ $isIncome ? __('e.g. Tuition fees, Sales, Consultation') : __('e.g. Salaries, Rent, Utilities') }}">
+                    <input type="text" class="form-control" data-new="new_category" maxlength="255">
                 </div>
                 @include('accounts.items.keep-stock', ['checked' => $isPurchase, 'modal' => true])
                 @unless ($isIncome)
@@ -359,6 +383,7 @@
 
     document.getElementById('addLine').addEventListener('click', function () {
         lines.insertAdjacentHTML('beforeend', template.replace(/__I__/g, next++));
+        if (window.BsDate) window.BsDate.init(lines.lastElementChild);
         var select = lines.lastElementChild.querySelector('select');
         if (!select) {
             // No item box here: straight into the description.
