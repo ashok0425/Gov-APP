@@ -49,14 +49,18 @@
                                             @if ($worker->work)<small class="text-muted d-block">{{ $worker->work }}</small>@endif
                                         </td>
                                         <td class="num">{{ money($mark?->rate ?? $worker->rate, false) }}</td>
+                                        @php $leave = $onLeave->get($worker->id); @endphp
                                         @foreach (['1', '0.5', '0'] as $option)
                                             <td class="text-center">
                                                 <input type="radio" name="marks[{{ $worker->id }}]" value="{{ $option }}" style="transform:scale(1.4)"
-                                                       @checked($value === $option) @disabled($paid) data-mark="{{ $option }}">
+                                                       @checked($value === $option) @disabled($paid || $leave) data-mark="{{ $option }}">
                                             </td>
                                         @endforeach
                                         <td>
-                                            @if ($paid)
+                                            @if ($leave)
+                                                <span class="badge badge-warning" title="{{ $leave->reason }}">{{ __('On leave') }} ({{ $leave->paid ? __('paid') : __('unpaid') }})</span>
+                                                <input type="hidden" name="marks[{{ $worker->id }}]" value="0">
+                                            @elseif ($paid)
                                                 <span class="badge bg-success">{{ __('Paid') }}</span>
                                                 <input type="hidden" name="marks[{{ $worker->id }}]" value="{{ $value }}">
                                             @endif
@@ -103,11 +107,15 @@
                         <tr>
                             <td class="text-nowrap">{{ $worker->name }}</td>
                             @for ($d = 1; $d <= $daysInMonth; $d++)
-                                @php $day = $days->get($d); @endphp
+                                @php $day = $days->get($d); $leaveDay = $leaveSheet->get($worker->id)[$d] ?? null; @endphp
+                                @if ($leaveDay && ! $day)
+                                    <td class="text-center table-warning" title="{{ __('Leave') }}{{ $leaveDay->reason ? ': '.$leaveDay->reason : '' }}">{{ $leaveDay->days < 1 ? 'L½' : 'L' }}</td>
+                                @else
                                 <td class="text-center {{ $day ? ($day->is_paid ? 'acc-sheet-paid' : 'acc-sheet-due') : '' }}"
                                     title="{{ $day ? ($day->is_paid ? __('Paid') : __('Not paid yet')) : '' }}">
                                     @if ($day){{ $day->days == 1 ? '✓' : '½' }}@endif
                                 </td>
+                                @endif
                             @endfor
                             <td class="num">{{ $days->sum('days') + 0 }}</td>
                             <td class="num text-danger">{{ isset($unpaid[$worker->id]) ? money($unpaid[$worker->id]['amount'], false) : '' }}</td>
@@ -120,7 +128,7 @@
             <small class="text-muted">
                 <span class="acc-sheet-due px-2">✓</span> {{ __('Not paid yet') }} &nbsp;
                 <span class="acc-sheet-paid px-2">✓</span> {{ __('Paid') }} &nbsp;
-                ½ {{ __('Half day') }} — {{ __('Pay workers from "Workers & pay".') }}
+                ½ {{ __('Half day') }} &nbsp; <span class="table-warning px-2">L</span> {{ __('Leave') }} — {{ __('Pay workers from "Workers & pay".') }}
             </small>
         </div>
     </div>

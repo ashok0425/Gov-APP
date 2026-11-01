@@ -456,12 +456,16 @@
         });
 
         // From an item search that found nothing: carry the typed words over.
-        jQuery(document).on('mousedown', '[data-new-from-search]', function (e) {
+        // Caught on the way down (capture): select2 stops mousedown inside its
+        // dropdown from bubbling, so a delegated handler never heard it.
+        document.addEventListener('mousedown', function (e) {
+            if (!e.target.closest || !e.target.closest('[data-new-from-search]')) return;
             e.preventDefault();
+            e.stopPropagation();
             var typed = jQuery('.select2-container--open .select2-search__field').val() || '';
             if (targetRow) jQuery(targetRow.querySelector('[data-item]')).select2('close');
             openModal(typed);
-        });
+        }, true);
 
         $modal.on('shown.bs.modal', function () { field('name').focus(); });
 

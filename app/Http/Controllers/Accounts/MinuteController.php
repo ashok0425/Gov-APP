@@ -42,12 +42,21 @@ class MinuteController extends Controller
     {
         $this->allow('create');
 
-        Minute::create($request->validate([
+        $minute = Minute::create($request->validate([
             'number' => 'required|string|max:50',
             'date' => 'required|date',
             'title' => 'required|string|max:255',
             'summary' => 'nullable|string|max:5000',
         ]));
+
+        // From the "Add decision" popup beside a decision picker: hand it
+        // back to be picked there, without leaving the page.
+        if ($request->expectsJson()) {
+            return response()->json([
+                'id' => $minute->id,
+                'label' => $minute->label.' ('.bs_date($minute->date).')',
+            ], 201);
+        }
 
         return back()->with(['alert-type' => 'success', 'message' => __('Decision saved')]);
     }

@@ -89,6 +89,80 @@ class StaffAndReportTest extends TestCase
         $this->assertSame('salary', Invoice::firstOrFail()->kind);
     }
 
+    public function test_unpaid_leave_comes_off_a_monthly_salary_and_paid_leave_counts_against_the_allowance(): void
+    {
+        // From 1 Ashwin (17 Sep 2026); Ashwin has 31 days.
+        $this->post(route('accounts.labour.workers.store'), [
+            'name' => 'Gita', 'pay_type' => 'monthly', 'rate' => 31000, 'joined_on' => '2026-09-17', 'leave_allowance' => 12,
+        ])->assertSessionHasNoErrors();
+        $gita = Worker::firstOrFail();
+
+        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $gita->id, 'from_date' => '2026-09-20', 'to_date' => '2026-09-22', 'paid' => '0', 'reason' => 'Family'])
+            ->assertSessionHasNoErrors();
+        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $gita->id, 'from_date' => '2026-10-01', 'to_date' => '2026-10-02', 'paid' => '1'])
+            ->assertSessionHasNoErrors();
+        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $gita->id, 'from_date' => '2026-10-05', 'half_day' => '1', 'paid' => '1'])
+            ->assertSessionHasNoErrors();
+
+        // No overlapping leave.
+        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $gita->id, 'from_date' => '2026-09-22', 'to_date' => '2026-09-23', 'paid' => '1'])
+            ->assertSessionHasErrors('from_date');
+
+        $ashwin = $gita->unpaidMonths()->firstWhere('key', '2083-06');
+        $this->assertSame([3.0, 28.0, 28000.0], [$ashwin->leave, (float) $ashwin->days, $ashwin->amount]);
+
+        // The form starts on "Paid", so it can be saved as it opens.
+        $this->assertMatchesRegularExpression('/name="paid" value="1"\s+checked/', $this->get(route('accounts.labour.leaves'))->getContent());
+
+        $this->assertSame(2.5, $gita->paidLeaveThisYear());
+        $this->assertSame(9.5, $gita->leaveLeft());
+        $this->get(route('accounts.labour.leaves'))->assertOk()->assertSee('Family')->assertSee('9.5');
+        $this->get(route('accounts.labour.workers'))->assertOk()->assertSee('Leave left: 9.5 of 12');
+
+        // Once the month is paid, its leave stays.
+        $this->post(route('accounts.labour.pay', $gita));
+        $leave = \App\Models\StaffLeave::where('paid', false)->firstOrFail();
+        $this->delete(route('accounts.labour.leaves.destroy', $leave));
+        $this->assertModelExists($leave);
+    }
+
+    public function test_daily_staff_are_paid_for_paid_leave_and_are_not_marked_on_leave_days(): void
+    {
+        $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'rate' => 800]);
+        $ram = Worker::firstOrFail();
+
+        $this->post(route('accounts.labour.mark'), ['date' => '2026-10-30', 'marks' => [$ram->id => '1']]);
+        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $ram->id, 'from_date' => '2026-10-31', 'to_date' => '2026-11-01', 'paid' => '1'])
+            ->assertSessionHasNoErrors();
+
+        // A day already marked can't be leave; a leave day isn't marked.
+        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $ram->id, 'from_date' => '2026-10-30', 'paid' => '1'])
+            ->assertSessionHasErrors('from_date');
+        $this->post(route('accounts.labour.mark'), ['date' => '2026-11-01', 'marks' => [$ram->id => '1']]);
+        $this->assertSame(1, \App\Models\Attendance::count());
+
+        $this->get(route('accounts.labour.index'))->assertOk()->assertSee('On leave (paid)');
+        $this->assertSame(['days' => 3.0, 'amount' => 2400.0], Worker::unpaidTotals()[$ram->id]);
+
+        $this->post(route('accounts.labour.pay', $ram))->assertSessionHasNoErrors();
+        $this->assertSame(2400.0, Invoice::firstOrFail()->total);
+        $this->assertSame(0, \App\Models\StaffLeave::owed()->count());
+        $this->assertArrayNotHasKey($ram->id, Worker::unpaidTotals()->all());
+    }
+
+    public function test_a_decision_added_from_the_popup_comes_back_as_json(): void
+    {
+        $this->postJson(route('accounts.minutes.store'), ['number' => '7', 'date' => '2026-11-01', 'title' => 'Buy seedlings'])
+            ->assertCreated()
+            ->assertJson(['label' => '7 — Buy seedlings (2083-07-15)']);
+
+        $this->postJson(route('accounts.minutes.store'), ['number' => '', 'date' => '2026-11-01', 'title' => ''])
+            ->assertStatus(422)->assertJsonValidationErrors(['number', 'title']);
+
+        $this->get(route('accounts.invoices.create', ['type' => 'expense', 'kind' => 'expense']))
+            ->assertOk()->assertSee('data-minute-modal', false)->assertSee('id="minuteModal"', false);
+    }
+
     public function test_the_report_splits_money_out_and_filters_everything(): void
     {
         $seeds = AccountCategory::create(['type' => 'expense', 'name' => 'Seedlings', 'status' => 1]);

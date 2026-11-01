@@ -106,14 +106,15 @@ class NepaliDateTest extends TestCase
         $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'rate' => 800]);
         $ram = Worker::firstOrFail();
 
-        // 1 Kartik (18 Oct) and today, 15 Kartik.
-        foreach (['2026-10-18', '2026-11-01'] as $date) {
+        // 1 Kartik (18 Oct), today (15 Kartik), and 30 Kartik (16 Nov), the last day.
+        Carbon::setTestNow('2026-11-16 10:00:00');
+        foreach (['2026-10-18', '2026-11-01', '2026-11-16'] as $date) {
             $this->post(route('accounts.labour.mark'), ['date' => $date, 'marks' => [$ram->id => '1']])
                 ->assertSessionHasNoErrors();
         }
 
         $response = $this->get(route('accounts.labour.index'))->assertOk()->assertSee('Kartik 2083');
         $this->assertSame(30, $response->viewData('daysInMonth'));
-        $this->assertSame([1, 15], $response->viewData('sheet')->get($ram->id)->keys()->sort()->values()->all());
+        $this->assertSame([1, 15, 30], $response->viewData('sheet')->get($ram->id)->keys()->sort()->values()->all());
     }
 }

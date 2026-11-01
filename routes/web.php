@@ -94,6 +94,9 @@ Route::middleware('auth')->group(function () {
         Route::post('labour/workers/{worker}/pay', [\App\Http\Controllers\Accounts\LabourController::class, 'pay'])->name('labour.pay');
         Route::get('labour/payroll', [\App\Http\Controllers\Accounts\LabourController::class, 'payroll'])->name('labour.payroll');
         Route::get('labour/voucher', [\App\Http\Controllers\Accounts\LabourController::class, 'voucher'])->name('labour.voucher');
+        Route::get('labour/leave', [\App\Http\Controllers\Accounts\LabourController::class, 'leaves'])->name('labour.leaves');
+        Route::post('labour/leave', [\App\Http\Controllers\Accounts\LabourController::class, 'storeLeave'])->name('labour.leaves.store');
+        Route::delete('labour/leave/{leave}', [\App\Http\Controllers\Accounts\LabourController::class, 'destroyLeave'])->name('labour.leaves.destroy');
         Route::post('advances/{advance}/settle', [\App\Http\Controllers\Accounts\AdvanceController::class, 'settle'])->name('advances.settle');
         Route::resource('advances', \App\Http\Controllers\Accounts\AdvanceController::class)->only(['index', 'store', 'destroy']);
         Route::post('registers/{entry}/clear', [\App\Http\Controllers\Accounts\RegisterController::class, 'clear'])->name('registers.clear');

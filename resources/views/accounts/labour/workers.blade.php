@@ -39,6 +39,10 @@
                                 <input type="text" name="phone" class="form-control" value="{{ old('phone') }}">
                             </div>
                         </div>
+                        <div class="mb-3">
+                            <label class="form-label">{{ __('Paid leave days a year') }} <small class="text-info">({{ __('optional') }})</small></label>
+                            <input type="number" min="0" max="366" step="1" name="leave_allowance" class="form-control" value="{{ old('leave_allowance') }}" placeholder="{{ __('e.g. 12') }}">
+                        </div>
                         <div class="mb-3 {{ old('pay_type') === 'monthly' ? '' : 'd-none' }}" data-monthly-only>
                             <label class="form-label">{{ __('Salary from') }}</label>
                             <x-bs-date name="joined_on" :value="old('joined_on', today())" />
@@ -83,6 +87,12 @@
                                         <small class="d-block text-muted">
                                             {{ collect([$worker->work, $worker->phone, $worker->isMonthly() && $worker->joined_on ? __('from :date', ['date' => bs_date($worker->joined_on)]) : null])->filter()->implode(' · ') }}
                                         </small>
+                                        @if ($worker->leave_allowance !== null)
+                                            @php $left = $worker->leaveLeft(); @endphp
+                                            <a href="{{ route('accounts.labour.leaves', ['worker' => $worker->id]) }}" class="small {{ $left < 0 ? 'text-danger' : 'text-muted' }}">
+                                                <i class="fas fa-umbrella-beach"></i> {{ __('Leave left: :left of :allowed', ['left' => $left + 0, 'allowed' => $worker->leave_allowance]) }}
+                                            </a>
+                                        @endif
                                     </td>
                                     <td class="num">{{ money($worker->rate, false) }} <small class="text-muted">/{{ $worker->isMonthly() ? __('month') : __('day') }}</small></td>
                                     <td class="num">{{ $owedText }}</td>
@@ -120,6 +130,7 @@
                                                 <div class="col-6 col-md-2 mb-2"><label class="small">{{ __('Rate') }}</label><input type="number" step="0.01" min="0" name="rate" class="form-control form-control-sm" value="{{ $worker->rate }}" required></div>
                                                 <div class="col-6 col-md-2 mb-2"><label class="small">{{ __('Phone') }}</label><input type="text" name="phone" class="form-control form-control-sm" value="{{ $worker->phone }}"></div>
                                                 <div class="col-6 col-md-3 mb-2"><label class="small">{{ __('Salary from') }} <small>({{ __('monthly') }})</small></label><x-bs-date name="joined_on" :value="$worker->joined_on ?? $worker->created_at" small /></div>
+                                                <div class="col-6 col-md-2 mb-2"><label class="small">{{ __('Leave days a year') }}</label><input type="number" min="0" max="366" step="1" name="leave_allowance" class="form-control form-control-sm" value="{{ $worker->leave_allowance }}"></div>
                                                 <div class="col-md-2 mb-2">
                                                     <label class="small d-block"><input type="checkbox" name="status" value="1" @checked($worker->status)> {{ __('Active') }}</label>
                                                     <button class="btn btn-primary btn-sm">{{ __('Save') }}</button>
