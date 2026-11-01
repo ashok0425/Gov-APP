@@ -10,9 +10,9 @@
 </div>
 <div class="col-6 col-md-2 mb-2 {{ $period->preset === 'custom' ? '' : 'd-none' }}" data-custom>
     <label>{{ __('From') }}</label>
-    <input type="date" name="from" class="form-control" value="{{ $period->preset === 'custom' ? $period->from?->toDateString() : '' }}">
+    <x-bs-date name="from" :value="$period->preset === 'custom' ? $period->from : null" />
 </div>
 <div class="col-6 col-md-2 mb-2 {{ $period->preset === 'custom' ? '' : 'd-none' }}" data-custom>
     <label>{{ __('To') }}</label>
-    <input type="date" name="to" class="form-control" value="{{ $period->preset === 'custom' ? $period->to?->toDateString() : '' }}">
+    <x-bs-date name="to" :value="$period->preset === 'custom' ? $period->to : null" />
 </div>

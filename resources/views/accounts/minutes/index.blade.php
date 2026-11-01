@@ -16,7 +16,7 @@
                             </div>
                             <div class="col-6 mb-3">
                                 <label class="form-label">{{ __('Date') }}</label>
-                                <input type="date" name="date" class="form-control" required value="{{ old('date', today()->toDateString()) }}">
+                                <x-bs-date name="date" :value="old('date', today())" required />
                             </div>
                         </div>
                         <div class="mb-3">
@@ -51,7 +51,7 @@
                                 @endif
                             </div>
                             <div class="text-right text-nowrap">
-                                <small class="text-muted d-block">{{ $minute->date->format('Y-m-d') }}</small>
+                                <small class="text-muted d-block">{{ bs_date($minute->date) }}</small>
                                 @can('minutes:delete')
                                     <a href="{{ route('accounts.minutes.destroy', $minute) }}" class="btn btn-sm btn-outline-danger delete_btn"><i class="fas fa-trash"></i></a>
                                 @endcan

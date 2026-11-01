@@ -9,7 +9,8 @@ use Illuminate\Database\Eloquent\Model;
  * Whoever is on the other side of an invoice. A customer pays us — a school
  * renames them "Student" in invoice settings, a clinic "Patient". The other
  * side ("supplier" in the data, "Payee" on screen) is anyone we pay, and its
- * role says which: a supplier, an employee, a landlord...
+ * role says which: a supplier, a landlord... Staff are not parties: they
+ * are paid from the staff screen (Worker).
  */
 class Party extends Model
 {
@@ -20,7 +21,6 @@ class Party extends Model
     /** What a payee is to us. Customers have no role. */
     public const ROLES = [
         'supplier' => 'Supplier',
-        'employee' => 'Employee',
         'landlord' => 'Landlord',
         'service' => 'Service provider',
         'other' => 'Other',

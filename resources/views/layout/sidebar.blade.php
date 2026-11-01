@@ -28,6 +28,8 @@
     $acctParty = request()->route('party');
     $acctType = $acctInvoice instanceof \App\Models\Invoice ? $acctInvoice->type
         : ($acctParty instanceof \App\Models\Party ? $acctParty->type : request('type'));
+    // Expenses and purchases are two entries over the same screen.
+    $acctKind = $acctInvoice instanceof \App\Models\Invoice ? $acctInvoice->kind : request('kind');
 
     // The office whose books are open, and the parts of them it uses.
     $office = \App\Models\Office::current();
@@ -88,8 +90,10 @@
                         <i class="fas fa-arrow-circle-down"></i><span>{{ __('Income') }}</span></a></li>
                     @endif
                     @if ($sees('expense', 'expense'))
-                    <li><a class="sidebar-link {{ Request::is('accounts/invoices*') && $acctType === 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.invoices.index', ['type' => 'expense']) }}">
-                        <i class="fas fa-arrow-circle-up"></i><span>{{ __('Expense & Purchase') }}</span></a></li>
+                    <li><a class="sidebar-link {{ Request::is('accounts/invoices*') && $acctType === 'expense' && $acctKind !== 'purchase' ? 'text-light' : '' }}" href="{{ route('accounts.invoices.index', ['type' => 'expense', 'kind' => 'expense']) }}">
+                        <i class="fas fa-arrow-circle-up"></i><span>{{ __('Expenses') }}</span></a></li>
+                    <li><a class="sidebar-link {{ Request::is('accounts/invoices*') && $acctType === 'expense' && $acctKind === 'purchase' ? 'text-light' : '' }}" href="{{ route('accounts.invoices.index', ['type' => 'expense', 'kind' => 'purchase']) }}">
+                        <i class="fas fa-shopping-cart"></i><span>{{ __('Purchases') }}</span></a></li>
                     @endif
                     @if ($uses('income') && $sees('customers', 'customers'))
                     <li><a class="sidebar-link {{ Request::is('accounts/parties*') && $acctType !== 'supplier' ? 'text-light' : '' }}" href="{{ route('accounts.parties.index', ['type' => 'customer']) }}">
@@ -108,7 +112,7 @@
                     {{-- The registers kept beside the cash book. --}}
                     @foreach ([
                         'member_dues' => ['dues', 'fas fa-hand-holding-usd', 'Member dues'],
-                        'labour' => ['labour', 'fas fa-hard-hat', 'Labour & payroll'],
+                        'labour' => ['labour', 'fas fa-user-tie', 'Staff & salary'],
                         'advances' => ['advances', 'fas fa-exchange-alt', 'Advances & deposits'],
                         'registers' => ['registers', 'fas fa-clipboard-check', 'Irregularities & assets'],
                         'stock' => ['stock', 'fas fa-cubes', 'Stock'],

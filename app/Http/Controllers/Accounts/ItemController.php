@@ -66,6 +66,7 @@ class ItemController extends Controller
         $this->allow('create');
 
         $item = AccountItem::create($this->validated($request));
+        $this->alsoSell($item, $request);
 
         $next = $request->input('after') === 'new'
             ? route('accounts.items.create', ['type' => $item->category->type, 'category' => $item->account_category_id])
@@ -110,12 +111,14 @@ class ItemController extends Controller
             'unit' => $data['unit'] ?? null,
             'status' => 1,
         ]);
+        $sold = $this->alsoSell($item, $request);
 
         return response()->json([
             'id' => $item->id,
             'label' => $item->name.($item->unit ? ' ('.$item->unit.')' : ''),
             'rate' => (float) $item->rate,
             'category' => ['id' => $item->category->id, 'name' => $item->category->name],
+            'sold' => (bool) $sold,
         ], 201);
     }
 
@@ -159,6 +162,33 @@ class ItemController extends Controller
             'alert-type' => 'success',
             'message' => __('Item deleted'),
         ]);
+    }
+
+    /**
+     * "Also sell this item": an expense-side item gets a twin under Income —
+     * same name and unit, in an income category of the same name, at the
+     * selling rate — so it can be picked on income entries too. Reports keep
+     * buying and selling apart. Nothing new when it is already sold.
+     */
+    protected function alsoSell(AccountItem $item, Request $request)
+    {
+        $category = $item->category;
+
+        if (! $request->boolean('also_sell') || $category->type !== 'expense') {
+            return null;
+        }
+
+        $request->validate(['sell_rate' => 'nullable|numeric|min:0']);
+
+        $incomeCategory = AccountCategory::firstOrCreate(
+            ['type' => 'income', 'name' => $category->name],
+            ['status' => 1]
+        );
+
+        return AccountItem::firstOrCreate(
+            ['account_category_id' => $incomeCategory->id, 'name' => $item->name],
+            ['rate' => (float) $request->input('sell_rate', 0), 'unit' => $item->unit, 'description' => $item->description, 'status' => 1]
+        );
     }
 
     protected function validated(Request $request)

@@ -24,7 +24,7 @@ class Office extends Model
         'reports' => 'Reports',
         'minutes' => 'Minute book',
         'member_dues' => 'Member dues',
-        'labour' => 'Labour attendance & payroll',
+        'labour' => 'Staff, attendance & salary',
         'advances' => 'Advances & deposits',
         'registers' => 'Irregularities & assets',
         'stock' => 'Stock',

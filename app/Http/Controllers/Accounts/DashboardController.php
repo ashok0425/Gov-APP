@@ -27,8 +27,8 @@ class DashboardController extends Controller
         $period = Period::fromRequest($request);
         $report = new Report($period);
 
-        // The chart always shows the last twelve months, whatever the filter.
-        $chart = (new Report(Period::make('custom', today()->subMonthsNoOverflow(11)->startOfMonth(), today()->endOfMonth())))
+        // The chart always shows the last twelve (BS) months, whatever the filter.
+        $chart = (new Report(Period::make('custom', \App\Support\Bs::addMonths(today(), -11), \App\Support\Bs::endOfMonth(today()))))
             ->timeline('monthly');
 
         $topDues = Party::ofType('customer')->withBalance()->get()

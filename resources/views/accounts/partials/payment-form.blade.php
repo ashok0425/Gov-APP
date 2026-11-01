@@ -67,7 +67,7 @@
                     </div>
                     <div class="col-6 mb-3">
                         <label class="form-label">{{ __('Date') }}</label>
-                        <input type="date" name="date" class="form-control" required value="{{ old('date', today()->toDateString()) }}">
+                        <x-bs-date name="date" :value="old('date', today())" required />
                     </div>
                     <div class="col-6 mb-3">
                         <label class="form-label">{{ __('Method') }}</label>

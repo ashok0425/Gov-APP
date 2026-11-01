@@ -27,8 +27,7 @@
 
                     <div class="mb-3 col-md-4">
                         <label class="form-label">{{ __('Send On') }} <small class="text-info">{{ __('(optional)') }}</small></label>
-                        <input type="datetime-local" name="published_at" class="form-control"
-                               value="{{ old('published_at', $notice->published_at?->format('Y-m-d\TH:i')) }}">
+                        <x-bs-date name="published_at" :value="old('published_at', $notice->published_at)" time />
                         <small class="text-muted">{{ __('Leave empty to date it from when it was saved.') }}</small>
                     </div>
 

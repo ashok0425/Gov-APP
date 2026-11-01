@@ -2,6 +2,7 @@
 
 namespace App\Support\Accounts;
 
+use App\Support\Bs;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\Request;
@@ -10,7 +11,8 @@ use Illuminate\Http\Request;
  * The date range a list or report is looking at, read off the filter bar:
  * a preset (today, this week, this month...) or a custom from/to. Every
  * accounts screen goes through here so "this week" means the same thing on
- * all of them.
+ * all of them. Months and years are Bikram Sambat (Baisakh to Chaitra) and
+ * weeks run Sunday to Saturday, as the office keeps them.
  */
 class Period
 {
@@ -47,11 +49,11 @@ class Period
         [$start, $end] = match ($preset) {
             'today' => [$today->copy(), $today->copy()],
             'yesterday' => [$today->copy()->subDay(), $today->copy()->subDay()],
-            'this_week' => [$today->copy()->startOfWeek(), $today->copy()->endOfWeek()],
-            'last_week' => [$today->copy()->subWeek()->startOfWeek(), $today->copy()->subWeek()->endOfWeek()],
-            'this_month' => [$today->copy()->startOfMonth(), $today->copy()->endOfMonth()],
-            'last_month' => [$today->copy()->subMonthNoOverflow()->startOfMonth(), $today->copy()->subMonthNoOverflow()->endOfMonth()],
-            'this_year' => [$today->copy()->startOfYear(), $today->copy()->endOfYear()],
+            'this_week' => [self::weekStart($today), self::weekStart($today)->addDays(6)],
+            'last_week' => [self::weekStart($today)->subWeek(), self::weekStart($today)->subDay()],
+            'this_month' => [Bs::startOfMonth($today), Bs::endOfMonth($today)],
+            'last_month' => [Bs::addMonths($today, -1), Bs::endOfMonth(Bs::addMonths($today, -1))],
+            'this_year' => [Bs::startOfYear($today), Bs::endOfYear($today)],
             'custom' => [self::date($from), self::date($to)],
             default => [null, null],
         };
@@ -81,7 +83,7 @@ class Period
             return __(self::presetLabels()[$this->preset]);
         }
 
-        return ($this->from?->format('Y-m-d') ?? '…').' – '.($this->to?->format('Y-m-d') ?? '…');
+        return (Bs::format($this->from) ?: '…').' – '.(Bs::format($this->to) ?: '…');
     }
 
     public static function presetLabels()
@@ -99,7 +101,7 @@ class Period
     }
 
     /**
-     * The buckets a report groups by — one per day, ISO week or month —
+     * The buckets a report groups by — one per day, week or BS month —
      * from the start of the range to its end, so empty days still show as
      * rows of zero. Keys are what bucketKey() returns for a date.
      */
@@ -108,21 +110,20 @@ class Period
         $from = ($this->from ?? $fallbackFrom)->copy();
         $to = ($this->to ?? $fallbackTo)->copy();
 
-        $step = match ($groupBy) {
-            'weekly' => '1 week',
-            'monthly' => '1 month',
-            default => '1 day',
-        };
-
-        $start = match ($groupBy) {
-            'weekly' => $from->startOfWeek(),
-            'monthly' => $from->startOfMonth(),
-            default => $from,
-        };
-
         $buckets = [];
 
-        foreach (CarbonPeriod::create($start, $step, $to) as $date) {
+        // BS months aren't a fixed length, so step from one month's first day to the next.
+        if ($groupBy === 'monthly') {
+            for ($month = Bs::startOfMonth($from); $month->lte($to); $month = Bs::addMonths($month, 1)) {
+                $buckets[self::bucketKey($month, $groupBy)] = self::bucketLabel($month, $groupBy);
+            }
+
+            return $buckets;
+        }
+
+        $start = $groupBy === 'weekly' ? self::weekStart($from) : $from->startOfDay();
+
+        foreach (CarbonPeriod::create($start, $groupBy === 'weekly' ? '1 week' : '1 day', $to) as $date) {
             $buckets[self::bucketKey($date, $groupBy)] = self::bucketLabel($date, $groupBy);
         }
 
@@ -134,8 +135,8 @@ class Period
         $date = Carbon::parse($date);
 
         return match ($groupBy) {
-            'weekly' => $date->copy()->startOfWeek()->toDateString(),
-            'monthly' => $date->format('Y-m'),
+            'weekly' => self::weekStart($date)->toDateString(),
+            'monthly' => Bs::format($date, 'Y-m'),
             default => $date->toDateString(),
         };
     }
@@ -143,10 +144,16 @@ class Period
     public static function bucketLabel(Carbon $date, $groupBy)
     {
         return match ($groupBy) {
-            'weekly' => $date->copy()->startOfWeek()->format('d M').' – '.$date->copy()->endOfWeek()->format('d M Y'),
-            'monthly' => $date->format('M Y'),
-            default => $date->format('D, d M Y'),
+            'weekly' => Bs::format(self::weekStart($date), 'j F').' – '.Bs::format(self::weekStart($date)->addDays(6), 'j F Y'),
+            'monthly' => Bs::monthLabel($date),
+            default => Bs::format($date, 'D, j F Y'),
         };
+    }
+
+    /** The Sunday a week starts on. */
+    protected static function weekStart(Carbon $date)
+    {
+        return $date->copy()->startOfWeek(Carbon::SUNDAY)->startOfDay();
     }
 
     protected static function date($value)

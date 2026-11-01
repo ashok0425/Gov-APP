@@ -13,7 +13,12 @@
             <h5 class="card-title text-white mb-0">{{ $party->name }} <small class="text-white-50">— {{ $party->role_label ?? $label }}</small></h5>
             <div class="acc-noprint">
                 @can($side.':create')
-                    <a href="{{ route('accounts.invoices.create', ['type' => $party->invoiceType(), 'party' => $party->id]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ $isCustomer ? __('New invoice') : __('New bill') }}</a>
+                    @if ($isCustomer)
+                        <a href="{{ route('accounts.invoices.create', ['type' => 'income', 'party' => $party->id]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('New invoice') }}</a>
+                    @else
+                        <a href="{{ route('accounts.invoices.create', ['type' => 'expense', 'kind' => 'purchase', 'party' => $party->id]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('New purchase') }}</a>
+                        <a href="{{ route('accounts.invoices.create', ['type' => 'expense', 'kind' => 'expense', 'party' => $party->id]) }}" class="btn btn-outline-info btn-sm"><i class="fas fa-plus"></i> {{ __('New expense') }}</a>
+                    @endif
                     <button type="button" class="btn btn-success btn-sm" data-toggle="modal" data-target="#paymentModal">{{ $isCustomer ? __('Receive payment') : __('Make payment') }}</button>
                 @endcan
                 @can($group.':edit')
@@ -54,8 +59,8 @@
                             @foreach ($summary['open_invoices'] as $invoice)
                                 <tr>
                                     <td><a href="{{ route('accounts.invoices.show', $invoice) }}">{{ $invoice->number }}</a></td>
-                                    <td>{{ $invoice->date->format('Y-m-d') }}</td>
-                                    <td>{{ $invoice->due_date?->format('Y-m-d') ?? '-' }}</td>
+                                    <td>{{ bs_date($invoice->date) }}</td>
+                                    <td>{{ (bs_date($invoice->due_date) ?: '-') }}</td>
                                     <td class="num">{{ money($invoice->total, false) }}</td>
                                     <td class="num">{{ money($invoice->paid, false) }}</td>
                                     <td class="num text-danger">{{ money($invoice->due, false) }}</td>
@@ -95,7 +100,7 @@
                         @foreach ($entries as $entry)
                             @php $model = $entry['model']; @endphp
                             <tr>
-                                <td class="text-nowrap">{{ $entry['date']->format('Y-m-d') }}</td>
+                                <td class="text-nowrap">{{ bs_date($entry['date']) }}</td>
                                 <td>
                                     @if ($entry['kind'] === 'invoice')
                                         {{ $isCustomer ? __('Invoice') : __('Bill') }}

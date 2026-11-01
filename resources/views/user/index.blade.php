@@ -30,7 +30,7 @@
                             <td>{{ $user->email }}</td>
                             <td>{{ $user->phone }}</td>
                             <td>{{ $user->address }}</td>
-                            <td>{{ Carbon\Carbon::parse($user->created_at)->format('d/m/Y') }}</td>
+                            <td>{{ bs_date($user->created_at) }}</td>
 
                         </tr>
                     @endforeach

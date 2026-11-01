@@ -3,9 +3,19 @@
     $isIncome = $type === 'income';
     $partyType = $isIncome ? 'customer' : 'supplier';
     $partyLabel = \App\Models\Party::label($partyType);
+    $isPurchase = $kind === 'purchase';
     $title = $invoice->exists
         ? __('Edit :number', ['number' => $invoice->number])
-        : ($isIncome ? __('New Income') : __('New Expense'));
+        : ($isIncome ? __('New Income') : ($isPurchase ? __('New Purchase') : __('New Expense')));
+
+    // Expenses and purchases keep to the essentials; the rest waits behind
+    // "More options", which opens by itself whenever any of it is in use.
+    $simple = ! $isIncome;
+    $moreOpen = ! $simple || $errors->any() || (float) $invoice->tax_percent > 0
+        || ($invoice->exists && ($invoice->due_date || $invoice->minute_id || $invoice->discount > 0 || $invoice->attachments->isNotEmpty()));
+    $more = $simple ? 'acc-more'.($moreOpen ? '' : ' d-none') : '';
+    // An expense is one amount per line; a purchase is quantity x rate.
+    $amountOnly = $simple && ! $isPurchase && collect($lines)->every(fn ($line) => (float) ($line['quantity'] ?? 1) == 1);
 @endphp
 @section('main-content')
 <div class="card">
@@ -26,12 +36,13 @@
                 <input type="hidden" name="invoice_id" value="{{ $invoice->id }}">
             @endif
             <input type="hidden" name="type" value="{{ $type }}">
+            @if ($kind)<input type="hidden" name="kind" value="{{ $kind }}">@endif
 
             <div class="row">
                 @if ($useParties)
                 <div class="mb-3 col-md-5">
                     <label class="form-label">{{ $partyLabel }}</label>
-                    <select name="party_id" class="form-control">
+                    <select name="party_id" class="form-control" data-party-select="{{ $partyType }}">
                         <option value="">{{ __('Walk-in / none') }}</option>
                         @foreach ($parties as $party)
                             <option value="{{ $party->id }}" @selected(old('party_id', $invoice->party_id) == $party->id)>
@@ -40,23 +51,23 @@
                         @endforeach
                     </select>
                     @can(($isIncome ? 'customers' : 'payees').':create')
-                        <small><a href="{{ route('accounts.parties.create', ['type' => $partyType]) }}" target="_blank">{{ __('Add :name', ['name' => $partyLabel]) }}</a></small>
+                        <small><a href="{{ route('accounts.parties.create', ['type' => $partyType]) }}" data-party-modal="{{ $partyType }}"><i class="fas fa-plus"></i> {{ __('Add :name', ['name' => $partyLabel]) }}</a></small>
                     @endcan
                 </div>
                 @endif
                 <div class="mb-3 col-6 col-md-2">
                     <label class="form-label">{{ __('Date') }}</label>
-                    <input type="date" name="date" class="form-control" required value="{{ old('date', $invoice->date?->toDateString()) }}">
+                    <x-bs-date name="date" :value="old('date', $invoice->date)" required />
                 </div>
-                <div class="mb-3 col-6 col-md-2">
+                <div class="mb-3 col-6 col-md-2 {{ $more }}">
                     <label class="form-label">{{ __('Due date') }}</label>
-                    <input type="date" name="due_date" class="form-control" value="{{ old('due_date', $invoice->due_date?->toDateString()) }}">
+                    <x-bs-date name="due_date" :value="old('due_date', $invoice->due_date)" />
                 </div>
                 <div class="mb-3 col-md-3">
                     <label class="form-label">{{ __('Note') }} <small class="text-info">({{ __('optional') }})</small></label>
                     <input type="text" name="note" class="form-control" value="{{ old('note', $invoice->note) }}">
                 </div>
-                @include('accounts.partials.minute-field', ['class' => 'mb-3 col-md-5', 'selected' => $invoice->minute_id])
+                @include('accounts.partials.minute-field', ['class' => 'mb-3 col-md-5 '.$more, 'selected' => $invoice->minute_id])
             </div>
 
             @if ($useItems && $items->isEmpty())
@@ -66,12 +77,12 @@
                 </div>
             @endif
 
-            <div class="acc-lines {{ $useItems ? '' : 'acc-lines-plain' }}" id="lines">
+            <div class="acc-lines {{ $useItems ? '' : 'acc-lines-plain' }} {{ $amountOnly ? 'acc-lines-amount' : '' }}" id="lines">
                 <div class="acc-line acc-line-head">
                     <div>{{ __('Item') }}</div>
                     <div>{{ __('Description') }}</div>
                     <div>{{ __('Qty') }}</div>
-                    <div>{{ __('Rate') }}</div>
+                    <div>{{ $amountOnly ? __('Amount') : __('Rate') }}</div>
                     <div class="text-right">{{ __('Amount') }}</div>
                     <div></div>
                 </div>
@@ -128,22 +139,28 @@
                     <div class="acc-totals">
                         <table class="table table-sm mb-0">
                             <tr><td>{{ __('Subtotal') }}</td><td class="num" id="tSubtotal">0.00</td></tr>
-                            <tr>
+                            <tr class="{{ $more }}">
                                 <td>{{ __('Discount') }}</td>
                                 <td><input type="number" step="0.01" min="0" name="discount" id="discount" class="form-control form-control-sm" value="{{ old('discount', $invoice->discount ?: '') }}" placeholder="0.00"></td>
                             </tr>
-                            <tr>
+                            <tr class="{{ $more }}">
                                 <td>{{ __('Tax / VAT') }} %</td>
                                 <td><input type="number" step="0.01" min="0" max="100" name="tax_percent" id="taxPercent" class="form-control form-control-sm" value="{{ old('tax_percent', $invoice->tax_percent ?: '') }}" placeholder="0"></td>
                             </tr>
-                            <tr><td>{{ __('Tax amount') }}</td><td class="num" id="tTax">0.00</td></tr>
+                            <tr class="{{ $more }}"><td>{{ __('Tax amount') }}</td><td class="num" id="tTax">0.00</td></tr>
                             <tr class="font-weight-bold" style="font-size:1.1rem"><td>{{ __('Total') }}</td><td class="num">{{ $settings->currency }} <span id="tTotal">0.00</span></td></tr>
                         </table>
                     </div>
                 </div>
             </div>
 
-            <fieldset class="border rounded p-3 mt-2">
+            @if ($simple)
+                <button type="button" class="btn btn-link px-0 {{ $moreOpen ? 'd-none' : '' }}" id="moreOptions">
+                    <i class="fas fa-sliders-h"></i> {{ __('More options') }} <small class="text-muted">({{ __('due date, discount, VAT, decision, pictures') }})</small>
+                </button>
+            @endif
+
+            <fieldset class="border rounded p-3 mt-2 {{ $more }}">
                 <legend class="w-auto px-2 mb-0" style="font-size:0.9rem">{{ __('Pictures') }} <small class="text-info">({{ __('optional') }})</small></legend>
                 @error('new_attachments.*')<div class="alert alert-danger py-2">{{ $message }}</div>@enderror
 
@@ -198,7 +215,7 @@
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">{{ $isIncome ? __('Add Income Item') : __('Add Expense Item') }}</h5>
+                <h5 class="modal-title">{{ $isIncome ? __('Add Income Item') : ($isPurchase ? __('Add Purchase Item') : __('Add Expense Item')) }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="{{ __('Close') }}"><span aria-hidden="true">&times;</span></button>
             </div>
             <div class="modal-body">
@@ -231,6 +248,9 @@
                     <input type="text" class="form-control" data-new="new_category" maxlength="255"
                            placeholder="{{ $isIncome ? __('e.g. Tuition fees, Sales, Consultation') : __('e.g. Salaries, Rent, Utilities') }}">
                 </div>
+                @unless ($isIncome)
+                    @include('accounts.items.also-sell', ['checked' => $isPurchase, 'modal' => true])
+                @endunless
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">{{ __('Cancel') }}</button>
@@ -239,6 +259,12 @@
         </div>
     </div>
 </div>
+@endcan
+@endif
+
+@if ($useParties)
+@can(($isIncome ? 'customers' : 'payees').':create')
+    @include('accounts.partials.party-modal')
 @endcan
 @endif
 @endsection
@@ -359,6 +385,15 @@
 
     total();
 
+    // ---- "More options" ----------------------------------------------
+    var moreButton = document.getElementById('moreOptions');
+    if (moreButton) {
+        moreButton.addEventListener('click', function () {
+            document.querySelectorAll('.acc-more').forEach(function (el) { el.classList.remove('d-none'); });
+            moreButton.classList.add('d-none');
+        });
+    }
+
     // ---- Pictures ----------------------------------------------------
     var attachmentRows = document.getElementById('attachmentRows');
     var attachmentTemplate = document.getElementById('attachmentTemplate').innerHTML;
@@ -411,6 +446,7 @@
             field('rate').value = '';
             field('unit').value = '';
             field('new_category').value = '';
+            if (field('sell_rate')) field('sell_rate').value = '';
             $modal.modal('show');
         }
 
@@ -441,6 +477,10 @@
             body.append('name', field('name').value);
             body.append('rate', field('rate').value);
             body.append('unit', field('unit').value);
+            if (field('also_sell') && field('also_sell').checked) {
+                body.append('also_sell', '1');
+                body.append('sell_rate', field('sell_rate').value);
+            }
             if (category === '__new') {
                 body.append('new_category', field('new_category').value);
             } else {
@@ -485,7 +525,7 @@
                 jQuery(row.querySelector('[data-item]')).val(String(item.id)).trigger('change');
 
                 $modal.modal('hide');
-                if (window.toastr) toastr.success(@json(__('Item added')));
+                if (window.toastr) toastr.success(item.sold ? @json(__('Item added - it shows under Income too')) : @json(__('Item added')));
             }).catch(function () {
                 button.disabled = false;
                 errors.textContent = @json(__('Could not save. Check your connection and try again.'));

@@ -24,7 +24,7 @@
                 <span class="blog-row-desc">{{ $notice->short_description }}</span>
             @endif
 
-            <span class="blog-row-meta">{{ $notice->sent_at?->format('Y-m-d H:i') }}</span>
+            <span class="blog-row-meta">{{ bs_datetime($notice->sent_at) }}</span>
         </span>
     </a>
 @endforeach

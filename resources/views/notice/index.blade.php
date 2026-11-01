@@ -42,7 +42,7 @@
                                     <small class="text-muted">{{ $notice->short_description }}</small>
                                 </td>
                                 <td>
-                                    {{ $notice->sent_at?->format('Y-m-d H:i') }}
+                                    {{ bs_datetime($notice->sent_at) }}
                                     {{-- The app's badge only counts the last day. --}}
                                     @if ($notice->sent_at && $notice->sent_at->gt(now()->subDay()))
                                         <span class="badge bg-info">{{ __('new') }}</span>

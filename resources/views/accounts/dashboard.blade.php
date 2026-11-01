@@ -18,7 +18,8 @@
                     <a href="{{ route('accounts.invoices.create', ['type' => 'income']) }}" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> {{ __('Income') }}</a>
                 @endif
                 @if ($uses('expense') && auth()->user()->can('expense:create'))
-                    <a href="{{ route('accounts.invoices.create', ['type' => 'expense']) }}" class="btn btn-danger btn-sm"><i class="fas fa-plus"></i> {{ __('Expense') }}</a>
+                    <a href="{{ route('accounts.invoices.create', ['type' => 'expense', 'kind' => 'expense']) }}" class="btn btn-danger btn-sm"><i class="fas fa-plus"></i> {{ __('Expense') }}</a>
+                    <a href="{{ route('accounts.invoices.create', ['type' => 'expense', 'kind' => 'purchase']) }}" class="btn btn-warning btn-sm"><i class="fas fa-plus"></i> {{ __('Purchase') }}</a>
                 @endif
             @endcanany
         </form>
@@ -158,7 +159,7 @@
                             @forelse ($recent as $invoice)
                                 <tr>
                                     <td><a href="{{ route('accounts.invoices.show', $invoice) }}" class="{{ $invoice->type === 'income' ? 'text-income' : 'text-expense' }}">{{ $invoice->number }}</a></td>
-                                    <td>{{ $invoice->date->format('Y-m-d') }}</td>
+                                    <td>{{ bs_date($invoice->date) }}</td>
                                     <td>{{ $invoice->party?->name ?? __('Walk-in') }}</td>
                                     <td class="num">{{ money($invoice->total, false) }}</td>
                                     <td>@include('accounts.partials.status')</td>
@@ -201,7 +202,7 @@
                             @foreach ($overdue as $invoice)
                                 <tr>
                                     <td><a href="{{ route('accounts.invoices.show', $invoice) }}">{{ $invoice->number }}</a><br><small class="text-muted">{{ $invoice->party?->name ?? __('Walk-in') }}</small></td>
-                                    <td><small>{{ __('Due') }} {{ $invoice->due_date->format('Y-m-d') }}</small></td>
+                                    <td><small>{{ __('Due') }} {{ bs_date($invoice->due_date) }}</small></td>
                                     <td class="num">{{ money($invoice->due) }}</td>
                                 </tr>
                             @endforeach

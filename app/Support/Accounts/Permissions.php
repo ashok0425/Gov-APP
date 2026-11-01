@@ -18,7 +18,7 @@ class Permissions
         'payees' => ['Payees', 'payees', ['view', 'create', 'edit', 'delete']],
         'items' => ['Items & categories', 'categories', ['view', 'create', 'edit', 'delete']],
         'dues' => ['Member dues', 'member_dues', ['view', 'create']],
-        'labour' => ['Labour attendance & payroll', 'labour', ['view', 'create', 'edit']],
+        'labour' => ['Staff, attendance & salary', 'labour', ['view', 'create', 'edit']],
         'advances' => ['Advances & deposits', 'advances', ['view', 'create', 'edit', 'delete']],
         'registers' => ['Irregularities & assets', 'registers', ['view', 'create', 'edit', 'delete']],
         'stock' => ['Stock', 'stock', ['view', 'create', 'delete']],

@@ -1,7 +1,4 @@
 @extends('layout.master')
-@php
-    $daysInMonth = $month->daysInMonth;
-@endphp
 @section('main-content')
 <div class="container-fluid p-0">
     @include('accounts.labour.tabs')
@@ -11,7 +8,7 @@
             <h5 class="card-title mb-0">{{ __('Mark attendance') }}</h5>
             <form method="GET" class="d-flex align-items-center" style="gap:6px">
                 <a href="{{ route('accounts.labour.index', ['date' => $date->copy()->subDay()->toDateString()]) }}" class="btn btn-light btn-sm" title="{{ __('Previous day') }}"><i class="fas fa-chevron-left"></i></a>
-                <input type="date" name="date" class="form-control form-control-sm" value="{{ $date->toDateString() }}" max="{{ today()->toDateString() }}" onchange="this.form.submit()">
+                <x-bs-date name="date" :value="$date" :max="today()" small onchange="this.form.submit()" />
                 @if ($date->lt(today()))
                     <a href="{{ route('accounts.labour.index', ['date' => $date->copy()->addDay()->toDateString()]) }}" class="btn btn-light btn-sm" title="{{ __('Next day') }}"><i class="fas fa-chevron-right"></i></a>
                 @endif
@@ -71,7 +68,7 @@
                     </div>
                     @can('labour:create')
                         <button type="button" class="btn btn-outline-success btn-sm" id="allPresent"><i class="fas fa-check-double"></i> {{ __('Everyone present') }}</button>
-                        <button class="btn btn-primary">{{ __('Save attendance for :date', ['date' => $date->format('Y-m-d')]) }}</button>
+                        <button class="btn btn-primary">{{ __('Save attendance for :date', ['date' => bs_date($date)]) }}</button>
                     @endcan
                 </form>
             @endif
@@ -80,11 +77,11 @@
 
     <div class="card">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center" style="gap:6px">
-            <h5 class="card-title mb-0">{{ __('Attendance sheet') }} — {{ $month->format('Y F') }}</h5>
+            <h5 class="card-title mb-0">{{ __('Attendance sheet') }} — {{ $monthLabel }}</h5>
             <div class="d-flex" style="gap:6px">
-                <a href="{{ route('accounts.labour.index', ['date' => $month->copy()->subMonth()->endOfMonth()->toDateString()]) }}" class="btn btn-light btn-sm"><i class="fas fa-chevron-left"></i> {{ __('Previous month') }}</a>
-                @if ($month->copy()->endOfMonth()->lt(today()))
-                    <a href="{{ route('accounts.labour.index', ['date' => min($month->copy()->addMonth()->endOfMonth(), today())->toDateString()]) }}" class="btn btn-light btn-sm">{{ __('Next month') }} <i class="fas fa-chevron-right"></i></a>
+                <a href="{{ route('accounts.labour.index', ['date' => $previousMonth->toDateString()]) }}" class="btn btn-light btn-sm"><i class="fas fa-chevron-left"></i> {{ __('Previous month') }}</a>
+                @if ($nextMonth)
+                    <a href="{{ route('accounts.labour.index', ['date' => $nextMonth->toDateString()]) }}" class="btn btn-light btn-sm">{{ __('Next month') }} <i class="fas fa-chevron-right"></i></a>
                 @endif
             </div>
         </div>
@@ -94,7 +91,7 @@
                     <tr>
                         <th>{{ __('Worker') }}</th>
                         @for ($d = 1; $d <= $daysInMonth; $d++)
-                            <th class="text-center {{ $month->copy()->day($d)->isSaturday() ? 'table-secondary' : '' }}">{{ $d }}</th>
+                            <th class="text-center {{ $month->copy()->addDays($d - 1)->isSaturday() ? 'table-secondary' : '' }}">{{ $d }}</th>
                         @endfor
                         <th class="num">{{ __('Days') }}</th>
                         <th class="num">{{ __('Unpaid') }}</th>

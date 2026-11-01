@@ -24,7 +24,10 @@
         {{-- brand palette, after the theme so it wins --}}
         <link href="{{ asset('admin/css/brand.css') }}?v=8" rel="stylesheet" />
         {{-- the accounts screens, and anything else that wants its cards --}}
-        <link href="{{ asset('admin/css/accounts.css') }}?v=3" rel="stylesheet" />
+        <link href="{{ asset('admin/css/accounts.css') }}?v=4" rel="stylesheet" />
+        {{-- Nepali (BS) date picker, @sajanm/nepali-date-picker; above Bootstrap modals --}}
+        <link href="{{ asset('vendor/nepali-datepicker/nepali.datepicker.v5.0.6.min.css') }}" rel="stylesheet" />
+        <style>.ndp-container { z-index: 1060; }</style>
         {{-- toastr --}}
         <link
             rel="stylesheet"
@@ -194,6 +197,8 @@
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.0.0/dist/js/bootstrap.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
         <script src="{{ asset('vendor/ckeditor5/ckeditor5.umd.js') }}?v=48.5.1"></script>
+        <script src="{{ asset('vendor/nepali-datepicker/nepali.datepicker.v5.0.6.min.js') }}"></script>
+        <script src="{{ asset('admin/js/bs-date.js') }}?v=1"></script>
         @stack('scripts')
 
         <script>

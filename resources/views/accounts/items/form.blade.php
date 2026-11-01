@@ -59,6 +59,9 @@
                     <label class="form-label">{{ __('Description') }} <small class="text-info">({{ __('optional') }})</small></label>
                     <input type="text" name="description" class="form-control" value="{{ old('description', $item->description) }}">
                 </div>
+                @if ($type === 'expense' && ! $item->exists)
+                    <div class="mb-3 col-md-6">@include('accounts.items.also-sell')</div>
+                @endif
             </div>
 
             <button type="submit" class="btn btn-primary">{{ __('Save') }}</button>

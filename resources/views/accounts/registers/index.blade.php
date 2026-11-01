@@ -28,7 +28,7 @@
                             </div>
                             <div class="col-6 mb-3">
                                 <label class="form-label">{{ __('Date') }}</label>
-                                <input type="date" name="date" class="form-control" required value="{{ old('date', today()->toDateString()) }}">
+                                <x-bs-date name="date" :value="old('date', today())" required />
                             </div>
                         </div>
                         <div class="mb-3">
@@ -88,14 +88,14 @@
                                     <td><span class="badge {{ $isAsset ? 'bg-primary' : 'bg-danger' }}">{{ $isAsset ? __('Asset') : __('Irregularity') }}</span></td>
                                     <td>
                                         {{ $entry->title }}
-                                        <small class="text-muted d-block">{{ $entry->date->format('Y-m-d') }}{{ $entry->note ? ' · '.$entry->note : '' }}</small>
+                                        <small class="text-muted d-block">{{ bs_date($entry->date) }}{{ $entry->note ? ' · '.$entry->note : '' }}</small>
                                         @include('accounts.partials.minute-link', ['minute' => $entry->minute])
                                     </td>
                                     <td>{{ $entry->responsible }}</td>
                                     <td class="num">{{ money($entry->amount, false) }}</td>
                                     <td>
                                         @if ($entry->cleared_on)
-                                            <span class="badge bg-success">{{ $isAsset ? __('Written off') : __('Recovered') }} {{ $entry->cleared_on->format('Y-m-d') }}</span>
+                                            <span class="badge bg-success">{{ $isAsset ? __('Written off') : __('Recovered') }} {{ bs_date($entry->cleared_on) }}</span>
                                         @else
                                             <span class="badge {{ $isAsset ? 'bg-info' : 'bg-warning text-dark' }}">{{ $isAsset ? __('Held') : __('To recover') }}</span>
                                         @endif

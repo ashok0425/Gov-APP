@@ -7,7 +7,7 @@
             <option value="">{{ __('— No decision linked —') }}</option>
             @foreach (\App\Models\Minute::options() as $minute)
                 <option value="{{ $minute->id }}" @selected(old('minute_id', $selected ?? null) == $minute->id)>
-                    {{ $minute->label }} ({{ $minute->date->format('Y-m-d') }})
+                    {{ $minute->label }} ({{ bs_date($minute->date) }})
                 </option>
             @endforeach
         </select>

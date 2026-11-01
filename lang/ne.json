@@ -846,5 +846,6 @@
     "Show less": "कम देखाउनुहोस्",
     "You can give only what you can do yourself.": "तपाईं आफूले गर्न सक्ने कुरा मात्र दिन सक्नुहुन्छ।",
     "Your own permissions are changed by the service provider.": "तपाईंको आफ्नै अनुमति सेवा प्रदायकले मात्र बदल्छ।",
-    "You cannot remove your own login.": "तपाईं आफ्नै लगइन हटाउन सक्नुहुन्न।"
+    "You cannot remove your own login.": "तपाईं आफ्नै लगइन हटाउन सक्नुहुन्न।",
+    "YYYY-MM-DD (BS)": "YYYY-MM-DD (वि.सं.)"
 }

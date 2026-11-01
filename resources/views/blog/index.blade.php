@@ -65,7 +65,7 @@
                                 <td><img src="{{ getImage($post->thumbnail) }}" width="80" alt="" /></td>
                                 {{-- Stays on the post after the account is gone; it just reads "Deleted user". --}}
                                 <td>{{ $post->author->name }}</td>
-                                <td>{{ Carbon\Carbon::parse($post->created_at)->format('d/m/Y') }}</td>
+                                <td>{{ bs_date($post->created_at) }}</td>
 
                                 <td>
                                     @if ($post->status == 1)

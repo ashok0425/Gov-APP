@@ -47,7 +47,7 @@
                 @forelse ($entries as $entry)
                     <tr>
                         <td>{{ $loop->iteration }}</td>
-                        <td class="text-nowrap">{{ $entry->date->format('Y-m-d') }}</td>
+                        <td class="text-nowrap">{{ bs_date($entry->date) }}</td>
                         <td>{{ $entry->worker }}</td>
                         <td>{{ $entry->work }}</td>
                         <td class="num">{{ money($entry->rate, false) }}</td>

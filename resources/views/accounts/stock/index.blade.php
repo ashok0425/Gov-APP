@@ -73,7 +73,7 @@
                 <tbody>
                     @forelse ($moves as $move)
                         <tr>
-                            <td class="text-nowrap">{{ $move->date->format('Y-m-d') }}</td>
+                            <td class="text-nowrap">{{ bs_date($move->date) }}</td>
                             <td>{{ $move->product?->name }}</td>
                             <td class="num {{ $move->quantity < 0 ? 'text-danger' : 'text-success' }}">{{ $move->quantity > 0 ? '+' : '' }}{{ $move->quantity + 0 }} {{ $move->product?->unit }}</td>
                             <td>{{ $move->note }} @include('accounts.partials.minute-link', ['minute' => $move->minute])</td>

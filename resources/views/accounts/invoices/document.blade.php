@@ -25,9 +25,9 @@
             <h2>{{ $isIncome ? __('INVOICE') : __('BILL / PURCHASE') }}</h2>
             <table class="table table-sm table-borderless mb-0 ml-auto" style="width:auto">
                 <tr><td class="py-0 text-muted">{{ __('Number') }}</td><td class="py-0"><strong>{{ $invoice->number }}</strong></td></tr>
-                <tr><td class="py-0 text-muted">{{ __('Date') }}</td><td class="py-0">{{ $invoice->date->format('Y-m-d') }}</td></tr>
+                <tr><td class="py-0 text-muted">{{ __('Date') }}</td><td class="py-0">{{ bs_date($invoice->date) }}</td></tr>
                 @if ($invoice->due_date)
-                    <tr><td class="py-0 text-muted">{{ __('Due date') }}</td><td class="py-0">{{ $invoice->due_date->format('Y-m-d') }}</td></tr>
+                    <tr><td class="py-0 text-muted">{{ __('Due date') }}</td><td class="py-0">{{ bs_date($invoice->due_date) }}</td></tr>
                 @endif
             </table>
         </div>
@@ -96,7 +96,7 @@
                 @foreach ($invoice->payments as $payment)
                     @php $runningPaid += $payment->amount; @endphp
                     <tr>
-                        <td>{{ $payment->date->format('Y-m-d') }}</td>
+                        <td>{{ bs_date($payment->date) }}</td>
                         <td>{{ __(ucfirst($payment->method)) }}</td>
                         <td>{{ $payment->reference }}</td>
                         <td class="num">{{ money($payment->amount, false) }}</td>

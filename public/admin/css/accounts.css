@@ -227,3 +227,17 @@
 .acc-sheet th, .acc-sheet td { padding: 2px 4px; font-size: 0.8rem; min-width: 22px; }
 .acc-sheet-due { background: #fff3cd; color: #856404; }
 .acc-sheet-paid { background: #d4edda; color: #155724; }
+
+/* An expense line is one amount: no quantity, and the rate box is the amount. */
+.acc-lines.acc-lines-amount .acc-line { grid-template-columns: minmax(170px, 2fr) minmax(150px, 3fr) 140px 38px; }
+.acc-lines.acc-lines-plain.acc-lines-amount .acc-line { grid-template-columns: minmax(150px, 5fr) 140px 38px; }
+.acc-lines.acc-lines-amount .acc-line > :nth-child(3),
+.acc-lines.acc-lines-amount .acc-line > :nth-child(5) { display: none; }
+@media (max-width: 767.98px) {
+    .acc-lines.acc-lines-amount .acc-line,
+    .acc-lines.acc-lines-plain.acc-lines-amount .acc-line {
+        grid-template-columns: 1fr 34px;
+        grid-template-areas: "item item" "desc desc" "rate del";
+    }
+    .acc-lines.acc-lines-plain.acc-lines-amount .acc-line { grid-template-areas: "desc desc" "rate del"; }
+}

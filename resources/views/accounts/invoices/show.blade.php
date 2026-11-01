@@ -93,10 +93,10 @@
                         <a href="{{ route('accounts.parties.show', $invoice->party) }}">{{ $invoice->party->name }}</a> — {{ __('Full history & total balance') }}<br>
                     @endif
                     @if ($invoice->minute)
-                        <i class="fas fa-book"></i> {{ __('Decision') }} {{ $invoice->minute->label }} ({{ $invoice->minute->date->format('Y-m-d') }})<br>
+                        <i class="fas fa-book"></i> {{ __('Decision') }} {{ $invoice->minute->label }} ({{ bs_date($invoice->minute->date) }})<br>
                     @endif
                     @if ($invoice->creator){{ __('Recorded by :name', ['name' => $invoice->creator->name]) }}, @endif
-                    {{ $invoice->created_at->format('Y-m-d H:i') }}
+                    {{ bs_datetime($invoice->created_at) }}
                 </div>
             </div>
         </div>
@@ -136,7 +136,7 @@
                 <tbody>
                     <tr>
                         <td></td>
-                        <td>{{ $invoice->date->format('Y-m-d') }}</td>
+                        <td>{{ bs_date($invoice->date) }}</td>
                         <td><strong>{{ $isIncome ? __('Invoice raised') : __('Bill recorded') }}</strong> — {{ $invoice->number }}</td>
                         <td class="num">{{ money($invoice->total, false) }}</td>
                         <td class="num">0.00</td>
@@ -147,7 +147,7 @@
                         @php $paidSoFar += $payment->amount; @endphp
                         <tr>
                             <td>{{ $loop->iteration }}</td>
-                            <td class="text-nowrap">{{ $payment->date->format('Y-m-d') }}</td>
+                            <td class="text-nowrap">{{ bs_date($payment->date) }}</td>
                             <td>
                                 {{ $isIncome ? __('Payment received') : __('Payment made') }} — {{ __(ucfirst($payment->method)) }}
                                 @if ($payment->reference)<small class="text-muted">({{ $payment->reference }})</small>@endif
@@ -161,7 +161,7 @@
                                 @endif
                                 <br><small class="text-muted">
                                     @if ($payment->creator){{ __('Recorded by :name', ['name' => $payment->creator->name]) }}, @endif
-                                    {{ $payment->created_at->format('Y-m-d H:i') }}
+                                    {{ bs_datetime($payment->created_at) }}
                                 </small>
                             </td>
                             <td class="num">{{ money($payment->amount, false) }}</td>

@@ -8,20 +8,29 @@
 <div class="container-fluid p-0">
     <div class="card">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center bg-dark" style="gap:6px">
-            <h5 class="card-title text-white mb-0">{{ $isIncome ? __('Income') : __('Expense & Purchase') }}</h5>
+            <h5 class="card-title text-white mb-0">{{ $isIncome ? __('Income') : ($kind ? \App\Models\Invoice::kindLabel($type, $kind, true) : __('Expense & Purchase')) }}</h5>
             <div>
                 @if (\App\Models\Office::uses('categories'))
                     <a href="{{ route('accounts.categories.index', ['type' => $type]) }}" class="btn btn-light btn-sm">{{ __('Categories') }}</a>
                 @endif
                 <a href="{{ route('accounts.invoices.export', request()->query() + ['type' => $type]) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel"></i> {{ __('Excel') }}</a>
                 @can($type.':create')
-                    <a href="{{ route('accounts.invoices.create', ['type' => $type]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ $isIncome ? __('New Income') : __('New Expense') }}</a>
+                    @if ($isIncome)
+                        <a href="{{ route('accounts.invoices.create', ['type' => $type]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('New Income') }}</a>
+                    @else
+                        @foreach (\App\Models\Invoice::FORM_KINDS as $newKind)
+                            @if (! $kind || $kind === $newKind)
+                                <a href="{{ route('accounts.invoices.create', ['type' => $type, 'kind' => $newKind]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ $newKind === 'purchase' ? __('New Purchase') : __('New Expense') }}</a>
+                            @endif
+                        @endforeach
+                    @endif
                 @endcan
             </div>
         </div>
         <div class="card-body">
             <form method="GET" class="row acc-filter mb-1">
                 <input type="hidden" name="type" value="{{ $type }}">
+                @if ($kind)<input type="hidden" name="kind" value="{{ $kind }}">@endif
                 @include('accounts.partials.period-fields')
                 @if (\App\Models\Office::uses($isIncome ? 'customers' : 'payees'))
                 <div class="col-6 col-md-2 mb-2">
@@ -87,8 +96,13 @@
                     <tbody>
                         @forelse ($invoices as $invoice)
                             <tr>
-                                <td><a href="{{ route('accounts.invoices.show', $invoice) }}">{{ $invoice->number }}</a></td>
-                                <td class="text-nowrap">{{ $invoice->date->format('Y-m-d') }}</td>
+                                <td>
+                                    <a href="{{ route('accounts.invoices.show', $invoice) }}">{{ $invoice->number }}</a>
+                                    @if (! $isIncome && ! $kind)
+                                        <span class="badge {{ $invoice->kind === 'purchase' ? 'badge-info' : 'badge-secondary' }}">{{ \App\Models\Invoice::kindLabel($invoice->type, $invoice->kind) }}</span>
+                                    @endif
+                                </td>
+                                <td class="text-nowrap">{{ bs_date($invoice->date) }}</td>
                                 <td>
                                     @if ($invoice->party)
                                         <a href="{{ route('accounts.parties.show', $invoice->party) }}" class="text-dark">{{ $invoice->party->name }}</a>

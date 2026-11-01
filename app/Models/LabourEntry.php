@@ -6,14 +6,15 @@ use App\Models\Concerns\BelongsToOffice;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Days a worker put in at a daily rate. Owed until paid, when the wage goes
- * into the books as an expense bill.
+ * Wages or salary paid to a staff member, as it went into the books (a
+ * salary bill): the days paid for a daily worker, or one BS month
+ * (bs_month, "2083-07") of a monthly salary.
  */
 class LabourEntry extends Model
 {
     use BelongsToOffice;
 
-    protected $fillable = ['worker_id', 'date', 'worker', 'work', 'rate', 'days', 'amount', 'minute_id', 'invoice_id', 'created_by'];
+    protected $fillable = ['worker_id', 'date', 'worker', 'work', 'rate', 'days', 'bs_month', 'amount', 'minute_id', 'invoice_id', 'created_by'];
 
     protected $casts = [
         'date' => 'date',

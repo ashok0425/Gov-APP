@@ -28,7 +28,7 @@
                             </div>
                             <div class="col-6 mb-3">
                                 <label class="form-label">{{ __('Date') }}</label>
-                                <input type="date" name="date" class="form-control" required value="{{ old('date', today()->toDateString()) }}">
+                                <x-bs-date name="date" :value="old('date', today())" required />
                             </div>
                         </div>
                         <div class="mb-3">
@@ -79,7 +79,7 @@
                         <tbody>
                             @forelse ($advances as $advance)
                                 <tr>
-                                    <td class="text-nowrap">{{ $advance->date->format('Y-m-d') }}</td>
+                                    <td class="text-nowrap">{{ bs_date($advance->date) }}</td>
                                     <td><span class="badge {{ $advance->kind === 'advance' ? 'bg-warning text-dark' : 'bg-primary' }}">{{ __(\App\Models\Advance::KINDS[$advance->kind]) }}</span></td>
                                     <td>
                                         {{ $advance->name }}
@@ -89,7 +89,7 @@
                                     <td class="num">{{ money($advance->amount, false) }}</td>
                                     <td>
                                         @if ($advance->settled_on)
-                                            <span class="badge bg-success">{{ __('Settled') }} {{ $advance->settled_on->format('Y-m-d') }}</span>
+                                            <span class="badge bg-success">{{ __('Settled') }} {{ bs_date($advance->settled_on) }}</span>
                                             @if ($advance->settle_note)<small class="text-muted d-block">{{ $advance->settle_note }}</small>@endif
                                         @else
                                             <span class="badge bg-danger">{{ __('Open') }}</span>

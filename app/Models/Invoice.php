@@ -8,8 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * One entry in the books. An income invoice bills a customer; an expense
- * invoice records a bill or purchase from a supplier. The party is optional
- * — a walk-in cash sale or a petty expense has nobody to chase.
+ * invoice records money going out — kind says whether it was an expense
+ * (rent, a repair) or a purchase of goods from a supplier. The party is
+ * optional — a walk-in cash sale or a petty expense has nobody to chase.
  */
 class Invoice extends Model
 {
@@ -17,8 +18,14 @@ class Invoice extends Model
 
     public const TYPES = ['income', 'expense'];
 
+    /** What an expense-side entry was: kept apart in lists, forms and reports. */
+    public const KINDS = ['expense', 'purchase', 'salary'];
+
+    /** The kinds entered on the income/expense form; salary comes from the staff screen. */
+    public const FORM_KINDS = ['expense', 'purchase'];
+
     protected $fillable = [
-        'type', 'sequence', 'number', 'party_id', 'minute_id', 'date', 'due_date',
+        'type', 'kind', 'sequence', 'number', 'party_id', 'minute_id', 'date', 'due_date',
         'subtotal', 'discount', 'tax_percent', 'tax_amount', 'total', 'paid',
         'note', 'created_by',
     ];
@@ -33,6 +40,16 @@ class Invoice extends Model
         'total' => 'float',
         'paid' => 'float',
     ];
+
+    /** Money out made anywhere (labour, stock...) is an expense unless told otherwise. */
+    protected static function booted()
+    {
+        static::saving(function (Invoice $invoice) {
+            $invoice->kind = $invoice->type === 'expense'
+                ? (in_array($invoice->kind, self::KINDS, true) ? $invoice->kind : 'expense')
+                : null;
+        });
+    }
 
     public function party()
     {
@@ -111,6 +128,23 @@ class Invoice extends Model
     public function scopeOfType($query, $type)
     {
         return $query->where('type', $type);
+    }
+
+    /** Expenses or purchases; nothing narrows when kind is empty. */
+    public function scopeOfKind($query, $kind)
+    {
+        return $query->when($kind, fn ($q) => $q->where('kind', $kind));
+    }
+
+    /** What the screens call an entry: "Income", "Expense" or "Purchase". */
+    public static function kindLabel($type, $kind = null, $plural = false)
+    {
+        return match (true) {
+            $type === 'income' => __('Income'),
+            $kind === 'purchase' => $plural ? __('Purchases') : __('Purchase'),
+            $kind === 'salary' => __('Staff salary'),
+            default => $plural ? __('Expenses') : __('Expense'),
+        };
     }
 
     /** paid | partial | unpaid | overdue */

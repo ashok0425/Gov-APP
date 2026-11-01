@@ -9,6 +9,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceSetting;
 use App\Models\LabourEntry;
 use App\Models\Worker;
+use App\Support\Bs;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -35,29 +36,35 @@ class LabourController extends Controller
         });
     }
 
-    /** One day's attendance to mark, and the month around it. */
+    /** One day's attendance to mark, and the (BS) month around it. */
     public function index(Request $request)
     {
         $this->allow('view');
 
         $date = $this->date($request->query('date'));
-        $month = $date->copy()->startOfMonth();
+        $month = Bs::startOfMonth($date);
+        $monthEnd = Bs::endOfMonth($date);
 
         $marks = Attendance::with('entry')->whereDate('date', $date)->get()->keyBy('worker_id');
-        $workers = Worker::where(fn ($q) => $q->active()->orWhereIn('id', $marks->keys()))->orderBy('name')->get();
+        // Monthly staff are paid by the month, not by the days marked.
+        $workers = Worker::daily()->where(fn ($q) => $q->active()->orWhereIn('id', $marks->keys()))->orderBy('name')->get();
 
-        // The month sheet: worker id => day of month => attendance.
+        // The month sheet: worker id => day of the BS month => attendance.
         $sheet = Attendance::with('entry')
-            ->whereBetween('date', [$month->toDateString(), $month->copy()->endOfMonth()->toDateString()])
+            ->whereBetween('date', [$month->toDateString(), $monthEnd->toDateString()])
             ->get()
             ->groupBy('worker_id')
-            ->map(fn ($days) => $days->keyBy(fn ($day) => $day->date->day));
+            ->map(fn ($days) => $days->keyBy(fn ($day) => (int) $month->diffInDays($day->date->copy()->startOfDay()) + 1));
 
         return view('accounts.labour.index', [
             'date' => $date,
             'month' => $month,
+            'monthLabel' => Bs::monthLabel($month),
+            'daysInMonth' => (int) $month->diffInDays($monthEnd->copy()->startOfDay()) + 1,
+            'previousMonth' => $month->copy()->subDay(),
+            'nextMonth' => $monthEnd->lt(today()) ? min(Bs::endOfMonth(Bs::addMonths($month, 1))->startOfDay(), today()) : null,
             'workers' => $workers,
-            'sheetWorkers' => Worker::whereIn('id', $sheet->keys())->orWhere('status', 1)->orderBy('name')->get(),
+            'sheetWorkers' => Worker::daily()->where(fn ($q) => $q->whereIn('id', $sheet->keys())->orWhere('status', 1))->orderBy('name')->get(),
             'marks' => $marks,
             'sheet' => $sheet,
             'unpaid' => Worker::unpaidTotals(),
@@ -82,7 +89,7 @@ class LabourController extends Controller
         DB::transaction(function () use ($data, $workers, $date, &$locked) {
             foreach ($data['marks'] as $workerId => $days) {
                 $worker = $workers->get($workerId);
-                if (! $worker) {
+                if (! $worker || $worker->isMonthly()) {
                     continue;
                 }
 
@@ -136,7 +143,7 @@ class LabourController extends Controller
 
         Worker::create($this->validatedWorker($request) + ['status' => 1]);
 
-        return back()->with(['alert-type' => 'success', 'message' => __('Worker added')]);
+        return back()->with(['alert-type' => 'success', 'message' => __('Staff added')]);
     }
 
     /** A new rate counts from the next day marked; days already marked keep theirs. */
@@ -149,12 +156,20 @@ class LabourController extends Controller
         return back()->with(['alert-type' => 'success', 'message' => __('Saved')]);
     }
 
-    /** Pays every day the worker is still owed, as one expense bill. */
+    /**
+     * Pays everything the worker is still owed, as one salary bill: every
+     * unpaid day for daily staff, every unpaid month for monthly staff.
+     */
     public function pay(Request $request, Worker $worker)
     {
         $this->allow('create');
 
         $data = $request->validate(['minute_id' => ['nullable', $this->ours('minutes')]]);
+
+        if ($worker->isMonthly()) {
+            return $this->payMonths($worker, $data);
+        }
+
         $days = Attendance::unpaid()->where('worker_id', $worker->id)->orderBy('date')->get();
 
         if ($days->isEmpty()) {
@@ -164,7 +179,7 @@ class LabourController extends Controller
         DB::transaction(function () use ($worker, $days, $data) {
             $total = round($days->sum(fn ($day) => $day->amount), 2);
             $count = $days->sum('days');
-            $span = $days->first()->date->format('Y-m-d').($days->count() > 1 ? ' – '.$days->last()->date->format('Y-m-d') : '');
+            $span = bs_date($days->first()->date).($days->count() > 1 ? ' – '.bs_date($days->last()->date) : '');
 
             // One bill line per rate, should the rate have changed in between.
             $lines = $days->groupBy(fn ($day) => (string) $day->rate)->map(fn ($group, $rate) => [
@@ -172,6 +187,7 @@ class LabourController extends Controller
             ])->values()->all();
 
             $invoice = Invoice::record('expense', [
+                'kind' => 'salary',
                 'minute_id' => $data['minute_id'] ?? null,
                 'note' => __('Wages').': '.$worker->name,
             ], $lines, $total);
@@ -193,6 +209,44 @@ class LabourController extends Controller
         });
 
         return back()->with(['alert-type' => 'success', 'message' => __('Wage paid to :name', ['name' => $worker->name])]);
+    }
+
+    /** A monthly salary: every unpaid month, one line and one labour entry each. */
+    protected function payMonths(Worker $worker, array $data)
+    {
+        $months = $worker->unpaidMonths();
+
+        if ($months->isEmpty()) {
+            return back()->with(['alert-type' => 'info', 'message' => __('Nothing owed to :name.', ['name' => $worker->name])]);
+        }
+
+        DB::transaction(function () use ($worker, $months, $data) {
+            $total = round($months->sum('amount'), 2);
+
+            $invoice = Invoice::record('expense', [
+                'kind' => 'salary',
+                'minute_id' => $data['minute_id'] ?? null,
+                'note' => __('Salary').': '.$worker->name,
+            ], $months->map(fn ($month) => [__('Salary').' — '.$worker->name.' ('.$month->label.')', 1, $month->amount])->all(), $total);
+
+            foreach ($months as $month) {
+                LabourEntry::create([
+                    'worker_id' => $worker->id,
+                    'date' => today(),
+                    'worker' => $worker->name,
+                    'work' => trim(($worker->work ?: __('Monthly salary')).' · '.$month->label),
+                    'rate' => $month->days > 0 ? round($month->amount / $month->days, 2) : 0,
+                    'days' => $month->days,
+                    'bs_month' => $month->key,
+                    'amount' => $month->amount,
+                    'minute_id' => $data['minute_id'] ?? null,
+                    'invoice_id' => $invoice->id,
+                    'created_by' => Auth::id(),
+                ]);
+            }
+        });
+
+        return back()->with(['alert-type' => 'success', 'message' => __('Salary paid to :name', ['name' => $worker->name])]);
     }
 
     /** Every wage paid, newest first. */
@@ -225,13 +279,29 @@ class LabourController extends Controller
                     return (object) [
                         'date' => $days->last()->date,
                         'worker' => $worker->name,
-                        'work' => trim(($worker->work ?: __('Daily labour')).' · '.$days->first()->date->format('Y-m-d').' – '.$days->last()->date->format('Y-m-d')),
+                        'work' => trim(($worker->work ?: __('Daily labour')).' · '.bs_date($days->first()->date).' – '.bs_date($days->last()->date)),
                         'rate' => $count > 0 ? round($amount / $count, 2) : 0,
                         'days' => $count,
                         'amount' => $amount,
                     ];
                 })
-                ->sortBy('worker')->values();
+                ->values();
+
+            foreach (Worker::active()->monthly()->get() as $worker) {
+                $months = $worker->unpaidMonths();
+                if ($months->isNotEmpty()) {
+                    $rows->push((object) [
+                        'date' => today(),
+                        'worker' => $worker->name,
+                        'work' => trim(($worker->work ?: __('Monthly salary')).' · '.$months->pluck('label')->implode(', ')),
+                        'rate' => $worker->rate,
+                        'days' => $months->sum('days'),
+                        'amount' => round($months->sum('amount'), 2),
+                    ]);
+                }
+            }
+
+            $rows = $rows->sortBy('worker')->values();
         } else {
             $rows = LabourEntry::whereNotNull('invoice_id')->orderByDesc('date')->orderByDesc('id')->get();
         }
@@ -244,12 +314,21 @@ class LabourController extends Controller
 
     protected function validatedWorker(Request $request)
     {
-        return $request->validate([
+        $data = $request->validate([
             'name' => 'required|string|max:255',
             'phone' => 'nullable|string|max:30',
             'work' => 'nullable|string|max:255',
+            'pay_type' => ['nullable', Rule::in(Worker::PAY_TYPES)],
             'rate' => 'required|numeric|min:0',
+            'joined_on' => 'nullable|date',
         ]);
+
+        $data['pay_type'] = $data['pay_type'] ?? 'daily';
+        if ($data['pay_type'] === 'monthly') {
+            $data['joined_on'] = $data['joined_on'] ?? today()->toDateString();
+        }
+
+        return $data;
     }
 
     /** A date off the URL; today when missing, and never in the future. */

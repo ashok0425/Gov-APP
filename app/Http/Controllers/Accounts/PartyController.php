@@ -72,7 +72,7 @@ class PartyController extends Controller
                 (float) $parties->sum('opening_balance'), (float) $parties->sum('billed'),
                 (float) $parties->sum('settled'), (float) $parties->sum('balance'),
             ])
-            ->download(str(Party::label($type, true))->slug().'-'.now()->format('Y-m-d').'.xlsx');
+            ->download(str(Party::label($type, true))->slug().'-'.bs_date(now()).'.xlsx');
     }
 
     public function create(Request $request)
@@ -89,6 +89,17 @@ class PartyController extends Controller
         $this->allow('create');
 
         $party = Party::create($this->validated($request));
+
+        // From the "Add" popup on another form: hand the new party back to
+        // be picked there, without leaving the page.
+        if ($request->expectsJson()) {
+            return response()->json([
+                'id' => $party->id,
+                'name' => $party->name,
+                'label' => $party->name.($party->code ? ' ('.$party->code.')' : '').($party->phone ? ' - '.$party->phone : ''),
+                'type' => $party->type,
+            ], 201);
+        }
 
         return redirect()->route('accounts.parties.show', $party)->with([
             'alert-type' => 'success',

@@ -48,6 +48,8 @@ class InvoiceController extends Controller
         $type = $this->pick($request->query('type'), Invoice::TYPES);
         $period = Period::fromRequest($request);
 
+        $kind = $this->kind($request, $type);
+
         $invoices = $this->filtered($request, $type, $period)
             ->with('party')
             ->orderByDesc('date')->orderByDesc('id')
@@ -60,7 +62,7 @@ class InvoiceController extends Controller
         $parties = Party::ofType($type === 'expense' ? 'supplier' : 'customer')->orderBy('name')->get(['id', 'name', 'code']);
         $categories = AccountCategory::ofType($type)->orderBy('name')->get(['id', 'name']);
 
-        return view('accounts.invoices.index', compact('type', 'period', 'invoices', 'totals', 'parties', 'categories'));
+        return view('accounts.invoices.index', compact('type', 'kind', 'period', 'invoices', 'totals', 'parties', 'categories'));
     }
 
     public function export(Request $request)
@@ -77,16 +79,17 @@ class InvoiceController extends Controller
 
         $rows = $invoices->map(fn ($invoice) => [
             $invoice->number,
-            $invoice->date->format('Y-m-d'),
+            bs_date($invoice->date),
             $invoice->party?->name ?? __('Walk-in'),
             $invoice->lines->pluck('category.name')->filter()->unique()->implode(', '),
             $invoice->subtotal, $invoice->discount, $invoice->tax_amount, $invoice->total,
             $invoice->paid, $invoice->due,
             __(ucfirst($invoice->status)),
-            $invoice->due_date?->format('Y-m-d'),
+            (bs_date($invoice->due_date) ?: null),
         ]);
 
-        $title = $type === 'expense' ? __('Expenses') : __('Income');
+        $kind = $this->kind($request, $type);
+        $title = $type === 'income' ? __('Income') : ($kind ? Invoice::kindLabel($type, $kind, true) : __('Expense & Purchase'));
 
         return (new SimpleXlsx)
             ->sheet($title, [
@@ -109,6 +112,7 @@ class InvoiceController extends Controller
 
         $invoice = new Invoice([
             'type' => $type,
+            'kind' => $type === 'expense' ? (in_array($request->query('kind'), Invoice::FORM_KINDS, true) ? $request->query('kind') : 'expense') : null,
             'party_id' => $request->query('party'),
             'date' => today(),
             'due_date' => $settings->default_due_days ? today()->addDays($settings->default_due_days) : null,
@@ -131,6 +135,7 @@ class InvoiceController extends Controller
 
             $invoice = new Invoice([
                 'type' => $type,
+                'kind' => in_array($request->input('kind'), Invoice::FORM_KINDS, true) ? $request->input('kind') : null,
                 'sequence' => $sequence,
                 'number' => $number,
                 'created_by' => Auth::id(),
@@ -161,7 +166,7 @@ class InvoiceController extends Controller
 
         // "Save & add another" goes straight back to a blank form.
         $next = $request->input('after') === 'new'
-            ? route('accounts.invoices.create', ['type' => $type])
+            ? route('accounts.invoices.create', ['type' => $type, 'kind' => $invoice->kind])
             : route('accounts.invoices.show', $invoice);
 
         return redirect()->to($next)->with([
@@ -266,7 +271,7 @@ class InvoiceController extends Controller
             $invoice->delete();
         });
 
-        return redirect()->route('accounts.invoices.index', ['type' => $invoice->type])->with([
+        return redirect()->route('accounts.invoices.index', ['type' => $invoice->type, 'kind' => $invoice->kind])->with([
             'alert-type' => 'success',
             'message' => __(':number deleted', ['number' => $invoice->number]),
         ]);
@@ -296,6 +301,7 @@ class InvoiceController extends Controller
         return [
             'invoice' => $invoice,
             'type' => $type,
+            'kind' => $invoice->kind,
             'items' => $items,
             // Only for the "+ New item" box, which files the new item somewhere.
             'categories' => AccountCategory::ofType($type)->active()->orderBy('name')->get(['id', 'name']),
@@ -461,11 +467,19 @@ class InvoiceController extends Controller
         return $data;
     }
 
+    /** Expense or purchase, from ?kind=; null for income, or for both kinds at once. */
+    protected function kind(Request $request, $type)
+    {
+        return $type === 'expense' && in_array($request->input('kind'), Invoice::KINDS, true)
+            ? $request->input('kind')
+            : null;
+    }
+
     protected function filtered(Request $request, $type, Period $period)
     {
         $search = trim((string) $request->query('q'));
 
-        return $period->apply(Invoice::ofType($type))
+        return $period->apply(Invoice::ofType($type)->ofKind($this->kind($request, $type)))
             ->when($request->filled('party'), fn ($q) => $q->where('party_id', $request->query('party')))
             ->when($request->filled('category'), fn ($q) => $q->whereHas('lines', fn ($l) => $l->where('account_category_id', $request->query('category'))))
             ->when($request->filled('status'), fn ($q) => $q->withStatus($request->query('status')))

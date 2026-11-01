@@ -335,14 +335,18 @@ class AccountsTest extends TestCase
     {
         $this->actingAs($this->admin)->post(route('accounts.parties.store'), [
             'type' => 'supplier',
-            'role' => 'employee',
+            'role' => 'landlord',
             'name' => 'Ram',
             'status' => 1,
         ])->assertRedirect();
 
-        $this->assertSame('employee', Party::firstOrFail()->role);
-        $this->get(route('accounts.parties.index', ['type' => 'supplier', 'role' => 'employee']))->assertSee('Ram');
-        $this->get(route('accounts.parties.index', ['type' => 'supplier', 'role' => 'landlord']))->assertDontSee('Ram');
+        $this->assertSame('landlord', Party::firstOrFail()->role);
+        $this->get(route('accounts.parties.index', ['type' => 'supplier', 'role' => 'landlord']))->assertSee('Ram');
+        $this->get(route('accounts.parties.index', ['type' => 'supplier', 'role' => 'service']))->assertDontSee('Ram');
+
+        // Staff are not payees: they are paid from the staff screen.
+        $this->post(route('accounts.parties.store'), ['type' => 'supplier', 'role' => 'employee', 'name' => 'Hari', 'status' => 1])
+            ->assertSessionHasErrors('role');
     }
 
     public function test_the_customer_label_follows_the_settings(): void

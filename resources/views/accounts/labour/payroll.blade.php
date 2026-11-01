@@ -23,7 +23,7 @@
                 <tbody>
                     @forelse ($entries as $entry)
                         <tr>
-                            <td class="text-nowrap">{{ $entry->date->format('Y-m-d') }}</td>
+                            <td class="text-nowrap">{{ bs_date($entry->date) }}</td>
                             <td>{{ $entry->worker }}</td>
                             <td>{{ $entry->work }} @include('accounts.partials.minute-link', ['minute' => $entry->minute])</td>
                             <td class="num">{{ $entry->days + 0 }}</td>

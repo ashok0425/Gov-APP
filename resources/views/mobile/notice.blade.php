@@ -14,7 +14,7 @@
     <div class="rich">
         <h2>{{ $notice->title }}</h2>
 
-        <p class="notice-date">{{ $notice->sent_at?->format('Y-m-d H:i') }}</p>
+        <p class="notice-date">{{ bs_datetime($notice->sent_at) }}</p>
 
         @if (filled($notice->thumbnail))
             <img src="{{ asset('storage/' . $notice->thumbnail) }}" alt="" data-fallback-hide>

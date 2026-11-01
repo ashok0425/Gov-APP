@@ -12,7 +12,7 @@
             <div>
                 <a href="{{ route('accounts.parties.export', request()->query() + ['type' => $type]) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel"></i> {{ __('Excel') }}</a>
                 @can($group.':create')
-                    <a href="{{ route('accounts.parties.create', ['type' => $type]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('Add :name', ['name' => $label]) }}</a>
+                    <a href="{{ route('accounts.parties.create', ['type' => $type]) }}" data-party-modal="{{ $type }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('Add :name', ['name' => $label]) }}</a>
                 @endcan
             </div>
         </div>
@@ -116,4 +116,7 @@
     </div>
     {{ $parties->links() }}
 </div>
+@can($group.':create')
+    @include('accounts.partials.party-modal')
+@endcan
 @endsection

@@ -40,6 +40,22 @@ function getImage($image_file, $static = false)
     return '';
 }
 
+if (! function_exists('bs_date')) {
+    /** A stored (AD) date as the office reads it, in Bikram Sambat: "2083-07-15". */
+    function bs_date($date, $format = 'Y-m-d')
+    {
+        return \App\Support\Bs::format($date, $format);
+    }
+}
+
+if (! function_exists('bs_datetime')) {
+    /** A timestamp in BS with its time of day: "2083-07-15 14:30". */
+    function bs_datetime($date)
+    {
+        return $date ? bs_date($date).' '.\Carbon\Carbon::parse($date)->format('H:i') : '';
+    }
+}
+
 if (! function_exists('money')) {
     /** An amount in the books' currency: "Rs. 1,250.00". */
     function money($amount, $withCurrency = true)
