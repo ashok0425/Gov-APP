@@ -1,6 +1,6 @@
 <div>
     <!-- Generate API Token -->
-    <x-jet-form-section submit="createApiToken">
+    <x-form-section submit="createApiToken">
         <x-slot name="title">
             {{ __('Create API Token') }}
         </x-slot>
@@ -12,27 +12,27 @@
         <x-slot name="form">
             <!-- Token Name -->
             <div class="col-span-6 sm:col-span-4">
-                <x-jet-label for="name" value="{{ __('Token Name') }}" />
-                <x-jet-input
+                <x-label for="name" value="{{ __('Token Name') }}" />
+                <x-input
                     id="name"
                     type="text"
                     class="mt-1 block w-full"
-                    wire:model.defer="createApiTokenForm.name"
+                    wire:model="createApiTokenForm.name"
                     autofocus
                 />
-                <x-jet-input-error for="name" class="mt-2" />
+                <x-input-error for="name" class="mt-2" />
             </div>
 
             <!-- Token Permissions -->
             @if (Laravel\Jetstream\Jetstream::hasPermissions())
                 <div class="col-span-6">
-                    <x-jet-label for="permissions" value="{{ __('Permissions') }}" />
+                    <x-label for="permissions" value="{{ __('Permissions') }}" />
 
                     <div class="mt-2 grid grid-cols-1 md:grid-cols-2 gap-4">
                         @foreach (Laravel\Jetstream\Jetstream::$permissions as $permission)
                             <label class="flex items-center">
-                                <x-jet-checkbox
-                                    wire:model.defer="createApiTokenForm.permissions"
+                                <x-checkbox
+                                    wire:model="createApiTokenForm.permissions"
                                     :value="$permission"
                                 />
                                 <span class="ml-2 text-sm text-gray-600">{{ $permission }}</span>
@@ -44,22 +44,22 @@
         </x-slot>
 
         <x-slot name="actions">
-            <x-jet-action-message class="mr-3" on="created">
+            <x-action-message class="mr-3" on="created">
                 {{ __('Created.') }}
-            </x-jet-action-message>
+            </x-action-message>
 
-            <x-jet-button>
+            <x-button>
                 {{ __('Create') }}
-            </x-jet-button>
+            </x-button>
         </x-slot>
-    </x-jet-form-section>
+    </x-form-section>
 
     @if ($this->user->tokens->isNotEmpty())
-        <x-jet-section-border />
+        <x-section-border />
 
         <!-- Manage API Tokens -->
         <div class="mt-10 sm:mt-0">
-            <x-jet-action-section>
+            <x-action-section>
                 <x-slot name="title">
                     {{ __('Manage API Tokens') }}
                 </x-slot>
@@ -105,12 +105,12 @@
                         @endforeach
                     </div>
                 </x-slot>
-            </x-jet-action-section>
+            </x-action-section>
         </div>
     @endif
 
     <!-- Token Value Modal -->
-    <x-jet-dialog-modal wire:model="displayingToken">
+    <x-dialog-modal wire:model.live="displayingToken">
         <x-slot name="title">
             {{ __('API Token') }}
         </x-slot>
@@ -120,7 +120,7 @@
                 {{ __('Please copy your new API token. For your security, it won\'t be shown again.') }}
             </div>
 
-            <x-jet-input
+            <x-input
                 x-ref="plaintextToken"
                 type="text"
                 readonly
@@ -136,17 +136,17 @@
         </x-slot>
 
         <x-slot name="footer">
-            <x-jet-secondary-button
+            <x-secondary-button
                 wire:click="$set('displayingToken', false)"
                 wire:loading.attr="disabled"
             >
                 {{ __('Close') }}
-            </x-jet-secondary-button>
+            </x-secondary-button>
         </x-slot>
-    </x-jet-dialog-modal>
+    </x-dialog-modal>
 
     <!-- API Token Permissions Modal -->
-    <x-jet-dialog-modal wire:model="managingApiTokenPermissions">
+    <x-dialog-modal wire:model.live="managingApiTokenPermissions">
         <x-slot name="title">
             {{ __('API Token Permissions') }}
         </x-slot>
@@ -155,8 +155,8 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 @foreach (Laravel\Jetstream\Jetstream::$permissions as $permission)
                     <label class="flex items-center">
-                        <x-jet-checkbox
-                            wire:model.defer="updateApiTokenForm.permissions"
+                        <x-checkbox
+                            wire:model="updateApiTokenForm.permissions"
                             :value="$permission"
                         />
                         <span class="ml-2 text-sm text-gray-600">{{ $permission }}</span>
@@ -166,21 +166,21 @@
         </x-slot>
 
         <x-slot name="footer">
-            <x-jet-secondary-button
+            <x-secondary-button
                 wire:click="$set('managingApiTokenPermissions', false)"
                 wire:loading.attr="disabled"
             >
                 {{ __('Cancel') }}
-            </x-jet-secondary-button>
+            </x-secondary-button>
 
-            <x-jet-button class="ml-2" wire:click="updateApiToken" wire:loading.attr="disabled">
+            <x-button class="ml-2" wire:click="updateApiToken" wire:loading.attr="disabled">
                 {{ __('Save') }}
-            </x-jet-button>
+            </x-button>
         </x-slot>
-    </x-jet-dialog-modal>
+    </x-dialog-modal>
 
     <!-- Delete Token Confirmation Modal -->
-    <x-jet-confirmation-modal wire:model="confirmingApiTokenDeletion">
+    <x-confirmation-modal wire:model.live="confirmingApiTokenDeletion">
         <x-slot name="title">
             {{ __('Delete API Token') }}
         </x-slot>
@@ -190,20 +190,20 @@
         </x-slot>
 
         <x-slot name="footer">
-            <x-jet-secondary-button
+            <x-secondary-button
                 wire:click="$toggle('confirmingApiTokenDeletion')"
                 wire:loading.attr="disabled"
             >
                 {{ __('Cancel') }}
-            </x-jet-secondary-button>
+            </x-secondary-button>
 
-            <x-jet-danger-button
+            <x-danger-button
                 class="ml-2"
                 wire:click="deleteApiToken"
                 wire:loading.attr="disabled"
             >
                 {{ __('Delete') }}
-            </x-jet-danger-button>
+            </x-danger-button>
         </x-slot>
-    </x-jet-confirmation-modal>
+    </x-confirmation-modal>
 </div>
