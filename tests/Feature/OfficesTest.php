@@ -70,6 +70,35 @@ class OfficesTest extends TestCase
         return Invoice::latest('id')->firstOrFail();
     }
 
+    public function test_parts_switched_on_later_reach_the_office_admin_but_not_its_staff(): void
+    {
+        // Made with only income and expenses.
+        [$office, $admin] = $this->office('Ward Office', ['income', 'expense']);
+        $this->signIn($admin)->get(route('accounts.minutes.index'))->assertNotFound();
+
+        $this->signIn($admin)->post(route('offices.users.store', $office), [
+            'name' => 'Clerk', 'email' => 'clerk@ward.example', 'phone' => '9812345678', 'password' => 'secret123',
+            'permissions' => ['income:view'],
+        ]);
+        $clerk = User::where('email', 'clerk@ward.example')->firstOrFail();
+
+        // The super admin switches on the minute book and advances.
+        $this->signIn($this->root)->put(route('offices.update', $office), [
+            'name' => 'Ward Office', 'status' => 1, 'modules' => ['income', 'expense', 'minutes', 'advances'],
+        ])->assertSessionHasNoErrors();
+
+        $admin = $admin->fresh();
+        $this->assertTrue($admin->can('minutes:edit') && $admin->can('advances:delete'));
+        $this->signIn($admin)->get(route('accounts.minutes.index'))->assertOk();
+        $this->signIn($admin)->get(route('accounts.advances.index'))->assertOk();
+        $menu = $this->signIn($admin)->get('/dashboard')->getContent();
+        $this->assertStringContainsString(route('accounts.minutes.index'), $menu);
+        $this->assertStringContainsString(route('accounts.advances.index'), $menu);
+
+        // Staff get it only when the admin ticks it.
+        $this->assertFalse($clerk->fresh()->can('minutes:view'));
+    }
+
     public function test_each_office_sees_only_its_own_books(): void
     {
         [$forest, $ranger] = $this->office('Forest Group');

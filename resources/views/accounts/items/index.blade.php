@@ -3,8 +3,13 @@
 <div class="container-fluid p-0">
     <div class="card">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center bg-dark" style="gap:6px">
-            <h5 class="card-title text-white mb-0">{{ __('Items') }}</h5>
+            <h5 class="card-title text-white mb-0">{{ $type === 'income' ? __('Sales items') : __('Purchase items') }}</h5>
             <div>
+                @if (\App\Models\Office::uses('stock'))
+                    @can('stock:view')
+                        <a href="{{ route('accounts.stock.index') }}" class="btn btn-light btn-sm"><i class="fas fa-cubes"></i> {{ __('Stock moves') }}</a>
+                    @endcan
+                @endif
                 <a href="{{ route('accounts.categories.index', ['type' => $type]) }}" class="btn btn-light btn-sm"><i class="fas fa-tags"></i> {{ __('Categories') }}</a>
                 @can('items:create')
                     <a href="{{ route('accounts.items.create', ['type' => $type, 'category' => request('category')]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('Add Item') }}</a>
@@ -17,7 +22,7 @@
                     <a class="nav-link {{ $type === 'income' ? 'active' : '' }}" href="{{ route('accounts.items.index', ['type' => 'income']) }}">{{ __('Sales Items') }}</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link {{ $type === 'expense' ? 'active' : '' }}" href="{{ route('accounts.items.index', ['type' => 'expense']) }}">{{ __('Expense Items') }}</a>
+                    <a class="nav-link {{ $type === 'expense' ? 'active' : '' }}" href="{{ route('accounts.items.index', ['type' => 'expense']) }}">{{ __('Purchase Items') }}</a>
                 </li>
             </ul>
 
@@ -49,6 +54,7 @@
                             <th>{{ __('Category') }}</th>
                             <th class="num">{{ __('Rate') }}</th>
                             <th>{{ __('Unit') }}</th>
+                            @if (\App\Models\Office::uses('stock'))<th class="num">{{ __('In stock') }}</th>@endif
                             <th>{{ __('Status') }}</th>
                             <th>{{ __('Action') }}</th>
                         </tr>
@@ -61,6 +67,15 @@
                                 <td>{{ $item->category->name }}</td>
                                 <td class="num">{{ money($item->rate, false) }}</td>
                                 <td>{{ $item->unit }}</td>
+                                @if (\App\Models\Office::uses('stock'))
+                                    <td class="num">
+                                        @if ($item->stockProduct)
+                                            <strong class="{{ $item->stockProduct->quantity > 0 ? 'text-success' : 'text-danger' }}">{{ $item->stockProduct->quantity + 0 }}</strong> <small class="text-muted">{{ $item->stockProduct->unit }}</small>
+                                        @else
+                                            <small class="text-muted" title="{{ __('Not kept in stock') }}">—</small>
+                                        @endif
+                                    </td>
+                                @endif
                                 <td>
                                     @if ($item->status)
                                         <span class="badge bg-success">{{ __('Active') }}</span>
@@ -80,7 +95,7 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="7" class="text-center text-muted">{{ __('No items yet.') }}</td></tr>
+                            <tr><td colspan="{{ \App\Models\Office::uses('stock') ? 8 : 7 }}" class="text-center text-muted">{{ __('No items yet.') }}</td></tr>
                         @endforelse
                     </tbody>
                 </table>

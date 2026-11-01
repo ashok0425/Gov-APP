@@ -154,15 +154,15 @@ class AccountsTest extends TestCase
             'type' => 'expense', 'account_category_id' => $income->id, 'name' => 'Wrong side',
         ])->assertStatus(422);
 
-        // The form offers the button and the box.
-        $this->get(route('accounts.invoices.create', ['type' => 'expense']))->assertOk()
+        // The purchase form offers the button and the box (expenses are typed in).
+        $this->get(route('accounts.invoices.create', ['type' => 'expense', 'kind' => 'purchase']))->assertOk()
             ->assertSee('newItemModal', false)->assertSee('Driver salary');
     }
 
     public function test_the_items_page_has_income_and_expense_tabs(): void
     {
         $this->actingAs($this->admin)->get(route('accounts.items.index', ['type' => 'expense']))->assertOk()
-            ->assertSee('nav-tabs', false)->assertSee('Sales Items')->assertSee('Expense Items');
+            ->assertSee('nav-tabs', false)->assertSee('Sales Items')->assertSee('Purchase Items');
     }
 
     public function test_the_list_offers_pay_only_on_bills_still_due(): void

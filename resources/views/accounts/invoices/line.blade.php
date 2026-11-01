@@ -4,19 +4,23 @@
 <div class="acc-line" data-line>
     <div>
         <input type="hidden" name="lines[{{ $i }}][id]" value="{{ $line['id'] ?? '' }}">
+        @if (! $useItems && ! empty($line['account_item_id']))
+            {{-- A line typed by hand keeps the item it was once picked from. --}}
+            <input type="hidden" name="lines[{{ $i }}][account_item_id]" value="{{ $line['account_item_id'] }}">
+        @endif
         @if ($useItems)
             <select name="lines[{{ $i }}][account_item_id]" class="form-control" data-item>
                 <option value="">{{ __('Search item…') }}</option>
                 @foreach ($items as $item)
                     <option value="{{ $item->id }}" data-price="{{ $item->rate }}" @selected(($line['account_item_id'] ?? null) == $item->id)>
-                        {{ $item->name }}{{ $item->unit ? ' ('.$item->unit.')' : '' }}
+                        {{ $item->name }}{{ $item->unit ? ' ('.$item->unit.')' : '' }}{{ $item->stockProduct ? ' — '.($item->stockProduct->quantity + 0).' '.__('in stock') : '' }}
                     </option>
                 @endforeach
             </select>
         @endif
     </div>
     <div>
-        <input type="text" name="lines[{{ $i }}][description]" class="form-control" value="{{ $line['description'] ?? '' }}" placeholder="{{ __('Description') }}">
+        <input type="text" name="lines[{{ $i }}][description]" class="form-control" value="{{ $line['description'] ?? '' }}" placeholder="{{ $useItems ? __('Description') : __('What for? e.g. Electricity bill') }}">
     </div>
     <div>
         <input type="number" step="0.01" min="0.01" name="lines[{{ $i }}][quantity]" class="form-control" value="{{ $line['quantity'] ?? 1 }}" data-qty aria-label="{{ __('Qty') }}">

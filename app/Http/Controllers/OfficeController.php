@@ -68,6 +68,16 @@ class OfficeController extends Controller
         return $withWebsite ? $rows + self::WEBSITE_PERMISSIONS : $rows;
     }
 
+    /** The office's own admins: the logins that run its staff logins. */
+    public static function officeAdmins(Office $office)
+    {
+        if (! Permission::where('name', 'user:create')->exists()) {
+            return collect();
+        }
+
+        return User::where('office_id', $office->id)->permission('user:create')->get();
+    }
+
     /** Everything an office admin gets: every part of its books, and its staff. */
     public static function adminPermissions(?Office $office)
     {
@@ -154,11 +164,23 @@ class OfficeController extends Controller
     {
         $this->allow();
 
+        $before = self::adminPermissions($office);
         $office->update($this->validated($request));
+
+        // A part switched on now is the office admins' to run, as the parts
+        // they got when the office was made: give them its permissions. Staff
+        // logins get it only when an admin ticks it for them.
+        $added = self::adminPermissions($office->fresh())->diff($before)->values();
+        $admins = $added->isNotEmpty() ? self::officeAdmins($office) : collect();
+        foreach ($admins as $admin) {
+            $admin->givePermissionTo(Permission::whereIn('name', $added)->get());
+        }
 
         return redirect()->route('offices.index')->with([
             'alert-type' => 'success',
-            'message' => __(':name saved', ['name' => $office->name]),
+            'message' => $admins->isNotEmpty()
+                ? __(':name saved. Its admin can now use the parts switched on.', ['name' => $office->name])
+                : __(':name saved', ['name' => $office->name]),
         ]);
     }
 

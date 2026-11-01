@@ -3,7 +3,7 @@
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center bg-dark">
         <h5 class="card-title text-white mb-0">
-            {{ $category->exists ? __('Edit Category') : ($category->type === 'income' ? __('Add Sales Category') : __('Add Expense Category')) }}
+            {{ $category->exists ? __('Edit Category') : ($category->type === 'income' ? __('Add Sales Category') : __('Add Purchase Category')) }}
         </h5>
         <a href="{{ route('accounts.categories.index', ['type' => $category->type]) }}" class="btn btn-info btn-sm">{{ __('Back') }}</a>
     </div>

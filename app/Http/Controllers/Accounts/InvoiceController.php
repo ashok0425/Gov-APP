@@ -286,15 +286,16 @@ class InvoiceController extends Controller
         // A saved line carries its id, so the payments put on it stay put.
         $lines = old('lines', $invoice->exists
             ? $invoice->lines->map(fn ($line) => $line->only(['id', 'account_item_id', 'description', 'quantity', 'rate']))->all()
-            : [['account_item_id' => null, 'description' => '', 'quantity' => 1, 'rate' => 0]]);
+            : [['account_item_id' => null, 'description' => '', 'quantity' => 1, 'rate' => '']]);
 
         // One flat, searchable list. The category only matters to reports,
         // so the form never shows it. Items already on this invoice stay
         // pickable even if they have since been switched off.
-        $items = AccountItem::whereHas('category', fn ($q) => $q->ofType($type)->active())
+        $items = AccountItem::with('stockProduct')
+            ->whereHas('category', fn ($q) => $q->ofType($type)->active())
             ->where(fn ($q) => $q->active()->orWhereIn('id', collect($lines)->pluck('account_item_id')->filter()))
             ->orderBy('name')
-            ->get(['id', 'account_category_id', 'name', 'rate', 'unit']);
+            ->get(['id', 'account_category_id', 'stock_product_id', 'name', 'rate', 'unit']);
 
         $parties = Party::ofType($type === 'expense' ? 'supplier' : 'customer')
             ->where(fn ($q) => $q->active()->orWhere('id', $invoice->party_id))
@@ -310,9 +311,10 @@ class InvoiceController extends Controller
             'parties' => $parties,
             'lines' => $lines,
             'settings' => InvoiceSetting::current(),
-            // Offices without categories type each line; without parties
+            // Offices without categories type each line, and so does every
+            // expense: items are what is sold and bought. Without parties
             // every entry is a walk-in.
-            'useItems' => Office::uses('categories'),
+            'useItems' => Office::uses('categories') && ! ($type === 'expense' && $invoice->kind === 'expense'),
             'useParties' => Office::uses($this->moduleFor($type === 'expense' ? 'supplier' : 'customer')),
         ];
     }

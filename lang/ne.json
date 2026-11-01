@@ -863,5 +863,17 @@
     "Sales Categories": "बिक्री वर्ग",
     "Sales (invoiced)": "बिक्री (बिजक गरिएको)",
     "Sales & Expense Report": "बिक्री तथा खर्च प्रतिवेदन",
-    "Add Sales Category": "बिक्री वर्ग थप्नुहोस्"
+    "Add Sales Category": "बिक्री वर्ग थप्नुहोस्",
+    "Purchase items": "खरिद सामग्री",
+    "Purchase Items": "खरिद सामग्री",
+    "Purchase Item": "खरिद सामग्री",
+    "Add Purchase Item": "खरिद सामग्री थप्नुहोस्",
+    "Purchase Categories": "खरिद वर्ग",
+    "Add Purchase Category": "खरिद वर्ग थप्नुहोस्",
+    "Sales items": "बिक्री सामग्री",
+    "In stock": "मौज्दात",
+    "in stock": "मौज्दातमा",
+    "Purchase": "खरिद",
+    "What for? e.g. Electricity bill": "केका लागि? जस्तै बिजुली बिल",
+    "Not kept in stock": "मौज्दातमा राखिएको छैन"
 }

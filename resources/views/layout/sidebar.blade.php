@@ -117,7 +117,7 @@
                         @endif
                         @if ($uses('expense'))
                         <li><a class="sidebar-link {{ $onItems && $itemsType === 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => 'expense']) }}">
-                            <i class="fas fa-boxes"></i><span>{{ __('Expense & purchase items') }}</span></a></li>
+                            <i class="fas fa-boxes"></i><span>{{ __('Purchase items') }}</span></a></li>
                         @endif
                     @endif
                     {{-- The registers kept beside the cash book. --}}
@@ -126,7 +126,6 @@
                         'labour' => ['labour', 'fas fa-user-tie', 'Staff & salary'],
                         'advances' => ['advances', 'fas fa-exchange-alt', 'Advances & deposits'],
                         'registers' => ['registers', 'fas fa-clipboard-check', 'Irregularities & assets'],
-                        'stock' => ['stock', 'fas fa-cubes', 'Stock'],
                         'funds' => ['funds', 'fas fa-percentage', 'Fund split'],
                         'minutes' => ['minutes', 'fas fa-book', 'Minute book'],
                     ] as $module => [$path, $icon, $label])

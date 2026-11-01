@@ -173,12 +173,39 @@ class StockAndPermissionsTest extends TestCase
         $this->post(route('accounts.minutes.store'), ['number' => '9', 'date' => today()->toDateString(), 'title' => 'C'])->assertForbidden();
     }
 
+    public function test_expenses_are_typed_in_and_items_show_their_stock(): void
+    {
+        $this->postJson(route('accounts.items.quick'), [
+            'type' => 'expense', 'new_category' => 'Goods', 'name' => 'Rice bag', 'rate' => 1800, 'unit' => 'bag', 'keep_stock' => '1',
+        ])->assertCreated();
+        $rice = AccountItem::firstOrFail();
+        $this->bill('expense', 'purchase', $rice, 14);
+
+        // An expense has no item box; a purchase picks items and sees the stock.
+        $expense = $this->get(route('accounts.invoices.create', ['type' => 'expense', 'kind' => 'expense']))->assertOk()->getContent();
+        $this->assertStringNotContainsString('<select name="lines[0][account_item_id]"', $expense);
+        $this->assertStringContainsString('What for? e.g. Electricity bill', $expense);
+        $this->get(route('accounts.invoices.create', ['type' => 'expense', 'kind' => 'purchase']))->assertOk()
+            ->assertSee('<select name="lines[0][account_item_id]"', false)->assertSee('Rice bag (bag) — 14 in stock');
+
+        // An old expense picked from an item keeps it when edited.
+        $this->bill('expense', 'expense', $rice, 1);
+        $old = Invoice::where('kind', 'expense')->firstOrFail();
+        $this->get(route('accounts.invoices.edit', $old))->assertOk()
+            ->assertSee('name="lines[0][account_item_id]" value="'.$rice->id.'"', false);
+
+        // The items list counts the stock; Stock has left the menu but opens from there.
+        $list = $this->get(route('accounts.items.index', ['type' => 'expense']))->assertOk()->assertSee('In stock')->assertSee('Stock moves');
+        $this->assertMatchesRegularExpression('/<strong class="text-success">14<\/strong>/', $list->getContent());
+        $this->assertDoesNotMatchRegularExpression('/sidebar-link[^>]*href="[^"]*accounts\/stock"/', $list->getContent());
+    }
+
     public function test_sales_and_purchase_items_have_their_own_menu_entries(): void
     {
         $html = $this->get(route('accounts.items.index', ['type' => 'income']))->assertOk()->getContent();
 
         $this->assertStringContainsString('Sales items', $html);
-        $this->assertStringContainsString('Expense &amp; purchase items', $html);
+        $this->assertStringContainsString('Purchase items', $html);
         $this->assertStringContainsString(route('accounts.items.index', ['type' => 'expense']), $html);
     }
 }

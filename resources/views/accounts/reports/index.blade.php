@@ -63,7 +63,7 @@
                     <select name="item" class="form-control" data-filter-side>
                         <option value="">{{ __('All') }}</option>
                         @foreach ($items->groupBy(fn ($item) => $item->category?->type) as $type => $group)
-                            <optgroup label="{{ $type === 'income' ? __('Sales') : __('Expense & Purchase') }}">
+                            <optgroup label="{{ $type === 'income' ? __('Sales items') : __('Purchase items') }}">
                                 @foreach ($group as $item)
                                     <option value="{{ $item->id }}" data-side="{{ $sideOf($type) }}" @selected(($filters['item'] ?? null) == $item->id)>{{ $item->name }}</option>
                                 @endforeach

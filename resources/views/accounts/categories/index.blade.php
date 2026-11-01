@@ -3,7 +3,7 @@
 <div class="container-fluid p-0">
     <div class="card">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center bg-dark" style="gap:6px">
-            <h5 class="card-title text-white mb-0">{{ $type === 'income' ? __('Sales Categories') : __('Expense Categories') }}</h5>
+            <h5 class="card-title text-white mb-0">{{ $type === 'income' ? __('Sales Categories') : __('Purchase Categories') }}</h5>
             <div>
                 <a href="{{ route('accounts.items.index', ['type' => $type]) }}" class="btn btn-light btn-sm">{{ __('Items') }}</a>
                 @can('items:create')

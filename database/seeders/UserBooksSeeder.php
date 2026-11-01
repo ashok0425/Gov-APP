@@ -86,7 +86,7 @@ class UserBooksSeeder extends Seeder
         $this->staff($minutes);
     }
 
-    /** Goods bought and sold under the same name, a service, and running costs. */
+    /** Goods bought and sold under the same name, and a service. Expenses need no items. */
     protected function items()
     {
         $catalogue = [
@@ -95,9 +95,6 @@ class UserBooksSeeder extends Seeder
             ['income', 'Services', 'Home delivery', 150, null],
             ['expense', 'Goods', 'Rice 25kg bag', 1800, 'bag'],
             ['expense', 'Goods', 'Cooking oil 1L', 250, 'bottle'],
-            ['expense', 'Utilities', 'Electricity bill', 3500, 'month'],
-            ['expense', 'Utilities', 'Internet', 1500, 'month'],
-            ['expense', 'Rent', 'Shop rent', 25000, 'month'],
         ];
 
         $items = [];
@@ -160,9 +157,10 @@ class UserBooksSeeder extends Seeder
 
     protected function expenses($items, $parties)
     {
-        $this->entry('expense', 'expense', $parties['landlord'], today()->subDays(10), [[$items['expense:Shop rent'], 1]], 1, method: 'cheque');
-        $this->entry('expense', 'expense', $parties['nea'], today()->subDays(15), [[$items['expense:Electricity bill'], 1]], 1);
-        $this->entry('expense', 'expense', null, today()->subDays(3), [[$items['expense:Internet'], 1]], 0);
+        // Expenses are typed in: what for, and how much.
+        $this->entry('expense', 'expense', $parties['landlord'], today()->subDays(10), [['Shop rent', 1, 25000]], 1, method: 'cheque');
+        $this->entry('expense', 'expense', $parties['nea'], today()->subDays(15), [['Electricity bill', 1, 3500]], 1);
+        $this->entry('expense', 'expense', null, today()->subDays(3), [['Internet', 1, 1500], ['Tea and snacks for meeting', 1, 650]], 0);
     }
 
     /**
@@ -224,7 +222,8 @@ class UserBooksSeeder extends Seeder
     }
 
     /**
-     * One entry and its lines ([item, quantity] at the item's rate) and,
+     * One entry and its lines — [item, quantity] at the item's rate, or
+     * [description, quantity, rate] typed in — and,
      * for the share $pay of it (1 all, 0.5 half, 0 none), a payment the
      * same day.
      */
@@ -232,14 +231,19 @@ class UserBooksSeeder extends Seeder
     {
         [$sequence, $number] = Invoice::nextNumber($type);
 
-        $rows = collect($lines)->map(fn ($line) => [
-            'account_item_id' => $line[0]->id,
-            'account_category_id' => $line[0]->account_category_id,
-            'description' => $line[0]->name,
-            'quantity' => $line[1],
-            'rate' => $line[0]->rate,
-            'amount' => round($line[1] * $line[0]->rate, 2),
-        ]);
+        $rows = collect($lines)->map(function ($line) {
+            $item = $line[0] instanceof AccountItem ? $line[0] : null;
+            $rate = $item ? $item->rate : $line[2];
+
+            return [
+                'account_item_id' => $item?->id,
+                'account_category_id' => $item?->account_category_id,
+                'description' => $item ? $item->name : $line[0],
+                'quantity' => $line[1],
+                'rate' => $rate,
+                'amount' => round($line[1] * $rate, 2),
+            ];
+        });
 
         $subtotal = round($rows->sum('amount'), 2);
         $taxAmount = round($subtotal * $tax / 100, 2);

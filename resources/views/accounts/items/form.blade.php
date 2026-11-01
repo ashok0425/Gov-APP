@@ -3,7 +3,7 @@
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center bg-dark">
         <h5 class="card-title text-white mb-0">
-            {{ $item->exists ? __('Edit Item') : ($type === 'income' ? __('Add Sales Item') : __('Add Expense Item')) }}
+            {{ $item->exists ? __('Edit Item') : ($type === 'income' ? __('Add Sales Item') : __('Add Purchase Item')) }}
         </h5>
         <a href="{{ route('accounts.items.index', ['type' => $type]) }}" class="btn btn-info btn-sm">{{ __('Back') }}</a>
     </div>
@@ -15,7 +15,7 @@
                     <a class="nav-link {{ $type === 'income' ? 'active' : '' }}" href="{{ route('accounts.items.create', ['type' => 'income']) }}">{{ __('Sales Item') }}</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link {{ $type === 'expense' ? 'active' : '' }}" href="{{ route('accounts.items.create', ['type' => 'expense']) }}">{{ __('Expense Item') }}</a>
+                    <a class="nav-link {{ $type === 'expense' ? 'active' : '' }}" href="{{ route('accounts.items.create', ['type' => 'expense']) }}">{{ __('Purchase Item') }}</a>
                 </li>
             </ul>
         @endunless

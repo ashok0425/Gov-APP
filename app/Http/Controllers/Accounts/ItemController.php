@@ -34,7 +34,7 @@ class ItemController extends Controller
         $search = trim((string) $request->query('q'));
         $categories = AccountCategory::ofType($type)->orderBy('name')->get();
 
-        $items = AccountItem::with('category')
+        $items = AccountItem::with(['category', 'stockProduct'])
             ->whereIn('account_category_id', $categories->pluck('id'))
             ->when($request->filled('category'), fn ($q) => $q->where('account_category_id', $request->query('category')))
             ->when($search !== '', fn ($q) => $q->where('name', 'like', "%{$search}%"))
