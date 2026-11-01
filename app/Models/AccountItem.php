@@ -13,12 +13,18 @@ class AccountItem extends Model
 {
     use BelongsToOffice;
 
-    protected $fillable = ['account_category_id', 'name', 'rate', 'unit', 'description', 'status'];
+    protected $fillable = ['account_category_id', 'stock_product_id', 'name', 'rate', 'unit', 'description', 'status'];
 
     protected $casts = [
         'rate' => 'float',
         'status' => 'boolean',
     ];
+
+    /** The stock it is counted in, when it is kept in stock. */
+    public function stockProduct()
+    {
+        return $this->belongsTo(StockProduct::class);
+    }
 
     public function category()
     {

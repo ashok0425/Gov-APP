@@ -59,6 +59,7 @@
                     <label class="form-label">{{ __('Description') }} <small class="text-info">({{ __('optional') }})</small></label>
                     <input type="text" name="description" class="form-control" value="{{ old('description', $item->description) }}">
                 </div>
+                <div class="mb-3 col-md-6">@include('accounts.items.keep-stock', ['checked' => (bool) $item->stock_product_id])</div>
                 @if ($type === 'expense' && ! $item->exists)
                     <div class="mb-3 col-md-6">@include('accounts.items.also-sell')</div>
                 @endif

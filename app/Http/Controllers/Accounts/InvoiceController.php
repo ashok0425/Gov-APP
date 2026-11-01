@@ -142,6 +142,7 @@ class InvoiceController extends Controller
             ]);
 
             $this->fill($invoice, $data);
+            $invoice->syncStock();
 
             // Money handed over on the spot goes in as the first payment.
             $paidNow = min((float) ($data['paid_now'] ?? 0), $invoice->total);
@@ -246,6 +247,7 @@ class InvoiceController extends Controller
 
         DB::transaction(function () use ($invoice, $data, $request) {
             $this->fill($invoice, $data);
+            $invoice->syncStock();
             $this->attach($invoice, $request, $data);
 
             // Payments follow their invoice to whichever party it now names,

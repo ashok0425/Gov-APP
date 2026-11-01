@@ -49,7 +49,27 @@
             document.addEventListener('change', function (e) {
                 if (!e.target.matches('[data-row-all]')) return;
                 e.target.closest('tr').querySelectorAll('input[name="permissions[]"]').forEach(function (box) { box.checked = e.target.checked; });
+                offerMinuteBook(e.target.closest('tr').querySelector('input[name="permissions[]"]'));
             });
+
+            // Staff pay is filed against minute-book decisions: whoever gets
+            // the staff screens is offered the minute book too, once asked.
+            document.addEventListener('change', function (e) {
+                if (e.target.matches('input[name="permissions[]"]')) offerMinuteBook(e.target);
+            });
+
+            function offerMinuteBook(box) {
+                if (!box || !box.checked || box.value.indexOf('labour:') !== 0) return;
+                var grid = box.closest('table');
+                var view = grid.querySelector('input[name="permissions[]"][value="minutes:view"]');
+                if (!view || view.checked) return;
+                if (confirm(@json(__('Staff salary and wages are paid against minute-book decisions. Also let this login see and add decisions in the Minute book?')))) {
+                    ['minutes:view', 'minutes:create'].forEach(function (name) {
+                        var b = grid.querySelector('input[name="permissions[]"][value="' + name + '"]');
+                        if (b) b.checked = true;
+                    });
+                }
+            }
         </script>
     @endpush
 @endonce

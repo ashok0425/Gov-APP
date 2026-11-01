@@ -103,11 +103,22 @@
                     <li><a class="sidebar-link {{ Request::is('accounts/parties*') && $acctType === 'supplier' ? 'text-light' : '' }}" href="{{ route('accounts.parties.index', ['type' => 'supplier']) }}">
                         <i class="fas fa-people-carry"></i><span>{{ \App\Models\Party::label('supplier', true) }}</span></a></li>
                     @endif
-                    {{-- One entry: the items page has income/expense tabs, and
-                         categories open from a button on it. --}}
-                    @if ($sees('categories', 'items') && ($uses('income') || $uses('expense')))
-                    <li><a class="sidebar-link {{ Request::is('accounts/items*', 'accounts/categories*') ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => $uses('income') ? 'income' : 'expense']) }}">
-                        <i class="fas fa-boxes"></i><span>{{ __('Items') }}</span></a></li>
+                    {{-- Sales items and expense & purchase items, one entry each;
+                         categories open from a button on each. --}}
+                    @if ($sees('categories', 'items'))
+                        @php
+                            $acctItem = request()->route('item');
+                            $itemsType = $acctItem instanceof \App\Models\AccountItem ? $acctItem->category?->type : request('type');
+                            $onItems = Request::is('accounts/items*', 'accounts/categories*');
+                        @endphp
+                        @if ($uses('income'))
+                        <li><a class="sidebar-link {{ $onItems && $itemsType !== 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => 'income']) }}">
+                            <i class="fas fa-tags"></i><span>{{ __('Sales items') }}</span></a></li>
+                        @endif
+                        @if ($uses('expense'))
+                        <li><a class="sidebar-link {{ $onItems && $itemsType === 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.items.index', ['type' => 'expense']) }}">
+                            <i class="fas fa-boxes"></i><span>{{ __('Expense & purchase items') }}</span></a></li>
+                        @endif
                     @endif
                     {{-- The registers kept beside the cash book. --}}
                     @foreach ([

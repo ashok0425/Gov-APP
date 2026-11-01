@@ -82,15 +82,18 @@ Route::middleware('auth')->group(function () {
         Route::match(['post', 'put'], 'settings/preview', [\App\Http\Controllers\Accounts\SettingController::class, 'preview'])->name('settings.preview');
 
         // The registers an office can switch on beside its cash book.
-        Route::resource('minutes', \App\Http\Controllers\Accounts\MinuteController::class)->only(['index', 'store', 'destroy']);
+        Route::resource('minutes', \App\Http\Controllers\Accounts\MinuteController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::get('dues', [\App\Http\Controllers\Accounts\DueController::class, 'index'])->name('dues.index');
         Route::post('dues', [\App\Http\Controllers\Accounts\DueController::class, 'store'])->name('dues.store');
         Route::post('dues/{party}/receive', [\App\Http\Controllers\Accounts\DueController::class, 'receive'])->name('dues.receive');
+        Route::put('dues/bill/{invoice}', [\App\Http\Controllers\Accounts\DueController::class, 'update'])->name('dues.update');
+        Route::delete('dues/bill/{invoice}', [\App\Http\Controllers\Accounts\DueController::class, 'destroy'])->name('dues.destroy');
         Route::get('labour', [\App\Http\Controllers\Accounts\LabourController::class, 'index'])->name('labour.index');
         Route::post('labour/attendance', [\App\Http\Controllers\Accounts\LabourController::class, 'mark'])->name('labour.mark');
         Route::get('labour/workers', [\App\Http\Controllers\Accounts\LabourController::class, 'workers'])->name('labour.workers');
         Route::post('labour/workers', [\App\Http\Controllers\Accounts\LabourController::class, 'storeWorker'])->name('labour.workers.store');
         Route::put('labour/workers/{worker}', [\App\Http\Controllers\Accounts\LabourController::class, 'updateWorker'])->name('labour.workers.update');
+        Route::delete('labour/workers/{worker}', [\App\Http\Controllers\Accounts\LabourController::class, 'destroyWorker'])->name('labour.workers.destroy');
         Route::post('labour/workers/{worker}/pay', [\App\Http\Controllers\Accounts\LabourController::class, 'pay'])->name('labour.pay');
         Route::get('labour/payroll', [\App\Http\Controllers\Accounts\LabourController::class, 'payroll'])->name('labour.payroll');
         Route::get('labour/voucher', [\App\Http\Controllers\Accounts\LabourController::class, 'voucher'])->name('labour.voucher');
@@ -102,7 +105,8 @@ Route::middleware('auth')->group(function () {
         Route::post('registers/{entry}/clear', [\App\Http\Controllers\Accounts\RegisterController::class, 'clear'])->name('registers.clear');
         Route::resource('registers', \App\Http\Controllers\Accounts\RegisterController::class)->only(['index', 'store', 'destroy'])->parameters(['registers' => 'entry']);
         Route::post('stock/{product}/move', [\App\Http\Controllers\Accounts\StockController::class, 'move'])->name('stock.move');
-        Route::resource('stock', \App\Http\Controllers\Accounts\StockController::class)->only(['index', 'store', 'destroy'])->parameters(['stock' => 'product']);
+        Route::delete('stock/moves/{move}', [\App\Http\Controllers\Accounts\StockController::class, 'destroyMove'])->name('stock.moves.destroy');
+        Route::resource('stock', \App\Http\Controllers\Accounts\StockController::class)->only(['index', 'store', 'update', 'destroy'])->parameters(['stock' => 'product']);
         Route::get('funds', [\App\Http\Controllers\Accounts\FundController::class, 'index'])->name('funds.index');
         Route::put('funds', [\App\Http\Controllers\Accounts\FundController::class, 'update'])->name('funds.update');
     });

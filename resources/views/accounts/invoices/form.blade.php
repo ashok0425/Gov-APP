@@ -248,6 +248,7 @@
                     <input type="text" class="form-control" data-new="new_category" maxlength="255"
                            placeholder="{{ $isIncome ? __('e.g. Tuition fees, Sales, Consultation') : __('e.g. Salaries, Rent, Utilities') }}">
                 </div>
+                @include('accounts.items.keep-stock', ['checked' => $isPurchase, 'modal' => true])
                 @unless ($isIncome)
                     @include('accounts.items.also-sell', ['checked' => $isPurchase, 'modal' => true])
                 @endunless
@@ -481,6 +482,9 @@
             body.append('name', field('name').value);
             body.append('rate', field('rate').value);
             body.append('unit', field('unit').value);
+            if (field('keep_stock') && field('keep_stock').checked) {
+                body.append('keep_stock', '1');
+            }
             if (field('also_sell') && field('also_sell').checked) {
                 body.append('also_sell', '1');
                 body.append('sell_rate', field('sell_rate').value);

@@ -49,6 +49,53 @@ class Invoice extends Model
                 ? (in_array($invoice->kind, self::KINDS, true) ? $invoice->kind : 'expense')
                 : null;
         });
+
+        // Its stock moves go with it, and the stock is counted again.
+        static::deleting(function (Invoice $invoice) {
+            $products = StockMove::where('invoice_id', $invoice->id)->pluck('stock_product_id')->unique();
+            StockMove::where('invoice_id', $invoice->id)->delete();
+            StockProduct::whereIn('id', $products)->get()->each->refreshQuantity();
+        });
+    }
+
+    /**
+     * Moves the stock of the items on this bill that are kept in stock: a
+     * purchase brings it in, a sale takes it out (other money out doesn't
+     * touch stock). Redone from the lines as they stand, so call it after
+     * every save; the stock counts follow.
+     */
+    public function syncStock()
+    {
+        $touched = StockMove::where('invoice_id', $this->id)->pluck('stock_product_id');
+        StockMove::where('invoice_id', $this->id)->delete();
+
+        $sign = match (true) {
+            $this->type === 'income' => -1,
+            $this->kind === 'purchase' => 1,
+            default => 0,
+        };
+
+        if ($sign !== 0) {
+            $lines = $this->lines()->with('item')->get()->filter(fn ($line) => $line->item?->stock_product_id);
+            $this->loadMissing('party');
+
+            foreach ($lines->groupBy(fn ($line) => $line->item->stock_product_id) as $productId => $group) {
+                StockMove::create([
+                    'stock_product_id' => $productId,
+                    'invoice_id' => $this->id,
+                    'date' => $this->date,
+                    'quantity' => $sign * round($group->sum('quantity'), 2),
+                    'note' => trim(self::kindLabel($this->type, $this->kind).' '.$this->number.($this->party ? ' — '.$this->party->name : '')),
+                    'minute_id' => $this->minute_id,
+                    'created_by' => $this->created_by,
+                ]);
+                $touched->push($productId);
+            }
+        }
+
+        StockProduct::whereIn('id', $touched->unique())->get()->each->refreshQuantity();
+
+        return $this;
     }
 
     public function party()

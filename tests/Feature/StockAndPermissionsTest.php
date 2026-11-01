@@ -1,0 +1,184 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AccountCategory;
+use App\Models\AccountItem;
+use App\Models\Invoice;
+use App\Models\InvoiceSetting;
+use App\Models\Minute;
+use App\Models\Office;
+use App\Models\Party;
+use App\Models\StockMove;
+use App\Models\StockProduct;
+use App\Models\User;
+use App\Models\Worker;
+use App\Support\Accounts\Permissions;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Permission;
+use Tests\TestCase;
+
+/**
+ * Stock follows purchases and sales; every part of the books has view, add,
+ * edit and delete; the minute book can be edited; sales and purchase items
+ * have a menu entry each.
+ */
+class StockAndPermissionsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected Office $office;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        InvoiceSetting::forget();
+
+        $admin = User::create([
+            'name' => 'Admin', 'email' => 'admin@example.com', 'phone' => '9800000000',
+            'password' => bcrypt('secret'), 'role' => 1, 'status' => 1,
+        ]);
+        $this->office = Office::create(['name' => 'Shop']);
+        $this->actingAs($admin)->withSession(['office_id' => $this->office->id]);
+    }
+
+    protected function bill($type, $kind, $item, $quantity, $extra = [])
+    {
+        return $this->post(route('accounts.invoices.store'), [
+            'type' => $type, 'kind' => $kind, 'date' => today()->toDateString(),
+            'lines' => [['account_item_id' => $item->id, 'description' => '', 'quantity' => $quantity, 'rate' => $item->rate]],
+        ] + $extra)->assertSessionHasNoErrors();
+    }
+
+    public function test_purchases_bring_stock_in_and_sales_take_it_out(): void
+    {
+        // Bought and sold, both kept in stock, via the quick-add popup.
+        $this->postJson(route('accounts.items.quick'), [
+            'type' => 'expense', 'new_category' => 'Goods', 'name' => 'Rice bag', 'rate' => 1800, 'unit' => 'bag',
+            'keep_stock' => '1', 'also_sell' => '1', 'sell_rate' => 2200,
+        ])->assertCreated();
+
+        $product = StockProduct::firstOrFail();
+        $bought = AccountItem::whereHas('category', fn ($q) => $q->where('type', 'expense'))->firstOrFail();
+        $sold = AccountItem::whereHas('category', fn ($q) => $q->where('type', 'income'))->firstOrFail();
+        $this->assertSame([$product->id, $product->id], [$bought->stock_product_id, $sold->stock_product_id]);
+
+        $this->bill('expense', 'purchase', $bought, 20);
+        $this->assertSame(20.0, $product->fresh()->quantity);
+
+        $this->bill('income', null, $sold, 5);
+        $this->assertSame(15.0, $product->fresh()->quantity);
+
+        // A plain expense doesn't touch stock.
+        $this->bill('expense', 'expense', $bought, 3);
+        $this->assertSame(15.0, $product->fresh()->quantity);
+
+        // Editing the sale moves it again; deleting it puts the stock back.
+        $sale = Invoice::ofType('income')->firstOrFail();
+        $this->put(route('accounts.invoices.update', $sale), [
+            'date' => today()->toDateString(),
+            'lines' => [['id' => $sale->lines->first()->id, 'account_item_id' => $sold->id, 'description' => '', 'quantity' => 8, 'rate' => 2200]],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(12.0, $product->fresh()->quantity);
+
+        $this->delete(route('accounts.invoices.destroy', $sale));
+        $this->assertSame(20.0, $product->fresh()->quantity);
+        $this->assertSame(1, StockMove::count());
+
+        // The stock screen shows where it came from and what it's worth.
+        $this->get(route('accounts.stock.index'))->assertOk()
+            ->assertSee('Bought as Rice bag')->assertSee('Sold as Rice bag')->assertSee('Worth about');
+    }
+
+    public function test_stock_products_can_be_edited_and_hand_moves_deleted(): void
+    {
+        $this->post(route('accounts.stock.store'), ['name' => 'Cement', 'unit' => 'bag', 'opening' => 10]);
+        $product = StockProduct::firstOrFail();
+
+        $this->put(route('accounts.stock.update', $product), ['name' => 'Cement OPC', 'unit' => 'bag'])->assertSessionHasNoErrors();
+        $this->assertSame('Cement OPC', $product->fresh()->name);
+
+        $this->delete(route('accounts.stock.moves.destroy', StockMove::firstOrFail()));
+        $this->assertSame(0.0, $product->fresh()->quantity);
+    }
+
+    public function test_decisions_can_be_edited_and_show_as_decisions(): void
+    {
+        $minute = Minute::create(['number' => '2', 'date' => today(), 'title' => 'Hire staff']);
+
+        $this->put(route('accounts.minutes.update', $minute), ['number' => '2A', 'date' => today()->toDateString(), 'title' => 'Hire shop staff'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['2A', 'Hire shop staff'], [$minute->fresh()->number, $minute->fresh()->title]);
+
+        // Salary paid under it says "Decision 2A", not a bare number.
+        $worker = Worker::create(['name' => 'Ram', 'rate' => 800, 'status' => 1]);
+        $this->post(route('accounts.labour.mark'), ['date' => today()->toDateString(), 'marks' => [$worker->id => '1']]);
+        $this->post(route('accounts.labour.pay', $worker), ['minute_id' => $minute->id]);
+        $this->get(route('accounts.labour.payroll'))->assertOk()->assertSee('Decision 2A');
+    }
+
+    public function test_unpaid_member_dues_can_be_changed_or_taken_back(): void
+    {
+        $this->post(route('accounts.dues.store'), ['name' => 'Hari', 'amount' => 500, 'description' => 'Kartik dues']);
+        $due = Invoice::firstOrFail();
+
+        $this->get(route('accounts.dues.index'))->assertOk()->assertSee('Kartik dues');
+
+        $this->put(route('accounts.dues.update', $due), ['amount' => 650, 'description' => 'Kartik + Mangsir'])->assertSessionHasNoErrors();
+        $this->assertSame([650.0, 'Kartik + Mangsir'], [$due->fresh()->total, $due->lines()->first()->description]);
+
+        $this->delete(route('accounts.dues.destroy', $due));
+        $this->assertSame(0, Invoice::count());
+
+        // Once something is received, the due stays.
+        $this->post(route('accounts.dues.store'), ['name' => 'Hari', 'amount' => 500]);
+        $this->post(route('accounts.dues.receive', Party::firstOrFail()));
+        $this->delete(route('accounts.dues.destroy', Invoice::firstOrFail()))->assertStatus(422);
+    }
+
+    public function test_staff_added_by_mistake_can_be_deleted_but_not_staff_with_history(): void
+    {
+        $mistake = Worker::create(['name' => 'Typo', 'rate' => 1, 'status' => 1]);
+        $this->delete(route('accounts.labour.workers.destroy', $mistake));
+        $this->assertModelMissing($mistake);
+
+        $ram = Worker::create(['name' => 'Ram', 'rate' => 800, 'status' => 1]);
+        $this->post(route('accounts.labour.mark'), ['date' => today()->toDateString(), 'marks' => [$ram->id => '1']]);
+        $this->delete(route('accounts.labour.workers.destroy', $ram));
+        $this->assertModelExists($ram);
+    }
+
+    public function test_every_part_of_the_books_has_view_add_edit_and_delete(): void
+    {
+        foreach (['dues', 'labour', 'stock', 'minutes', 'income', 'expense', 'customers', 'payees', 'items', 'advances', 'registers'] as $group) {
+            $this->assertSame(['view', 'create', 'edit', 'delete'], Permissions::GROUPS[$group][2], $group);
+        }
+    }
+
+    public function test_a_staff_login_with_only_the_new_permissions_can_use_them(): void
+    {
+        foreach (Permissions::names() as $name) {
+            Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+        }
+        $clerk = new User;
+        $clerk->forceFill(['name' => 'Clerk', 'email' => 'clerk@example.com', 'phone' => '9811111111', 'password' => bcrypt('x'), 'role' => 2, 'status' => 1, 'office_id' => $this->office->id])->save();
+        $clerk->givePermissionTo(['minutes:view', 'minutes:edit']);
+
+        $minute = Office::within($this->office, fn () => Minute::create(['number' => '1', 'date' => today(), 'title' => 'A']));
+
+        $this->actingAs($clerk);
+        $this->get('/dashboard')->assertSee(route('accounts.minutes.index'), false);
+        $this->put(route('accounts.minutes.update', $minute), ['number' => '1', 'date' => today()->toDateString(), 'title' => 'B'])->assertSessionHasNoErrors();
+        $this->post(route('accounts.minutes.store'), ['number' => '9', 'date' => today()->toDateString(), 'title' => 'C'])->assertForbidden();
+    }
+
+    public function test_sales_and_purchase_items_have_their_own_menu_entries(): void
+    {
+        $html = $this->get(route('accounts.items.index', ['type' => 'income']))->assertOk()->getContent();
+
+        $this->assertStringContainsString('Sales items', $html);
+        $this->assertStringContainsString('Expense &amp; purchase items', $html);
+        $this->assertStringContainsString(route('accounts.items.index', ['type' => 'expense']), $html);
+    }
+}

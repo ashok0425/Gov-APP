@@ -14,6 +14,20 @@ class StockProduct extends Model
 
     protected $casts = ['quantity' => 'float'];
 
+    /** The sales and purchase items counted here. */
+    public function items()
+    {
+        return $this->hasMany(AccountItem::class);
+    }
+
+    /** What one unit cost: the purchase item's rate, when one is linked. */
+    public function getCostAttribute()
+    {
+        $bought = $this->items->first(fn ($item) => $item->category?->type === 'expense');
+
+        return $bought ? (float) $bought->rate : null;
+    }
+
     public function moves()
     {
         return $this->hasMany(StockMove::class)->orderByDesc('date')->orderByDesc('id');

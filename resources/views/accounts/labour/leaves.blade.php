@@ -121,7 +121,7 @@
                                     </td>
                                     <td>{{ $leave->reason }}</td>
                                     <td class="text-right">
-                                        @can('labour:edit')
+                                        @can('labour:delete')
                                             <form method="POST" action="{{ route('accounts.labour.leaves.destroy', $leave) }}" onsubmit="return confirm({{ json_encode(__('Delete this leave?')) }})">
                                                 @csrf
                                                 @method('DELETE')

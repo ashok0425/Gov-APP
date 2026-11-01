@@ -6,6 +6,8 @@ use App\Http\Controllers\Accounts\Concerns\GuardsAccounts;
 use App\Http\Controllers\Controller;
 use App\Models\AccountCategory;
 use App\Models\AccountItem;
+use App\Models\Office;
+use App\Models\StockProduct;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -66,6 +68,7 @@ class ItemController extends Controller
         $this->allow('create');
 
         $item = AccountItem::create($this->validated($request));
+        $this->keepStock($item, $request);
         $this->alsoSell($item, $request);
 
         $next = $request->input('after') === 'new'
@@ -111,6 +114,7 @@ class ItemController extends Controller
             'unit' => $data['unit'] ?? null,
             'status' => 1,
         ]);
+        $this->keepStock($item, $request);
         $sold = $this->alsoSell($item, $request);
 
         return response()->json([
@@ -144,6 +148,7 @@ class ItemController extends Controller
         }
 
         $item->update($data);
+        $this->keepStock($item, $request);
 
         return redirect()->route('accounts.items.index', ['type' => $item->category->type])->with([
             'alert-type' => 'success',
@@ -162,6 +167,30 @@ class ItemController extends Controller
             'alert-type' => 'success',
             'message' => __('Item deleted'),
         ]);
+    }
+
+    /**
+     * "Keep in stock": counts the item on the stock screen — the stock
+     * product of the same name, made when there is none — so purchases and
+     * sales of it move the stock. Unticking on the item form stops that;
+     * moves already made stay. Offices without stock keep none.
+     */
+    protected function keepStock(AccountItem $item, Request $request)
+    {
+        if (! Office::uses('stock') || ! $request->has('keep_stock')) {
+            return;
+        }
+
+        if (! $request->boolean('keep_stock')) {
+            $item->update(['stock_product_id' => null]);
+
+            return;
+        }
+
+        if (! $item->stock_product_id) {
+            $product = StockProduct::firstOrCreate(['name' => $item->name], ['unit' => $item->unit ?: 'pcs', 'quantity' => 0]);
+            $item->update(['stock_product_id' => $product->id]);
+        }
     }
 
     /**
@@ -185,10 +214,17 @@ class ItemController extends Controller
             ['status' => 1]
         );
 
-        return AccountItem::firstOrCreate(
+        $twin = AccountItem::firstOrCreate(
             ['account_category_id' => $incomeCategory->id, 'name' => $item->name],
             ['rate' => (float) $request->input('sell_rate', 0), 'unit' => $item->unit, 'description' => $item->description, 'status' => 1]
         );
+
+        // Bought and sold out of the same stock.
+        if ($item->stock_product_id && ! $twin->stock_product_id) {
+            $twin->update(['stock_product_id' => $item->stock_product_id]);
+        }
+
+        return $twin;
     }
 
     protected function validated(Request $request)

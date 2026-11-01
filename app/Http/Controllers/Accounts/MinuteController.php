@@ -61,6 +61,20 @@ class MinuteController extends Controller
         return back()->with(['alert-type' => 'success', 'message' => __('Decision saved')]);
     }
 
+    public function update(Request $request, Minute $minute)
+    {
+        $this->allow('edit');
+
+        $minute->update($request->validate([
+            'number' => 'required|string|max:50',
+            'date' => 'required|date',
+            'title' => 'required|string|max:255',
+            'summary' => 'nullable|string|max:5000',
+        ]));
+
+        return back()->with(['alert-type' => 'success', 'message' => __('Decision saved')]);
+    }
+
     public function destroy(Minute $minute)
     {
         $this->allow('delete');

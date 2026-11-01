@@ -32,8 +32,8 @@ class StockController extends Controller
         $this->allow('view');
 
         return view('accounts.stock.index', [
-            'products' => StockProduct::orderBy('name')->get(),
-            'moves' => StockMove::with(['product', 'minute'])->orderByDesc('date')->orderByDesc('id')->paginate(30),
+            'products' => StockProduct::with('items.category')->orderBy('name')->get(),
+            'moves' => StockMove::with(['product', 'minute', 'invoice'])->orderByDesc('date')->orderByDesc('id')->paginate(30),
         ]);
     }
 
@@ -95,6 +95,35 @@ class StockController extends Controller
         });
 
         return back()->with(['alert-type' => 'success', 'message' => __('Stock updated')]);
+    }
+
+    /** A new name or unit; the count and its moves stay. */
+    public function update(Request $request, StockProduct $product)
+    {
+        $this->allow('edit');
+
+        $product->update($request->validate([
+            'name' => 'required|string|max:255',
+            'unit' => 'required|string|max:30',
+        ]));
+
+        return back()->with(['alert-type' => 'success', 'message' => __('Saved')]);
+    }
+
+    /** A move made by hand; those from a purchase or sale go with their bill. */
+    public function destroyMove(StockMove $move)
+    {
+        $this->allow('delete');
+
+        if ($move->invoice_id) {
+            return back()->with(['alert-type' => 'warning', 'message' => __('This move comes from a bill. Change or delete the bill instead.')]);
+        }
+
+        $product = $move->product;
+        $move->delete();
+        $product?->refreshQuantity();
+
+        return back()->with(['alert-type' => 'success', 'message' => __('Deleted')]);
     }
 
     public function destroy(StockProduct $product)

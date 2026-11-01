@@ -56,7 +56,12 @@
                                         @if ($member->code)<small class="text-muted">{{ $member->code }}</small>@endif
                                     </td>
                                     <td class="num text-danger">{{ money($member->balance, false) }}</td>
-                                    <td class="text-right">
+                                    <td class="text-right text-nowrap">
+                                        @if ($open->has($member->id))
+                                            @canany(['dues:edit', 'dues:delete'])
+                                                <button type="button" class="btn btn-outline-primary btn-sm" data-toggle="collapse" data-target="#dues-{{ $member->id }}" title="{{ __('Change dues') }}"><i class="far fa-edit"></i></button>
+                                            @endcanany
+                                        @endif
                                         @can('dues:create')
                                             <form method="POST" action="{{ route('accounts.dues.receive', $member) }}" class="d-inline">
                                                 @csrf
@@ -65,6 +70,43 @@
                                         @endcan
                                     </td>
                                 </tr>
+                                @if ($open->has($member->id))
+                                    @canany(['dues:edit', 'dues:delete'])
+                                        <tr class="collapse" id="dues-{{ $member->id }}">
+                                            <td colspan="3" class="bg-light">
+                                                <small class="text-muted d-block mb-1">{{ __('Dues with nothing received yet:') }}</small>
+                                                @foreach ($open->get($member->id) as $due)
+                                                    @php $line = $due->lines->first(); @endphp
+                                                    <div class="d-flex flex-wrap align-items-center mb-1" style="gap:6px">
+                                                        <small class="text-muted text-nowrap">{{ bs_date($due->date) }} · {{ $due->number }}</small>
+                                                        @if ($due->lines->count() === 1)
+                                                            @can('dues:edit')
+                                                                <form method="POST" action="{{ route('accounts.dues.update', $due) }}" class="d-flex flex-fill" style="gap:6px">
+                                                                    @csrf
+                                                                    @method('PUT')
+                                                                    <input type="text" name="description" class="form-control form-control-sm" value="{{ $line?->description }}" maxlength="255">
+                                                                    <input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm" value="{{ $due->total }}" required style="max-width:120px">
+                                                                    <button class="btn btn-primary btn-sm">{{ __('Save') }}</button>
+                                                                </form>
+                                                            @else
+                                                                <span class="flex-fill">{{ $line?->description }} — {{ money($due->total, false) }}</span>
+                                                            @endcan
+                                                            @can('dues:delete')
+                                                                <form method="POST" action="{{ route('accounts.dues.destroy', $due) }}" onsubmit="return confirm({{ json_encode(__('Remove this due?')) }})">
+                                                                    @csrf
+                                                                    @method('DELETE')
+                                                                    <button class="btn btn-outline-danger btn-sm" title="{{ __('Remove') }}"><i class="fas fa-trash"></i></button>
+                                                                </form>
+                                                            @endcan
+                                                        @else
+                                                            <a href="{{ route('accounts.invoices.show', $due) }}">{{ money($due->total, false) }}</a>
+                                                        @endif
+                                                    </div>
+                                                @endforeach
+                                            </td>
+                                        </tr>
+                                    @endcanany
+                                @endif
                             @empty
                                 <tr><td colspan="3" class="text-center text-muted">{{ __('Nobody owes anything.') }}</td></tr>
                             @endforelse

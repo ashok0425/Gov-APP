@@ -171,6 +171,13 @@
                                                     <button class="btn btn-primary btn-sm">{{ __('Save') }}</button>
                                                 </div>
                                             </form>
+                                            @can('labour:delete')
+                                                <form method="POST" action="{{ route('accounts.labour.workers.destroy', $worker) }}" class="d-inline" onsubmit="return confirm({{ json_encode(__('Delete :name?', ['name' => $worker->name])) }})">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button class="btn btn-link btn-sm text-danger px-0"><i class="fas fa-trash"></i> {{ __('Delete (only if added by mistake)') }}</button>
+                                                </form>
+                                            @endcan
                                             <small class="text-muted">{{ __('A new daily rate applies to days marked from now on. Pay monthly staff before switching them off: inactive staff stop earning.') }}</small>
                                         </td>
                                     </tr>

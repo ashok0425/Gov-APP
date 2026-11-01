@@ -10,6 +10,7 @@ use App\Models\Minute;
 use App\Models\Office;
 use App\Models\Party;
 use App\Models\StaffLeave;
+use App\Models\StockProduct;
 use App\Models\User;
 use App\Models\Worker;
 use App\Support\Bs;
@@ -22,7 +23,8 @@ use Illuminate\Support\Facades\DB;
  * A little of everything in ONE office's books, to try every screen with:
  * sales and purchase items, customers and suppliers, sales (paid, part-paid,
  * unpaid), expenses, purchases, decisions, and staff — monthly and daily,
- * with attendance, salary paid and still due, and leave.
+ * with attendance, salary paid and still due, and leave. The goods are kept
+ * in stock, so the purchases and sales move it.
  *
  * The office is the one the login below belongs to (SEED_EMAIL in .env to
  * pick another). Nothing else is touched. Safe to run twice: it stops if
@@ -101,9 +103,11 @@ class UserBooksSeeder extends Seeder
         $items = [];
         foreach ($catalogue as [$type, $category, $name, $rate, $unit]) {
             $categoryId = AccountCategory::firstOrCreate(['type' => $type, 'name' => $category], ['status' => 1])->id;
+            // Goods are kept in stock: bought in, sold out of the same count.
+            $stock = $category === 'Goods' ? StockProduct::firstOrCreate(['name' => $name], ['unit' => $unit, 'quantity' => 0])->id : null;
             $items[$type.':'.$name] = AccountItem::firstOrCreate(
                 ['account_category_id' => $categoryId, 'name' => $name],
-                ['rate' => $rate, 'unit' => $unit, 'status' => 1]
+                ['rate' => $rate, 'unit' => $unit, 'status' => 1, 'stock_product_id' => $stock]
             );
         }
 
@@ -271,6 +275,7 @@ class UserBooksSeeder extends Seeder
             ]);
         }
         $invoice->refreshPaid();
+        $invoice->syncStock();
 
         return $invoice;
     }

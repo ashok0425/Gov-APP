@@ -38,11 +38,36 @@
                     <div class="card-body">
                         <div class="d-flex justify-content-between">
                             <span class="text-muted">{{ $product->name }}</span>
-                            @can('stock:delete')
-                                <a href="{{ route('accounts.stock.destroy', $product) }}" class="text-danger small delete_btn" title="{{ __('Delete') }}"><i class="fas fa-trash"></i></a>
-                            @endcan
+                            <span>
+                                @can('stock:edit')
+                                    <a href="#" class="small mr-2" data-toggle="collapse" data-target="#edit-product-{{ $product->id }}" title="{{ __('Edit') }}"><i class="far fa-edit"></i></a>
+                                @endcan
+                                @can('stock:delete')
+                                    <a href="{{ route('accounts.stock.destroy', $product) }}" class="text-danger small delete_btn" title="{{ __('Delete') }}"><i class="fas fa-trash"></i></a>
+                                @endcan
+                            </span>
                         </div>
+                        @can('stock:edit')
+                            <form method="POST" action="{{ route('accounts.stock.update', $product) }}" class="collapse mt-2" id="edit-product-{{ $product->id }}">
+                                @csrf
+                                @method('PUT')
+                                <div class="input-group input-group-sm">
+                                    <input type="text" name="name" class="form-control" value="{{ $product->name }}" required>
+                                    <input type="text" name="unit" class="form-control" value="{{ $product->unit }}" required style="max-width:90px">
+                                    <div class="input-group-append"><button class="btn btn-primary">{{ __('Save') }}</button></div>
+                                </div>
+                            </form>
+                        @endcan
                         <h2 class="my-2 {{ $product->quantity > 0 ? 'text-success' : 'text-danger' }}">{{ $product->quantity + 0 }} <small class="h5">{{ $product->unit }}</small></h2>
+                        @if ($product->cost !== null)
+                            <small class="text-muted d-block">{{ __('Worth about :amount', ['amount' => money(max(0, $product->quantity) * $product->cost)]) }} <span title="{{ __('at the purchase rate') }}">({{ money($product->cost, false) }}/{{ $product->unit }})</span></small>
+                        @endif
+                        @if ($product->items->isNotEmpty())
+                            <small class="text-muted d-block mb-2">
+                                <i class="fas fa-link"></i>
+                                {{ $product->items->map(fn ($item) => ($item->category?->type === 'income' ? __('Sold as') : __('Bought as')).' '.$item->name)->unique()->implode(' · ') }}
+                            </small>
+                        @endif
                         @can('stock:create')
                             <form method="POST" action="{{ route('accounts.stock.move', $product) }}">
                                 @csrf
@@ -69,17 +94,35 @@
         <div class="card-header">{{ __('Stock moves') }}</div>
         <div class="card-body table-responsive">
             <table class="table table-sm">
-                <thead><tr><th>{{ __('Date') }}</th><th>{{ __('Product') }}</th><th class="num">{{ __('Quantity') }}</th><th>{{ __('Note') }}</th></tr></thead>
+                <thead><tr><th>{{ __('Date') }}</th><th>{{ __('Product') }}</th><th class="num">{{ __('Quantity') }}</th><th>{{ __('Note') }}</th><th></th></tr></thead>
                 <tbody>
                     @forelse ($moves as $move)
                         <tr>
                             <td class="text-nowrap">{{ bs_date($move->date) }}</td>
                             <td>{{ $move->product?->name }}</td>
                             <td class="num {{ $move->quantity < 0 ? 'text-danger' : 'text-success' }}">{{ $move->quantity > 0 ? '+' : '' }}{{ $move->quantity + 0 }} {{ $move->product?->unit }}</td>
-                            <td>{{ $move->note }} @include('accounts.partials.minute-link', ['minute' => $move->minute])</td>
+                            <td>
+                                @if ($move->invoice)
+                                    <a href="{{ route('accounts.invoices.show', $move->invoice) }}"><i class="fas fa-file-invoice"></i> {{ $move->note }}</a>
+                                @else
+                                    {{ $move->note }}
+                                @endif
+                                @include('accounts.partials.minute-link', ['minute' => $move->minute])
+                            </td>
+                            <td class="text-right">
+                                @if (! $move->invoice_id)
+                                    @can('stock:delete')
+                                        <form method="POST" action="{{ route('accounts.stock.moves.destroy', $move) }}" class="d-inline" onsubmit="return confirm({{ json_encode(__('Delete this stock move?')) }})">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button class="btn btn-link btn-sm text-danger p-0" title="{{ __('Delete') }}"><i class="fas fa-trash"></i></button>
+                                        </form>
+                                    @endcan
+                                @endif
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="text-center text-muted">{{ __('No moves yet.') }}</td></tr>
+                        <tr><td colspan="5" class="text-center text-muted">{{ __('No moves yet.') }}</td></tr>
                     @endforelse
                 </tbody>
             </table>

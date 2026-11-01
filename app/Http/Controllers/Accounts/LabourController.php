@@ -261,10 +261,27 @@ class LabourController extends Controller
         return back()->with(['alert-type' => 'success', 'message' => __('Leave saved')]);
     }
 
+    /**
+     * Someone added by mistake. Staff with attendance, pay or leave on record
+     * stay — switch them off instead, so their history is kept.
+     */
+    public function destroyWorker(Worker $worker)
+    {
+        $this->allow('delete');
+
+        if ($worker->attendances()->exists() || $worker->entries()->exists() || $worker->leaves()->exists()) {
+            return back()->with(['alert-type' => 'warning', 'message' => __(':name has attendance, pay or leave on record. Switch them off instead.', ['name' => $worker->name])]);
+        }
+
+        $worker->delete();
+
+        return back()->with(['alert-type' => 'success', 'message' => __('Deleted')]);
+    }
+
     /** Leave already paid for (or in a salary month already paid) stays. */
     public function destroyLeave(StaffLeave $leave)
     {
-        $this->allow('edit');
+        $this->allow('delete');
 
         $paidMonth = $leave->worker?->isMonthly() && $leave->worker->entries()
             ->whereIn('bs_month', [\App\Support\Bs::format($leave->from_date, 'Y-m'), \App\Support\Bs::format($leave->to_date, 'Y-m')])->exists();

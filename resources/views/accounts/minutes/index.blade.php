@@ -52,11 +52,27 @@
                             </div>
                             <div class="text-right text-nowrap">
                                 <small class="text-muted d-block">{{ bs_date($minute->date) }}</small>
+                                @can('minutes:edit')
+                                    <button type="button" class="btn btn-sm btn-outline-primary" data-toggle="collapse" data-target="#edit-minute-{{ $minute->id }}" title="{{ __('Edit') }}"><i class="far fa-edit"></i></button>
+                                @endcan
                                 @can('minutes:delete')
                                     <a href="{{ route('accounts.minutes.destroy', $minute) }}" class="btn btn-sm btn-outline-danger delete_btn"><i class="fas fa-trash"></i></a>
                                 @endcan
                             </div>
                         </div>
+                        @can('minutes:edit')
+                            <form method="POST" action="{{ route('accounts.minutes.update', $minute) }}" class="collapse bg-light border rounded p-2 my-2" id="edit-minute-{{ $minute->id }}">
+                                @csrf
+                                @method('PUT')
+                                <div class="row">
+                                    <div class="col-4 mb-2"><label class="small">{{ __('Decision no.') }}</label><input type="text" name="number" class="form-control form-control-sm" value="{{ $minute->number }}" required maxlength="50"></div>
+                                    <div class="col-8 mb-2"><label class="small">{{ __('Date') }}</label><x-bs-date name="date" :value="$minute->date" required small /></div>
+                                </div>
+                                <div class="mb-2"><label class="small">{{ __('Subject') }}</label><input type="text" name="title" class="form-control form-control-sm" value="{{ $minute->title }}" required maxlength="255"></div>
+                                <div class="mb-2"><label class="small">{{ __('Summary') }}</label><textarea name="summary" rows="2" class="form-control form-control-sm">{{ $minute->summary }}</textarea></div>
+                                <button class="btn btn-primary btn-sm">{{ __('Save') }}</button>
+                            </form>
+                        @endcan
                     @empty
                         <p class="text-center text-muted mb-0">{{ __('No decisions yet.') }}</p>
                     @endforelse
