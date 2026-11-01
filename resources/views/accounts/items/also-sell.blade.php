@@ -12,7 +12,7 @@
         <input type="checkbox" value="1" @if ($modal) data-new="also_sell" @else name="also_sell" @endif @checked($checked)
                onchange="this.closest('[data-also-sell]').querySelector('[data-sell-box]').classList.toggle('d-none', !this.checked)">
         <strong>{{ __('Also sell this item') }}</strong>
-        <small class="text-muted">— {{ __('it will show under Income too') }}</small>
+        <small class="text-muted">— {{ __('it will show under Sales too') }}</small>
     </label>
     <div class="mt-2 {{ $checked ? '' : 'd-none' }}" data-sell-box>
         <label class="form-label mb-1">{{ __('Selling rate') }}</label>

@@ -162,7 +162,7 @@ class AccountsTest extends TestCase
     public function test_the_items_page_has_income_and_expense_tabs(): void
     {
         $this->actingAs($this->admin)->get(route('accounts.items.index', ['type' => 'expense']))->assertOk()
-            ->assertSee('nav-tabs', false)->assertSee('Income Items')->assertSee('Expense Items');
+            ->assertSee('nav-tabs', false)->assertSee('Sales Items')->assertSee('Expense Items');
     }
 
     public function test_the_list_offers_pay_only_on_bills_still_due(): void
@@ -409,6 +409,6 @@ class AccountsTest extends TestCase
             ->get(route('locale.switch', 'ne'))
             ->assertRedirect(route('accounts.dashboard'));
 
-        $this->get(route('accounts.dashboard'))->assertSee('आम्दानी');
+        $this->get(route('accounts.dashboard'))->assertSee('बिक्री');
     }
 }

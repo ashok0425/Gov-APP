@@ -6,7 +6,7 @@
     $isPurchase = $kind === 'purchase';
     $title = $invoice->exists
         ? __('Edit :number', ['number' => $invoice->number])
-        : ($isIncome ? __('New Income') : ($isPurchase ? __('New Purchase') : __('New Expense')));
+        : ($isIncome ? __('New Sale') : ($isPurchase ? __('New Purchase') : __('New Expense')));
 
     // Expenses and purchases keep to the essentials; the rest waits behind
     // "More options", which opens by itself whenever any of it is in use.
@@ -215,7 +215,7 @@
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">{{ $isIncome ? __('Add Income Item') : ($isPurchase ? __('Add Purchase Item') : __('Add Expense Item')) }}</h5>
+                <h5 class="modal-title">{{ $isIncome ? __('Add Sales Item') : ($isPurchase ? __('Add Purchase Item') : __('Add Expense Item')) }}</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="{{ __('Close') }}"><span aria-hidden="true">&times;</span></button>
             </div>
             <div class="modal-body">
@@ -529,7 +529,7 @@
                 jQuery(row.querySelector('[data-item]')).val(String(item.id)).trigger('change');
 
                 $modal.modal('hide');
-                if (window.toastr) toastr.success(item.sold ? @json(__('Item added - it shows under Income too')) : @json(__('Item added')));
+                if (window.toastr) toastr.success(item.sold ? @json(__('Item added - it shows under Sales too')) : @json(__('Item added')));
             }).catch(function () {
                 button.disabled = false;
                 errors.textContent = @json(__('Could not save. Check your connection and try again.'));

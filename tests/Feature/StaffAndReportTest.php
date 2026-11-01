@@ -93,7 +93,7 @@ class StaffAndReportTest extends TestCase
     {
         // From 1 Ashwin (17 Sep 2026); Ashwin has 31 days.
         $this->post(route('accounts.labour.workers.store'), [
-            'name' => 'Gita', 'pay_type' => 'monthly', 'rate' => 31000, 'joined_on' => '2026-09-17', 'leave_allowance' => 12,
+            'name' => 'Gita', 'pay_type' => 'monthly', 'rate' => 31000, 'joined_on' => '2026-09-17', 'leave_allowance' => 12, 'leave_period' => 'year',
         ])->assertSessionHasNoErrors();
         $gita = Worker::firstOrFail();
 
@@ -117,13 +117,40 @@ class StaffAndReportTest extends TestCase
         $this->assertSame(2.5, $gita->paidLeaveThisYear());
         $this->assertSame(9.5, $gita->leaveLeft());
         $this->get(route('accounts.labour.leaves'))->assertOk()->assertSee('Family')->assertSee('9.5');
-        $this->get(route('accounts.labour.workers'))->assertOk()->assertSee('Leave left: 9.5 of 12');
+        $this->get(route('accounts.labour.workers'))->assertOk()->assertSee('Paid leave left: 9.5 of 12 a year');
 
         // Once the month is paid, its leave stays.
         $this->post(route('accounts.labour.pay', $gita));
         $leave = \App\Models\StaffLeave::where('paid', false)->firstOrFail();
         $this->delete(route('accounts.labour.leaves.destroy', $leave));
         $this->assertModelExists($leave);
+    }
+
+    public function test_the_weekly_day_off_is_never_leave_and_allowances_can_be_monthly(): void
+    {
+        // Off on Saturdays, 2 paid leave days a BS month.
+        $this->post(route('accounts.labour.workers.store'), [
+            'name' => 'Sita', 'rate' => 700, 'weekly_off' => 6, 'leave_allowance' => 2, 'leave_period' => 'month',
+        ])->assertSessionHasNoErrors();
+        $sita = Worker::firstOrFail();
+        $this->assertSame([6, 'month'], [$sita->weekly_off, $sita->leave_period]);
+
+        // Fri 30 Oct – Sun 1 Nov: Saturday doesn't count.
+        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $sita->id, 'from_date' => '2026-10-30', 'to_date' => '2026-11-01', 'paid' => '1'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(2.0, \App\Models\StaffLeave::firstOrFail()->days);
+
+        // Leave on the day off alone is refused.
+        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $sita->id, 'from_date' => '2026-11-07', 'paid' => '1'])
+            ->assertSessionHasErrors('from_date');
+
+        // Both days fall in Kartik: this month's allowance is used up.
+        $this->assertSame(0.0, $sita->fresh()->leaveLeft());
+        $this->get(route('accounts.labour.workers'))->assertOk()->assertSee('off on Saturday')->assertSee('Paid leave left: 0 of 2 a month');
+        $this->get(route('accounts.labour.index'))->assertOk()->assertSee('title="Day off"', false);
+
+        // Paid leave of a daily worker is owed for the 2 days, not 3.
+        $this->assertSame(['days' => 2.0, 'amount' => 1400.0], Worker::unpaidTotals()[$sita->id]);
     }
 
     public function test_daily_staff_are_paid_for_paid_leave_and_are_not_marked_on_leave_days(): void

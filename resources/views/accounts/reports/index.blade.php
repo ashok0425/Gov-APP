@@ -12,7 +12,7 @@
 <div class="container-fluid p-0">
     <div class="card">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center bg-dark" style="gap:6px">
-            <h5 class="card-title text-white mb-0">{{ __('Income & Expense Report') }} <small class="text-white-50">— {{ $period->label() }}</small></h5>
+            <h5 class="card-title text-white mb-0">{{ __('Sales & Expense Report') }} <small class="text-white-50">— {{ $period->label() }}</small></h5>
             <div class="acc-noprint">
                 <a href="{{ route('accounts.reports.export', request()->query() + ['group' => $groupBy]) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel"></i> {{ __('Excel') }}</a>
                 <button type="button" onclick="window.print()" class="btn btn-light btn-sm"><i class="fas fa-print"></i> {{ __('Print') }}</button>
@@ -25,7 +25,7 @@
                     <label>{{ __('Show') }}</label>
                     <select name="show" class="form-control" data-show>
                         <option value="">{{ __('Everything') }}</option>
-                        <option value="income" @selected($show === 'income')>{{ __('Income') }}</option>
+                        <option value="income" @selected($show === 'income')>{{ __('Sales') }}</option>
                         @foreach ($kindTitles as $kind => $title)
                             <option value="{{ $kind }}" @selected($show === $kind)>{{ $title }}</option>
                         @endforeach
@@ -50,7 +50,7 @@
                     <select name="category" class="form-control" data-filter-side>
                         <option value="">{{ __('All') }}</option>
                         @foreach ($categories->groupBy('type') as $type => $group)
-                            <optgroup label="{{ $type === 'income' ? __('Income') : __('Expense & Purchase') }}">
+                            <optgroup label="{{ $type === 'income' ? __('Sales') : __('Expense & Purchase') }}">
                                 @foreach ($group as $category)
                                     <option value="{{ $category->id }}" data-side="{{ $sideOf($type) }}" @selected(($filters['category'] ?? null) == $category->id)>{{ $category->name }}</option>
                                 @endforeach
@@ -63,7 +63,7 @@
                     <select name="item" class="form-control" data-filter-side>
                         <option value="">{{ __('All') }}</option>
                         @foreach ($items->groupBy(fn ($item) => $item->category?->type) as $type => $group)
-                            <optgroup label="{{ $type === 'income' ? __('Income') : __('Expense & Purchase') }}">
+                            <optgroup label="{{ $type === 'income' ? __('Sales') : __('Expense & Purchase') }}">
                                 @foreach ($group as $item)
                                     <option value="{{ $item->id }}" data-side="{{ $sideOf($type) }}" @selected(($filters['item'] ?? null) == $item->id)>{{ $item->name }}</option>
                                 @endforeach
@@ -90,7 +90,7 @@
 
             <div class="acc-figures">
                 @if ($showsIncome)
-                    <div><small>{{ __('Income') }}</small><strong>{{ money($summary['income']) }}</strong></div>
+                    <div><small>{{ __('Sales') }}</small><strong>{{ money($summary['income']) }}</strong></div>
                 @endif
                 @if ($showsOut)
                     @foreach ($outKinds as $kind)
@@ -114,7 +114,7 @@
                     <thead>
                         <tr>
                             <th>{{ __('Period') }}</th>
-                            @if ($showsIncome)<th class="num">{{ __('Income') }}</th>@endif
+                            @if ($showsIncome)<th class="num">{{ __('Sales') }}</th>@endif
                             @if ($showsOut)
                                 @foreach ($outKinds as $kind)<th class="num">{{ $kindTitles[$kind] }}</th>@endforeach
                             @endif
@@ -157,7 +157,7 @@
                 @foreach (['income' => [$incomeCategories, $topIncomeItems], 'expense' => [$expenseCategories, $topExpenseItems]] as $side => [$rows, $topItems])
                     @continue($side === 'income' ? ! $showsIncome : ! $showsOut)
                     <div class="col-lg-6">
-                        <h6>{{ $side === 'income' ? __('Income by category') : __('Money out by category') }}</h6>
+                        <h6>{{ $side === 'income' ? __('Sales by category') : __('Money out by category') }}</h6>
                         @php $sum = max(1, $rows->sum('amount')); @endphp
                         <table class="table table-sm mb-3">
                             <thead><tr><th>{{ __('Category') }}</th><th class="num">{{ __('Amount') }}</th><th class="num">%</th></tr></thead>

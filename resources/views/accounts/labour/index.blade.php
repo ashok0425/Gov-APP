@@ -108,7 +108,9 @@
                             <td class="text-nowrap">{{ $worker->name }}</td>
                             @for ($d = 1; $d <= $daysInMonth; $d++)
                                 @php $day = $days->get($d); $leaveDay = $leaveSheet->get($worker->id)[$d] ?? null; @endphp
-                                @if ($leaveDay && ! $day)
+                                @if (! $day && ! $leaveDay && $worker->isDayOff($month->copy()->addDays($d - 1)))
+                                    <td class="text-center table-secondary text-muted" title="{{ __('Day off') }}">–</td>
+                                @elseif ($leaveDay && ! $day)
                                     <td class="text-center table-warning" title="{{ __('Leave') }}{{ $leaveDay->reason ? ': '.$leaveDay->reason : '' }}">{{ $leaveDay->days < 1 ? 'L½' : 'L' }}</td>
                                 @else
                                 <td class="text-center {{ $day ? ($day->is_paid ? 'acc-sheet-paid' : 'acc-sheet-due') : '' }}"
@@ -128,7 +130,7 @@
             <small class="text-muted">
                 <span class="acc-sheet-due px-2">✓</span> {{ __('Not paid yet') }} &nbsp;
                 <span class="acc-sheet-paid px-2">✓</span> {{ __('Paid') }} &nbsp;
-                ½ {{ __('Half day') }} &nbsp; <span class="table-warning px-2">L</span> {{ __('Leave') }} — {{ __('Pay workers from "Workers & pay".') }}
+                ½ {{ __('Half day') }} &nbsp; <span class="table-warning px-2">L</span> {{ __('Leave') }} &nbsp; <span class="table-secondary px-2">–</span> {{ __('Day off') }} — {{ __('Pay workers from "Workers & pay".') }}
             </small>
         </div>
     </div>

@@ -39,9 +39,26 @@
                                 <input type="text" name="phone" class="form-control" value="{{ old('phone') }}">
                             </div>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label">{{ __('Paid leave days a year') }} <small class="text-info">({{ __('optional') }})</small></label>
-                            <input type="number" min="0" max="366" step="1" name="leave_allowance" class="form-control" value="{{ old('leave_allowance') }}" placeholder="{{ __('e.g. 12') }}">
+                        <div class="row">
+                            <div class="col-12 col-md-5 mb-3">
+                                <label class="form-label">{{ __('Weekly day off') }}</label>
+                                <select name="weekly_off" class="form-control">
+                                    <option value="">{{ __('None') }}</option>
+                                    @foreach (\App\Models\Worker::dayNames() as $n => $dayName)
+                                        <option value="{{ $n }}" @selected((string) old('weekly_off', \App\Models\Worker::DEFAULT_WEEKLY_OFF) === (string) $n)>{{ $dayName }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-7 mb-3">
+                                <label class="form-label">{{ __('Paid leave') }} <small class="text-info">({{ __('optional') }})</small></label>
+                                <div class="input-group">
+                                    <input type="number" min="0" max="366" step="1" name="leave_allowance" class="form-control" value="{{ old('leave_allowance') }}" placeholder="{{ __('days') }}">
+                                    <select name="leave_period" class="form-control">
+                                        <option value="month" @selected(old('leave_period', 'month') === 'month')>{{ __('a month') }}</option>
+                                        <option value="year" @selected(old('leave_period') === 'year')>{{ __('a year') }}</option>
+                                    </select>
+                                </div>
+                            </div>
                         </div>
                         <div class="mb-3 {{ old('pay_type') === 'monthly' ? '' : 'd-none' }}" data-monthly-only>
                             <label class="form-label">{{ __('Salary from') }}</label>
@@ -85,12 +102,12 @@
                                         <span class="badge {{ $worker->isMonthly() ? 'badge-primary' : 'badge-info' }}">{{ $worker->isMonthly() ? __('Monthly') : __('Daily') }}</span>
                                         @unless ($worker->status)<span class="badge bg-secondary">{{ __('Inactive') }}</span>@endunless
                                         <small class="d-block text-muted">
-                                            {{ collect([$worker->work, $worker->phone, $worker->isMonthly() && $worker->joined_on ? __('from :date', ['date' => bs_date($worker->joined_on)]) : null])->filter()->implode(' · ') }}
+                                            {{ collect([$worker->work, $worker->phone, $worker->isMonthly() && $worker->joined_on ? __('from :date', ['date' => bs_date($worker->joined_on)]) : null, $worker->weekly_off_name ? __('off on :day', ['day' => $worker->weekly_off_name]) : null])->filter()->implode(' · ') }}
                                         </small>
                                         @if ($worker->leave_allowance !== null)
                                             @php $left = $worker->leaveLeft(); @endphp
                                             <a href="{{ route('accounts.labour.leaves', ['worker' => $worker->id]) }}" class="small {{ $left < 0 ? 'text-danger' : 'text-muted' }}">
-                                                <i class="fas fa-umbrella-beach"></i> {{ __('Leave left: :left of :allowed', ['left' => $left + 0, 'allowed' => $worker->leave_allowance]) }}
+                                                <i class="fas fa-umbrella-beach"></i> {{ __('Paid leave left: :left of :allowed :period', ['left' => $left + 0, 'allowed' => $worker->leave_allowance, 'period' => $worker->leave_period_label]) }}
                                             </a>
                                         @endif
                                     </td>
@@ -130,7 +147,25 @@
                                                 <div class="col-6 col-md-2 mb-2"><label class="small">{{ __('Rate') }}</label><input type="number" step="0.01" min="0" name="rate" class="form-control form-control-sm" value="{{ $worker->rate }}" required></div>
                                                 <div class="col-6 col-md-2 mb-2"><label class="small">{{ __('Phone') }}</label><input type="text" name="phone" class="form-control form-control-sm" value="{{ $worker->phone }}"></div>
                                                 <div class="col-6 col-md-3 mb-2"><label class="small">{{ __('Salary from') }} <small>({{ __('monthly') }})</small></label><x-bs-date name="joined_on" :value="$worker->joined_on ?? $worker->created_at" small /></div>
-                                                <div class="col-6 col-md-2 mb-2"><label class="small">{{ __('Leave days a year') }}</label><input type="number" min="0" max="366" step="1" name="leave_allowance" class="form-control form-control-sm" value="{{ $worker->leave_allowance }}"></div>
+                                                <div class="col-6 col-md-2 mb-2">
+                                                    <label class="small">{{ __('Weekly day off') }}</label>
+                                                    <select name="weekly_off" class="form-control form-control-sm">
+                                                        <option value="">{{ __('None') }}</option>
+                                                        @foreach (\App\Models\Worker::dayNames() as $n => $dayName)
+                                                            <option value="{{ $n }}" @selected($worker->weekly_off === $n)>{{ $dayName }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                </div>
+                                                <div class="col-12 col-md-3 mb-2">
+                                                    <label class="small">{{ __('Paid leave') }}</label>
+                                                    <div class="input-group input-group-sm">
+                                                        <input type="number" min="0" max="366" step="1" name="leave_allowance" class="form-control" value="{{ $worker->leave_allowance }}" placeholder="{{ __('days') }}">
+                                                        <select name="leave_period" class="form-control">
+                                                            <option value="month" @selected($worker->leave_period !== 'year')>{{ __('a month') }}</option>
+                                                            <option value="year" @selected($worker->leave_period === 'year')>{{ __('a year') }}</option>
+                                                        </select>
+                                                    </div>
+                                                </div>
                                                 <div class="col-md-2 mb-2">
                                                     <label class="small d-block"><input type="checkbox" name="status" value="1" @checked($worker->status)> {{ __('Active') }}</label>
                                                     <button class="btn btn-primary btn-sm">{{ __('Save') }}</button>

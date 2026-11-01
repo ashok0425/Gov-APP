@@ -12,7 +12,7 @@ class Permissions
     /** group => [label, office module it belongs to (null: always), actions]. */
     public const GROUPS = [
         'accounts' => ['Overview', null, ['view']],
-        'income' => ['Income', 'income', ['view', 'create', 'edit', 'delete']],
+        'income' => ['Sales', 'income', ['view', 'create', 'edit', 'delete']],
         'expense' => ['Expense & Purchase', 'expense', ['view', 'create', 'edit', 'delete']],
         'customers' => ['Customers', 'customers', ['view', 'create', 'edit', 'delete']],
         'payees' => ['Payees', 'payees', ['view', 'create', 'edit', 'delete']],

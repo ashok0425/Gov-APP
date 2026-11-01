@@ -89,7 +89,7 @@ class InvoiceController extends Controller
         ]);
 
         $kind = $this->kind($request, $type);
-        $title = $type === 'income' ? __('Income') : ($kind ? Invoice::kindLabel($type, $kind, true) : __('Expense & Purchase'));
+        $title = $type === 'income' ? __('Sales') : ($kind ? Invoice::kindLabel($type, $kind, true) : __('Expense & Purchase'));
 
         return (new SimpleXlsx)
             ->sheet($title, [

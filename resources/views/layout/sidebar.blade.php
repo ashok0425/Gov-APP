@@ -87,7 +87,7 @@
                     @endcan
                     @if ($sees('income', 'income'))
                     <li><a class="sidebar-link {{ Request::is('accounts/invoices*') && $acctType !== 'expense' ? 'text-light' : '' }}" href="{{ route('accounts.invoices.index', ['type' => 'income']) }}">
-                        <i class="fas fa-arrow-circle-down"></i><span>{{ __('Income') }}</span></a></li>
+                        <i class="fas fa-arrow-circle-down"></i><span>{{ __('Sales') }}</span></a></li>
                     @endif
                     @if ($sees('expense', 'expense'))
                     <li><a class="sidebar-link {{ Request::is('accounts/invoices*') && $acctType === 'expense' && $acctKind !== 'purchase' ? 'text-light' : '' }}" href="{{ route('accounts.invoices.index', ['type' => 'expense', 'kind' => 'expense']) }}">

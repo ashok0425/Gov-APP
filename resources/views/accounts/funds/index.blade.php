@@ -20,7 +20,7 @@
     <div class="row">
         <div class="col-lg-7">
             <div class="card">
-                <div class="card-header">{{ __('Income received') }}: <strong>{{ money($base) }}</strong></div>
+                <div class="card-header">{{ __('Sales received') }}: <strong>{{ money($base) }}</strong></div>
                 <div class="card-body table-responsive">
                     <table class="table">
                         <thead><tr><th>{{ __('Fund') }}</th><th class="num">%</th><th class="num">{{ __('Amount') }}</th></tr></thead>

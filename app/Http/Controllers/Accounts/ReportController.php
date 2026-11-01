@@ -77,7 +77,7 @@ class ReportController extends Controller
 
         $xlsx->sheet(__('Summary'), [__('Measure'), __('Amount')], [
             [__('Period'), $period->label()],
-            [__('Income (invoiced)'), $summary['income']],
+            [__('Sales (invoiced)'), $summary['income']],
             [__('Expense (billed)'), $summary['expense']],
             ['  '.__('Expenses'), $summary['by_kind']['expense']],
             ['  '.__('Purchases'), $summary['by_kind']['purchase']],
@@ -90,12 +90,12 @@ class ReportController extends Controller
 
         $columns = ['income', 'out_expense', 'out_purchase', 'out_salary', 'expense', 'net', 'received', 'paid_out'];
         $xlsx->sheet(__(ucfirst($groupBy)),
-            [__('Period'), __('Income'), __('Expenses'), __('Purchases'), __('Staff salary'), __('Total out'), __('Net'), __('Received'), __('Paid out')],
+            [__('Period'), __('Sales'), __('Expenses'), __('Purchases'), __('Staff salary'), __('Total out'), __('Net'), __('Received'), __('Paid out')],
             $timeline->map(fn ($row) => array_merge([$row['label']], array_map(fn ($column) => $row[$column], $columns)))->values(),
             array_merge([__('Total')], array_map(fn ($column) => $timeline->sum($column), $columns))
         );
 
-        foreach (['income' => __('Income by category'), 'expense' => __('Expense by category')] as $type => $title) {
+        foreach (['income' => __('Sales by category'), 'expense' => __('Expense by category')] as $type => $title) {
             $rows = $report->byCategory($type);
             $xlsx->sheet($title, [__('Category'), __('Invoices'), __('Amount')],
                 $rows->map(fn ($row) => [$row['name'], $row['invoices'], $row['amount']]),

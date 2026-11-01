@@ -15,7 +15,7 @@
             </select>
             @canany(['income:create', 'expense:create'])
                 @if ($uses('income') && auth()->user()->can('income:create'))
-                    <a href="{{ route('accounts.invoices.create', ['type' => 'income']) }}" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> {{ __('Income') }}</a>
+                    <a href="{{ route('accounts.invoices.create', ['type' => 'income']) }}" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> {{ __('Sales') }}</a>
                 @endif
                 @if ($uses('expense') && auth()->user()->can('expense:create'))
                     <a href="{{ route('accounts.invoices.create', ['type' => 'expense', 'kind' => 'expense']) }}" class="btn btn-danger btn-sm"><i class="fas fa-plus"></i> {{ __('Expense') }}</a>
@@ -29,7 +29,7 @@
         <div class="col-6 col-md-3">
             <div class="card shadow-sm border-0">
                 <a href="{{ route('accounts.invoices.index', ['type' => 'income', 'period' => $period->preset]) }}" class="card-body text-dark text-decoration-none d-block">
-                    <small class="text-muted">{{ __('Income') }}</small>
+                    <small class="text-muted">{{ __('Sales') }}</small>
                     <h4 class="mb-0 mt-1">{{ money($summary['income']) }}</h4>
                     <small class="text-muted">{{ __('Received') }}: {{ money($summary['received']) }}</small>
                 </a>
@@ -111,17 +111,17 @@
         <div class="col-xl-8">
             <div class="card">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <span>{{ __('Income vs expense') }} — {{ __('Last 12 months') }}</span>
+                    <span>{{ __('Sales vs expense') }} — {{ __('Last 12 months') }}</span>
                 </div>
                 <div class="card-body">
-                    <div style="position:relative;height:280px"><canvas id="accChart" role="img" aria-label="{{ __('Income vs expense') }}"></canvas></div>
+                    <div style="position:relative;height:280px"><canvas id="accChart" role="img" aria-label="{{ __('Sales vs expense') }}"></canvas></div>
                 </div>
             </div>
         </div>
         <div class="col-xl-4">
             @if ($uses('categories'))
             <div class="card">
-                <div class="card-header">{{ __('Income by category') }}</div>
+                <div class="card-header">{{ __('Sales by category') }}</div>
                 <div class="card-body p-0">
                     <table class="table table-sm mb-0">
                         @forelse ($incomeCategories as $row)
@@ -230,7 +230,7 @@
             data: {
                 labels: rows.map(function (r) { return r.label; }),
                 datasets: [
-                    { label: @json(__('Income')), data: rows.map(function (r) { return r.income; }), backgroundColor: '#2f7de1', borderRadius: 3, maxBarThickness: 20 },
+                    { label: @json(__('Sales')), data: rows.map(function (r) { return r.income; }), backgroundColor: '#2f7de1', borderRadius: 3, maxBarThickness: 20 },
                     { label: @json(__('Expense')), data: rows.map(function (r) { return r.expense; }), backgroundColor: '#e0474c', borderRadius: 3, maxBarThickness: 20 }
                 ]
             },

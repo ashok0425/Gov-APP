@@ -847,5 +847,21 @@
     "You can give only what you can do yourself.": "तपाईं आफूले गर्न सक्ने कुरा मात्र दिन सक्नुहुन्छ।",
     "Your own permissions are changed by the service provider.": "तपाईंको आफ्नै अनुमति सेवा प्रदायकले मात्र बदल्छ।",
     "You cannot remove your own login.": "तपाईं आफ्नै लगइन हटाउन सक्नुहुन्न।",
-    "YYYY-MM-DD (BS)": "YYYY-MM-DD (वि.सं.)"
+    "YYYY-MM-DD (BS)": "YYYY-MM-DD (वि.सं.)",
+    "Sales": "बिक्री",
+    "Sales by category": "वर्गअनुसार बिक्री",
+    "New Sale": "नयाँ बिक्री",
+    "Sales vs expense": "बिक्री र खर्च",
+    "Add Sales Item": "बिक्री सामग्री थप्नुहोस्",
+    "Item added - it shows under Sales too": "सामग्री थपियो — यो बिक्रीमा पनि देखिन्छ",
+    "it will show under Sales too": "यो बिक्रीमा पनि देखिनेछ",
+    "Sales side": "बिक्री पक्ष",
+    "Sales received": "प्राप्त बिक्री",
+    "Sales prefix": "बिक्री उपसर्ग",
+    "Sales Items": "बिक्री सामग्री",
+    "Sales Item": "बिक्री सामग्री",
+    "Sales Categories": "बिक्री वर्ग",
+    "Sales (invoiced)": "बिक्री (बिजक गरिएको)",
+    "Sales & Expense Report": "बिक्री तथा खर्च प्रतिवेदन",
+    "Add Sales Category": "बिक्री वर्ग थप्नुहोस्"
 }

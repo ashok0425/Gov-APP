@@ -14,7 +14,7 @@
         <div class="card-body">
             <ul class="nav nav-tabs mb-3">
                 <li class="nav-item">
-                    <a class="nav-link {{ $type === 'income' ? 'active' : '' }}" href="{{ route('accounts.items.index', ['type' => 'income']) }}">{{ __('Income Items') }}</a>
+                    <a class="nav-link {{ $type === 'income' ? 'active' : '' }}" href="{{ route('accounts.items.index', ['type' => 'income']) }}">{{ __('Sales Items') }}</a>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link {{ $type === 'expense' ? 'active' : '' }}" href="{{ route('accounts.items.index', ['type' => 'expense']) }}">{{ __('Expense Items') }}</a>

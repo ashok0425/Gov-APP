@@ -76,7 +76,7 @@
                 <h6 class="border-bottom pb-1 mb-3 mt-2">{{ __('Names used in this office') }}</h6>
                 <div class="row">
                     <div class="col-md-6">
-                        <p class="mb-2"><strong>{{ __('Income side') }}</strong> <small class="text-muted">— {{ __('people who pay you') }}</small></p>
+                        <p class="mb-2"><strong>{{ __('Sales side') }}</strong> <small class="text-muted">— {{ __('people who pay you') }}</small></p>
                         <div class="row">
                             <div class="mb-3 col-6">
                                 <label class="form-label">{{ __('One') }}</label>
@@ -114,7 +114,7 @@
                 <h6 class="border-bottom pb-1 mb-3">{{ __('Numbering') }}</h6>
                 <div class="row">
                     <div class="mb-3 col-6 col-md-3">
-                        <label class="form-label">{{ __('Income prefix') }}</label>
+                        <label class="form-label">{{ __('Sales prefix') }}</label>
                         <input type="text" name="income_prefix" id="incomePrefix" maxlength="20" class="form-control" value="{{ old('income_prefix', $settings->income_prefix) }}">
                     </div>
                     <div class="mb-3 col-6 col-md-3">

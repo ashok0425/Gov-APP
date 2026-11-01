@@ -15,7 +15,7 @@ class Office extends Model
 {
     /** Module key => name on the office screen. */
     public const MODULES = [
-        'income' => 'Income',
+        'income' => 'Sales',
         'expense' => 'Expense & Purchase',
         'customers' => 'Customers',
         'payees' => 'Payees',

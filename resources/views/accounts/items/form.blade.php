@@ -3,7 +3,7 @@
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center bg-dark">
         <h5 class="card-title text-white mb-0">
-            {{ $item->exists ? __('Edit Item') : ($type === 'income' ? __('Add Income Item') : __('Add Expense Item')) }}
+            {{ $item->exists ? __('Edit Item') : ($type === 'income' ? __('Add Sales Item') : __('Add Expense Item')) }}
         </h5>
         <a href="{{ route('accounts.items.index', ['type' => $type]) }}" class="btn btn-info btn-sm">{{ __('Back') }}</a>
     </div>
@@ -12,7 +12,7 @@
             {{-- Which side the new item belongs to; the category list follows. --}}
             <ul class="nav nav-tabs mb-3">
                 <li class="nav-item">
-                    <a class="nav-link {{ $type === 'income' ? 'active' : '' }}" href="{{ route('accounts.items.create', ['type' => 'income']) }}">{{ __('Income Item') }}</a>
+                    <a class="nav-link {{ $type === 'income' ? 'active' : '' }}" href="{{ route('accounts.items.create', ['type' => 'income']) }}">{{ __('Sales Item') }}</a>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link {{ $type === 'expense' ? 'active' : '' }}" href="{{ route('accounts.items.create', ['type' => 'expense']) }}">{{ __('Expense Item') }}</a>

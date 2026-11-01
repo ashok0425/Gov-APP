@@ -8,7 +8,7 @@
 <div class="container-fluid p-0">
     <div class="card">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center bg-dark" style="gap:6px">
-            <h5 class="card-title text-white mb-0">{{ $isIncome ? __('Income') : ($kind ? \App\Models\Invoice::kindLabel($type, $kind, true) : __('Expense & Purchase')) }}</h5>
+            <h5 class="card-title text-white mb-0">{{ $isIncome ? __('Sales') : ($kind ? \App\Models\Invoice::kindLabel($type, $kind, true) : __('Expense & Purchase')) }}</h5>
             <div>
                 @if (\App\Models\Office::uses('categories'))
                     <a href="{{ route('accounts.categories.index', ['type' => $type]) }}" class="btn btn-light btn-sm">{{ __('Categories') }}</a>
@@ -16,7 +16,7 @@
                 <a href="{{ route('accounts.invoices.export', request()->query() + ['type' => $type]) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel"></i> {{ __('Excel') }}</a>
                 @can($type.':create')
                     @if ($isIncome)
-                        <a href="{{ route('accounts.invoices.create', ['type' => $type]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('New Income') }}</a>
+                        <a href="{{ route('accounts.invoices.create', ['type' => $type]) }}" class="btn btn-info btn-sm"><i class="fas fa-plus"></i> {{ __('New Sale') }}</a>
                     @else
                         @foreach (\App\Models\Invoice::FORM_KINDS as $newKind)
                             @if (! $kind || $kind === $newKind)

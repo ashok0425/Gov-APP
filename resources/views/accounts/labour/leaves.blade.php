@@ -61,14 +61,16 @@
         @endcan
         <div class="col-lg">
             <div class="card">
-                <div class="card-header"><h5 class="card-title mb-0">{{ __('Leave this year') }} <small class="text-muted">({{ $year }})</small></h5></div>
+                <div class="card-header"><h5 class="card-title mb-0">{{ __('Paid leave') }} <small class="text-muted">({{ __('this month or year, as each person is allowed') }})</small></h5></div>
                 <div class="card-body table-responsive">
                     <table class="table table-sm">
                         <thead>
                             <tr>
                                 <th>{{ __('Staff') }}</th>
-                                <th class="num">{{ __('Paid leave taken') }}</th>
-                                <th class="num">{{ __('Allowed a year') }}</th>
+                                <th>{{ __('Day off') }}</th>
+                                <th class="num">{{ __('Taken this year') }} <small>({{ $year }})</small></th>
+                                <th class="num">{{ __('Allowed') }}</th>
+                                <th class="num">{{ __('Taken') }}</th>
                                 <th class="num">{{ __('Left') }}</th>
                             </tr>
                         </thead>
@@ -77,14 +79,16 @@
                                 @php $taken = $worker->paidLeaveThisYear(); $left = $worker->leaveLeft(); @endphp
                                 <tr>
                                     <td><a href="{{ route('accounts.labour.leaves', ['worker' => $worker->id]) }}">{{ $worker->name }}</a></td>
+                                    <td>{{ $worker->weekly_off_name ?? '—' }}</td>
                                     <td class="num">{{ $taken + 0 }}</td>
-                                    <td class="num">{{ $worker->leave_allowance ?? '—' }}</td>
+                                    <td class="num">{{ $worker->leave_allowance === null ? '—' : $worker->leave_allowance.' '.$worker->leave_period_label }}</td>
+                                    <td class="num">{{ $worker->leave_allowance === null ? '—' : $worker->paidLeaveThisPeriod() + 0 }}</td>
                                     <td class="num {{ $left !== null && $left < 0 ? 'text-danger' : '' }}">{{ $left === null ? '—' : $left + 0 }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
-                    <small class="text-muted">{{ __('Set each person\'s leave days a year on "Staff & salary due".') }}</small>
+                    <small class="text-muted">{{ __('Set each person\'s day off and paid leave on "Staff & salary due". The day off never counts as leave.') }}</small>
                 </div>
             </div>
 

@@ -140,7 +140,7 @@ class Invoice extends Model
     public static function kindLabel($type, $kind = null, $plural = false)
     {
         return match (true) {
-            $type === 'income' => __('Income'),
+            $type === 'income' => __('Sales'),
             $kind === 'purchase' => $plural ? __('Purchases') : __('Purchase'),
             $kind === 'salary' => __('Staff salary'),
             default => $plural ? __('Expenses') : __('Expense'),

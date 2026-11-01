@@ -187,95 +187,13 @@ class LabourController extends Controller
 
         $data = $request->validate(['minute_id' => ['nullable', $this->ours('minutes')]]);
 
-        if ($worker->isMonthly()) {
-            return $this->payMonths($worker, $data);
-        }
-
-        $days = Attendance::unpaid()->where('worker_id', $worker->id)->orderBy('date')->get();
-        $leave = StaffLeave::owed()->where('worker_id', $worker->id)->orderBy('from_date')->get();
-
-        if ($days->isEmpty() && $leave->isEmpty()) {
+        if (! $worker->payOwed($data['minute_id'] ?? null)) {
             return back()->with(['alert-type' => 'info', 'message' => __('Nothing owed to :name.', ['name' => $worker->name])]);
         }
 
-        DB::transaction(function () use ($worker, $days, $leave, $data) {
-            $leaveDays = (float) $leave->sum('days');
-            $total = round($days->sum(fn ($day) => $day->amount) + $leaveDays * $worker->rate, 2);
-            $count = $days->sum('days') + $leaveDays;
-            $dates = $days->pluck('date')->merge($leave->pluck('from_date'))->merge($leave->pluck('to_date'))->sort()->values();
-            $span = bs_date($dates->first()).($dates->count() > 1 && ! $dates->first()->eq($dates->last()) ? ' – '.bs_date($dates->last()) : '');
-
-            // One bill line per rate, should the rate have changed in between;
-            // paid leave on a line of its own, at today's rate.
-            $lines = $days->groupBy(fn ($day) => (string) $day->rate)->map(fn ($group, $rate) => [
-                __('Wages').' — '.$worker->name.' ('.$span.')', $group->sum('days'), (float) $rate,
-            ])->values()->all();
-            if ($leaveDays > 0) {
-                $lines[] = [__('Paid leave').' — '.$worker->name, $leaveDays, $worker->rate];
-            }
-
-            $invoice = Invoice::record('expense', [
-                'kind' => 'salary',
-                'minute_id' => $data['minute_id'] ?? null,
-                'note' => __('Wages').': '.$worker->name,
-            ], $lines, $total);
-
-            $entry = LabourEntry::create([
-                'worker_id' => $worker->id,
-                'date' => today(),
-                'worker' => $worker->name,
-                'work' => trim(($worker->work ?: __('Daily labour')).' · '.$span),
-                'rate' => $count > 0 ? round($total / $count, 2) : 0,
-                'days' => $count,
-                'amount' => $total,
-                'minute_id' => $data['minute_id'] ?? null,
-                'invoice_id' => $invoice->id,
-                'created_by' => Auth::id(),
-            ]);
-
-            Attendance::whereIn('id', $days->modelKeys())->update(['labour_entry_id' => $entry->id]);
-            StaffLeave::whereIn('id', $leave->modelKeys())->update(['labour_entry_id' => $entry->id]);
-        });
-
-        return back()->with(['alert-type' => 'success', 'message' => __('Wage paid to :name', ['name' => $worker->name])]);
-    }
-
-    /** A monthly salary: every unpaid month, one line and one labour entry each. */
-    protected function payMonths(Worker $worker, array $data)
-    {
-        $months = $worker->unpaidMonths();
-
-        if ($months->isEmpty()) {
-            return back()->with(['alert-type' => 'info', 'message' => __('Nothing owed to :name.', ['name' => $worker->name])]);
-        }
-
-        DB::transaction(function () use ($worker, $months, $data) {
-            $total = round($months->sum('amount'), 2);
-
-            $invoice = Invoice::record('expense', [
-                'kind' => 'salary',
-                'minute_id' => $data['minute_id'] ?? null,
-                'note' => __('Salary').': '.$worker->name,
-            ], $months->map(fn ($month) => [__('Salary').' — '.$worker->name.' ('.$month->label.')', 1, $month->amount])->all(), $total);
-
-            foreach ($months as $month) {
-                LabourEntry::create([
-                    'worker_id' => $worker->id,
-                    'date' => today(),
-                    'worker' => $worker->name,
-                    'work' => trim(($worker->work ?: __('Monthly salary')).' · '.$month->label),
-                    'rate' => $month->days > 0 ? round($month->amount / $month->days, 2) : 0,
-                    'days' => $month->days,
-                    'bs_month' => $month->key,
-                    'amount' => $month->amount,
-                    'minute_id' => $data['minute_id'] ?? null,
-                    'invoice_id' => $invoice->id,
-                    'created_by' => Auth::id(),
-                ]);
-            }
-        });
-
-        return back()->with(['alert-type' => 'success', 'message' => __('Salary paid to :name', ['name' => $worker->name])]);
+        return back()->with(['alert-type' => 'success', 'message' => $worker->isMonthly()
+            ? __('Salary paid to :name', ['name' => $worker->name])
+            : __('Wage paid to :name', ['name' => $worker->name])]);
     }
 
     /** Leave taken: the form to record it, and everyone's leave this BS year. */
@@ -323,11 +241,18 @@ class LabourController extends Controller
             return back()->withInput()->withErrors(['from_date' => __('Attendance is already marked on some of these days.')]);
         }
 
+        // The weekly day off is never leave.
+        $worker = Worker::findOrFail($data['worker_id']);
+        $days = StaffLeave::countDays($worker, $from, $to);
+        if ($days === 0) {
+            return back()->withInput()->withErrors(['from_date' => __(':name is off on :day anyway.', ['name' => $worker->name, 'day' => $worker->weekly_off_name])]);
+        }
+
         StaffLeave::create([
             'worker_id' => $data['worker_id'],
             'from_date' => $from,
             'to_date' => $to,
-            'days' => $half ? 0.5 : (int) $from->diffInDays($to) + 1,
+            'days' => $half ? 0.5 : $days,
             'paid' => (bool) $data['paid'],
             'reason' => $data['reason'] ?? null,
             'created_by' => Auth::id(),
@@ -425,10 +350,17 @@ class LabourController extends Controller
             'pay_type' => ['nullable', Rule::in(Worker::PAY_TYPES)],
             'rate' => 'required|numeric|min:0',
             'joined_on' => 'nullable|date',
+            'weekly_off' => 'nullable|integer|between:0,6',
             'leave_allowance' => 'nullable|integer|min:0|max:366',
+            'leave_period' => ['nullable', Rule::in(Worker::LEAVE_PERIODS)],
         ]);
 
         $data['pay_type'] = $data['pay_type'] ?? 'daily';
+        $data['leave_period'] = $data['leave_period'] ?? 'month';
+        // An empty "day off" box means none; a missing one leaves it as it was.
+        if ($request->has('weekly_off')) {
+            $data['weekly_off'] = $request->filled('weekly_off') ? (int) $data['weekly_off'] : null;
+        }
         if ($data['pay_type'] === 'monthly') {
             $data['joined_on'] = $data['joined_on'] ?? today()->toDateString();
         }
