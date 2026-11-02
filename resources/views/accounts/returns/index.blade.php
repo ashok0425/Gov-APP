@@ -170,6 +170,7 @@
         select.innerHTML = '<option value="">' + esc(empty) + '</option>' + list.map(function (o) {
             return '<option value="' + o.id + '"' + (String(o.id) === String(selected) ? ' selected' : '') + '>' + esc(o[label]) + '</option>';
         }).join('');
+        if (window.Searchable) Searchable.refresh(select);
     }
     function side() { return data[f('type').value]; }
     function fillType() {
@@ -186,7 +187,7 @@
         var bill = s.bills.find(function (b) { return String(b.id) === f('bill').value; });
         var list = bill ? s.items.filter(function (i) { return bill.lines.some(function (l) { return l.item === i.id; }); }) : s.items;
         options(f('item'), list, 'name', text.pick, old.item);
-        if (bill && bill.party) f('party').value = bill.party;
+        if (bill && bill.party) { f('party').value = bill.party; if (window.Searchable) Searchable.refresh(f('party')); }
     }
     function fillRate() {
         var s = side();
@@ -206,7 +207,7 @@
     f('item').addEventListener('change', fillRate);
     f('qty').addEventListener('input', amount);
     f('rate').addEventListener('input', amount);
-    if (fromBill) f('type').value = fromBill.side;
+    if (fromBill) { f('type').value = fromBill.side; if (window.Searchable) Searchable.refresh(f('type')); }
     fillType();
     if (fromBill) {
         fillRate();

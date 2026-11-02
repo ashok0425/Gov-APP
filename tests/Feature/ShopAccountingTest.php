@@ -446,4 +446,52 @@ class ShopAccountingTest extends TestCase
         $this->assertFalse($owner->fresh()->is_office_admin);
         $this->assertFalse($owner->fresh()->can('pos:create'));
     }
+
+    public function test_product_categories_are_listed_added_and_picked(): void
+    {
+        $this->post(route('accounts.products.categories.store'), ['category_name' => 'Beverages', '_modal' => 'addCategoryModal'])->assertSessionHasNoErrors();
+        $this->assertSame(2, \App\Models\AccountCategory::where('name', 'Beverages')->count()); // bought and sold
+
+        $this->post(route('accounts.products.store'), ['name' => 'Cola 1L', 'unit' => 'bottle', 'category' => 'Beverages', 'cost' => 95, 'price' => 120])->assertSessionHasNoErrors();
+        $page = $this->get(route('accounts.products.index'))->assertOk()
+            ->assertSee('<option value="Beverages"', false)->assertSee('data-tags', false);
+        // A sales category for fees is not a product category.
+        \App\Models\AccountCategory::create(['type' => 'income', 'name' => 'Tuition Fees', 'status' => 1]);
+        $this->get(route('accounts.products.categories'))->assertOk()->assertSee('Beverages')->assertDontSee('Tuition Fees')
+            ->assertSee('<li class="sidebar-header">', false)->assertSee(route('accounts.products.categories'), false);
+
+        // Renamed on both sides; an empty one can go, one in use cannot.
+        $this->put(route('accounts.products.categories.update'), ['old_name' => 'Beverages', 'category_name' => 'Cold drinks'])->assertSessionHasNoErrors();
+        $this->assertSame(2, \App\Models\AccountCategory::where('name', 'Cold drinks')->count());
+        $this->post(route('accounts.products.categories.store'), ['category_name' => 'Empty shelf']);
+        $this->delete(route('accounts.products.categories.destroy'), ['name' => 'Empty shelf']);
+        $this->assertSame(0, \App\Models\AccountCategory::where('name', 'Empty shelf')->count());
+
+        // A new name typed on the product form becomes a category.
+        $this->post(route('accounts.products.store'), ['name' => 'Juice', 'unit' => 'bottle', 'category' => 'Drinks', 'price' => 80])->assertSessionHasNoErrors();
+        $this->get(route('accounts.products.index', ['category' => 'Drinks']))->assertOk()->assertSee('Juice')->assertDontSee('Cola 1L');
+    }
+
+    public function test_the_shop_seeder_fills_one_office_once(): void
+    {
+        $owner = User::create(['name' => 'Owner', 'email' => \Database\Seeders\ShopSeeder::EMAIL, 'phone' => '9800099999', 'password' => bcrypt('x'), 'role' => 2, 'status' => 1]);
+        $owner->forceFill(['office_id' => $this->office->id, 'is_office_admin' => true])->save();
+
+        $this->seed(\Database\Seeders\ShopSeeder::class);
+        $this->seed(\Database\Seeders\ShopSeeder::class); // nothing twice
+
+        Office::within($this->office, function () {
+            $this->assertSame(10, StockProduct::count());
+            $this->assertSame(8, Invoice::count());
+            $this->assertSame(4, \App\Models\AccountCategory::where('type', 'income')->where('for_products', true)->count());
+            $this->assertSame(18.0, StockProduct::where('sku', 'GR-OIL1')->first()->quantity);   // 24 in, 7 sold, 1 back
+            $this->assertSame(13.0, StockProduct::where('sku', 'GR-SUG1')->first()->quantity);   // 30 in, 15 sold, 2 damaged
+            $this->assertCount(3, Stock::expiring(30)); // oil, noodles, cold drink
+            $ledger = new Ledger;
+            $trial = $ledger->balances();
+            $this->assertEqualsWithDelta($trial->sum('debit'), $trial->sum('credit'), 0.01);
+            $sheet = $ledger->balanceSheet(today()->endOfDay());
+            $this->assertEqualsWithDelta($sheet['total_assets'], $sheet['total_claims'], 0.01);
+        });
+    }
 }

@@ -20,9 +20,9 @@ class AccountCategory extends Model
 
     public const TYPES = ['income', 'expense'];
 
-    protected $fillable = ['type', 'name', 'description', 'status'];
+    protected $fillable = ['type', 'name', 'description', 'status', 'for_products'];
 
-    protected $casts = ['status' => 'boolean'];
+    protected $casts = ['status' => 'boolean', 'for_products' => 'boolean'];
 
     public function items()
     {

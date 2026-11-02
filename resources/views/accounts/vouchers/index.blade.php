@@ -151,11 +151,12 @@
             f('otherLabel').textContent = labels[type][1];
             // Contra: only cash, bank and QR on the other side too.
             Array.prototype.forEach.call(f('other').options, function (o) {
-                o.hidden = type === 'contra' && o.dataset.money !== '1';
+                o.hidden = o.disabled = type === 'contra' && o.dataset.money !== '1';
             });
             if (f('other').selectedOptions[0] && f('other').selectedOptions[0].hidden) {
                 var first = Array.prototype.find.call(f('other').options, function (o) { return !o.hidden; });
                 if (first) f('other').value = first.value;
+                if (window.Searchable) Searchable.refresh(f('other'));
             }
         }
     }
@@ -172,12 +173,14 @@
     f('lines').addEventListener('input', totals);
     f('add').addEventListener('click', function () {
         var row = f('lines').lastElementChild.cloneNode(true);
+        if (window.Searchable) Searchable.clean(row);
         row.querySelectorAll('select, input').forEach(function (el) {
             el.name = el.name.replace(/lines\[\d+\]/, 'lines[' + next + ']');
             el.value = '';
         });
         next++;
         f('lines').appendChild(row);
+        if (window.Searchable) Searchable(row);
     });
     f('lines').addEventListener('click', function (e) {
         var b = e.target.closest('[data-v-remove]');

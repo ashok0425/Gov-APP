@@ -112,13 +112,13 @@
 <script>
 (function () {
     var goods = @json($goods);
-    // An office with no stock at all sells whatever its sales items are.
+    // The counter sells products; fees and services only when ticked.
     var hasStock = goods.some(function (g) { return g.stock !== null; });
-    if (!hasStock) document.getElementById('posServicesBox').style.display = 'none';
     var taxPercent = {{ (float) $settings->default_tax_percent }};
     var text = {
         stock: @json(__('Stock')),
         none: @json(__('No goods found')),
+        noProducts: @json(__('No products yet.')) + ' <a href="' + @json(\Illuminate\Support\Facades\Route::has('accounts.products.index') && \App\Models\Office::uses('inventory') ? route('accounts.products.index') : route('accounts.items.index', ['type' => 'income'])) + '">' + @json(__('Add products')) + '</a> ' + @json(__('or tick Services & fees.')),
         empty: @json(__('Picked goods show here')),
         noStock: @json(__('Out of stock')),
         tooMany: @json(__('Not more than the stock on hand')),
@@ -136,7 +136,7 @@
     function renderGoods() {
         var q = document.getElementById('posSearch').value.toLowerCase();
         var cat = document.getElementById('posCategory').value;
-        var services = !hasStock || document.getElementById('posServices').checked;
+        var services = document.getElementById('posServices').checked;
         var list = goods.filter(function (g) {
             return (services || g.stock !== null) && (!q || g.name.toLowerCase().indexOf(q) > -1 || (g.sku || '').toLowerCase().indexOf(q) > -1)
                 && (!cat || String(g.category) === cat);
@@ -149,7 +149,7 @@
                 + '<span>' + fmt(g.price) + (g.unit ? ' / ' + esc(g.unit) : '') + '</span>'
                 + (g.stock !== null ? '<small>' + (out ? text.noStock : text.stock + ': ' + g.stock) + '</small>' : '')
                 + '</button>';
-        }).join('') || '<div class="pos-empty">' + text.none + '</div>';
+        }).join('') || '<div class="pos-empty">' + (!hasStock && !services ? text.noProducts : text.none) + '</div>';
     }
 
     function add(id, by) {
@@ -202,6 +202,7 @@
     });
     var payment = document.getElementById('posPayment');
     payment.value = @json(old('payment', 'cash'));
+    if (window.Searchable) jQuery(window).on('load', function () { Searchable.refresh(payment); });
     function syncPayment() { document.getElementById('posPartial').classList.toggle('d-none', payment.value !== 'partial'); }
     payment.addEventListener('change', syncPayment);
     syncPayment();

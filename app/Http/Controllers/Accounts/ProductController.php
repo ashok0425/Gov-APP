@@ -133,7 +133,10 @@ class ProductController extends Controller
         $name = trim($data['category'] ?? '') ?: __('General');
 
         foreach (['expense' => $data['cost'] ?? 0, 'income' => $data['price'] ?? 0] as $type => $rate) {
-            $category = AccountCategory::firstOrCreate(['type' => $type, 'name' => $name], ['status' => 1]);
+            $category = AccountCategory::firstOrCreate(['type' => $type, 'name' => $name], ['status' => 1, 'for_products' => true]);
+            if (! $category->for_products) {
+                $category->update(['for_products' => true]);
+            }
             $item = $product->items()->whereHas('category', fn ($q) => $q->where('type', $type))->first();
 
             $fields = [
@@ -162,8 +165,78 @@ class ProductController extends Controller
         ]);
     }
 
+    /** Product categories, each with how many products are in it. */
+    public function categories()
+    {
+        $this->allow('view');
+
+        $rows = AccountCategory::where('type', 'income')->where('for_products', true)->orderBy('name')->get()->map(function ($category) {
+            $twin = AccountCategory::where('type', 'expense')->where('name', $category->name)->value('id');
+            $ids = array_filter([$category->id, $twin]);
+
+            return [
+                'name' => $category->name,
+                'products' => AccountItem::whereIn('account_category_id', $ids)->whereNotNull('stock_product_id')
+                    ->distinct()->count('stock_product_id'),
+                'items' => AccountItem::whereIn('account_category_id', $ids)->count(),
+            ];
+        });
+
+        return view('accounts.products.categories', ['rows' => $rows]);
+    }
+
+    /** A new name for a category, on both sides. */
+    public function renameCategory(Request $request)
+    {
+        $this->allow('edit');
+
+        $data = $request->validate([
+            'old_name' => 'required|string|max:255',
+            'category_name' => 'required|string|max:255',
+        ]);
+        $name = trim($data['category_name']);
+
+        foreach (['income', 'expense'] as $type) {
+            $taken = AccountCategory::where('type', $type)->where('name', $name)->where('name', '!=', $data['old_name'])->exists();
+            if ($taken) {
+                return back()->with(['alert-type' => 'error', 'message' => __(':name already exists', ['name' => $name])]);
+            }
+            AccountCategory::where('type', $type)->where('name', $data['old_name'])->get()->each->update(['name' => $name]);
+        }
+
+        return back()->with(['alert-type' => 'success', 'message' => __(':name saved', ['name' => $name])]);
+    }
+
+    /** Only an empty category: anything filed under it keeps it. */
+    public function destroyCategory(Request $request)
+    {
+        $this->allow('delete');
+
+        $name = (string) $request->input('name');
+        $categories = AccountCategory::where('name', $name)->get();
+        if (AccountItem::whereIn('account_category_id', $categories->modelKeys())->exists()) {
+            return back()->with(['alert-type' => 'warning', 'message' => __(':name has items, so it cannot be deleted.', ['name' => $name])]);
+        }
+        $categories->each->delete();
+
+        return back()->with(['alert-type' => 'success', 'message' => __(':name deleted', ['name' => $name])]);
+    }
+
+    /** A product category: one name, filed on both sides so buying and selling share it. */
+    public function storeCategory(Request $request)
+    {
+        $this->allow('create');
+
+        $name = trim($request->validate(['category_name' => 'required|string|max:255'])['category_name']);
+        foreach (['income', 'expense'] as $type) {
+            AccountCategory::updateOrCreate(['type' => $type, 'name' => $name], ['status' => 1, 'for_products' => true]);
+        }
+
+        return back()->with(['alert-type' => 'success', 'message' => __(':name added', ['name' => $name])]);
+    }
+
     protected function categoryNames()
     {
-        return AccountCategory::where('type', 'income')->orderBy('name')->pluck('name')->unique()->values();
+        return AccountCategory::where('type', 'income')->where('for_products', true)->orderBy('name')->pluck('name')->unique()->values();
     }
 }

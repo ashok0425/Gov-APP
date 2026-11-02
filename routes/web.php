@@ -118,6 +118,10 @@ Route::middleware('auth')->group(function () {
         // A shop's books.
         Route::get('pos', [\App\Http\Controllers\Accounts\PosController::class, 'index'])->name('pos.index');
         Route::post('pos', [\App\Http\Controllers\Accounts\PosController::class, 'store'])->name('pos.store');
+        Route::get('products/categories', [\App\Http\Controllers\Accounts\ProductController::class, 'categories'])->name('products.categories');
+        Route::post('products/categories', [\App\Http\Controllers\Accounts\ProductController::class, 'storeCategory'])->name('products.categories.store');
+        Route::put('products/categories', [\App\Http\Controllers\Accounts\ProductController::class, 'renameCategory'])->name('products.categories.update');
+        Route::delete('products/categories', [\App\Http\Controllers\Accounts\ProductController::class, 'destroyCategory'])->name('products.categories.destroy');
         Route::resource('products', \App\Http\Controllers\Accounts\ProductController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::resource('returns', \App\Http\Controllers\Accounts\ReturnController::class)->only(['index', 'store', 'destroy'])->parameters(['returns' => 'productReturn']);
         Route::resource('vouchers', \App\Http\Controllers\Accounts\VoucherController::class)->only(['index', 'store', 'show', 'destroy']);

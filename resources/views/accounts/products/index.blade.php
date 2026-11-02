@@ -7,6 +7,7 @@
             <div class="lg-sub">{{ __('Name, SKU, barcode, unit and prices of each product') }}</div>
         </div>
         <div class="lg-actions">
+            <a href="{{ route('accounts.products.categories') }}" class="btn btn-outline-secondary"><i class="fas fa-tags"></i> {{ __('Categories') }}</a>
             <a href="{{ route('accounts.stock.index') }}" class="btn btn-outline-secondary">{{ __('Inventory / Stock') }}</a>
             @can('stock:create')
                 <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#productModal"><i class="fas fa-plus"></i> {{ __('New product') }}</button>
@@ -93,4 +94,5 @@
         </x-acc-modal>
     @endforeach
 @endcan
+
 @endsection

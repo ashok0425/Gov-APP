@@ -15,7 +15,15 @@
     </div>
     <div class="col-md-6 mb-3">
         <label class="form-label">{{ __('Category') }}</label>
-        <input type="text" name="category" class="form-control" maxlength="255" list="productCategories" value="{{ $val('category', ($sell ?? $buy)?->category?->name) }}">
+        @php $current = $val('category', ($sell ?? $buy)?->category?->name); @endphp
+        {{-- Pick one, or type a new name: it is made when the product is saved. --}}
+        <select name="category" class="form-control" data-tags="true">
+            <option value=""></option>
+            @foreach (collect($categories)->concat([$current])->filter()->unique()->sort() as $name)
+                <option value="{{ $name }}" @selected($current === $name)>{{ $name }}</option>
+            @endforeach
+        </select>
+        <small class="text-muted">{{ __('Pick one, or type a new name.') }}</small>
     </div>
     <div class="col-md-6 mb-3">
         <label class="form-label">{{ __('Unit') }}</label>

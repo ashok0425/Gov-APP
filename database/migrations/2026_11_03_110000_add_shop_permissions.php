@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\OfficeController;
 use App\Models\Office;
+use App\Models\User;
 use App\Support\Accounts\Permissions;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -21,9 +23,9 @@ return new class extends Migration
         }
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        foreach (Office::all() as $office) {
+        foreach (Office::withoutGlobalScopes()->get() as $office) {
             $permissions = Permission::whereIn('name', OfficeController::adminPermissions($office))->get();
-            foreach (OfficeController::officeAdmins($office) as $admin) {
+            foreach ($this->admins($office) as $admin) {
                 $admin->givePermissionTo($permissions);
             }
         }
@@ -39,5 +41,19 @@ return new class extends Migration
             }
         })->delete();
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    /** The office's admins as they were known then: its logins holding user:create. */
+    protected function admins(Office $office)
+    {
+        $permission = Permission::where('name', 'user:create')->value('id');
+        if (! $permission) {
+            return collect();
+        }
+
+        $ids = DB::table('model_has_permissions')->where('permission_id', $permission)
+            ->where('model_type', User::class)->pluck('model_id');
+
+        return User::withoutGlobalScopes()->where('office_id', $office->id)->whereIn('id', $ids)->get();
     }
 };

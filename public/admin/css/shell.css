@@ -501,3 +501,23 @@ a.lg-module:hover {
 .bill-layout .acc-lines.acc-lines-batch .acc-line > :nth-child(2) { display: none; }
 
 .bill-totals, .bill-totals tr { border: 0 !important; }
+
+
+/* ------------------------------------------------------- searchable boxes
+   select2 dressed like the other inputs. */
+.select2-container .select2-selection--single {
+    height: calc(1.5em + .75rem + 2px);
+    border-color: #ced4da;
+    border-radius: .2rem;
+}
+.select2-container .select2-selection--single .select2-selection__rendered {
+    line-height: calc(1.5em + .75rem);
+    padding-left: .75rem;
+    color: #495057;
+}
+.select2-container .select2-selection--single .select2-selection__arrow { height: calc(1.5em + .75rem); }
+.select2-container.select2-sm .select2-selection--single { height: calc(1.5em + .5rem + 2px); font-size: .875rem; }
+.select2-container.select2-sm .select2-selection__rendered { line-height: calc(1.5em + .5rem) !important; }
+.select2-container.select2-sm .select2-selection__arrow { height: calc(1.5em + .5rem) !important; }
+.select2-container--open .select2-dropdown { z-index: 1061; }
+.lg-toolbar .select2-container { min-width: 180px; }

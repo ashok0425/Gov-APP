@@ -26,9 +26,11 @@
         {{-- the accounts screens, and anything else that wants its cards --}}
         <link href="{{ asset('admin/css/accounts.css') }}?v=5" rel="stylesheet" />
         {{-- the business-ledger look: navy sidebar, light page, soft cards --}}
-        <link href="{{ asset('admin/css/shell.css') }}?v=6" rel="stylesheet" />
+        <link href="{{ asset('admin/css/shell.css') }}?v=7" rel="stylesheet" />
         {{-- Nepali (BS) date picker, @sajanm/nepali-date-picker; above Bootstrap modals --}}
         <link href="{{ asset('vendor/nepali-datepicker/nepali.datepicker.v5.0.6.min.css') }}" rel="stylesheet" />
+        {{-- select2: every dropdown searchable (admin/js/searchable.js) --}}
+        <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
         <style>.ndp-container { z-index: 1060; }</style>
         {{-- toastr --}}
         <link
@@ -201,6 +203,8 @@
         <script src="{{ asset('vendor/ckeditor5/ckeditor5.umd.js') }}?v=48.5.1"></script>
         <script src="{{ asset('vendor/nepali-datepicker/nepali.datepicker.v5.0.6.min.js') }}"></script>
         <script src="{{ asset('admin/js/bs-date.js') }}?v=1"></script>
+        <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+        <script src="{{ asset('admin/js/searchable.js') }}?v=2"></script>
         @stack('scripts')
         {{-- A popup form that came back with errors opens again. --}}
         @if (old('_modal'))
