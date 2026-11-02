@@ -16,7 +16,7 @@
         <div>
             <button type="button" class="btn btn-primary btn-sm" data-toggle="collapse" data-target="#newLogin"><i class="fas fa-plus"></i> {{ __('Add login') }}</button>
             @if ($super)
-                <a href="{{ route('offices.index') }}" class="btn btn-info btn-sm">{{ __('Back') }}</a>
+                <a href="{{ route('offices.index', array_filter(['type' => $office->business_type_id])) }}" class="btn btn-info btn-sm">{{ __('Back') }}</a>
             @endif
         </div>
     </div>
@@ -47,7 +47,7 @@
 
                 @if ($super)
                     <label class="d-block mb-2"><input type="checkbox" name="is_office_admin" value="1" @checked(old('is_office_admin')) data-admin-flag="new">
-                        <b>{{ __('Office admin') }}</b> <small class="text-muted">— {{ __('everything this office has switched on; no need to tick below') }}</small></label>
+                        <b>{{ __('Business admin') }}</b> <small class="text-muted">— {{ __('everything this business has switched on; no need to tick below') }}</small></label>
                 @endif
                 <h6>{{ __('What this login can do') }}</h6>
                 @include('offices.permission-grid', ['granted' => old('permissions', ['accounts:view', 'income:view', 'income:create', 'expense:view', 'expense:create']), 'key' => 'new'])
@@ -62,7 +62,7 @@
     </div>
 
     <div class="card">
-        <div class="card-header"><h5 class="card-title mb-0">{{ __('Logins of this office') }} ({{ $users->count() }})</h5></div>
+        <div class="card-header"><h5 class="card-title mb-0">{{ __('Logins of this business') }} ({{ $users->count() }})</h5></div>
         <div class="card-body table-responsive">
             <table class="table table-sm align-middle">
                 <thead>
@@ -79,12 +79,12 @@
                         <tr>
                             <td>
                                 <strong>{{ $user->name }}</strong>
-                                @if ($user->is_office_admin)<span class="lg-pill blue">{{ __('Office admin') }}</span>@endif
+                                @if ($user->is_office_admin)<span class="lg-pill blue">{{ __('Business admin') }}</span>@endif
                                 <small class="d-block text-muted">{{ $user->email }} · {{ $user->phone }}</small>
                             </td>
                             <td class="small">
                                 {{-- The first few, and the rest behind "See all". --}}
-                                @php $lines = $user->is_office_admin ? collect([__('Everything this office has switched on')]) : $summary($granted)->values(); @endphp
+                                @php $lines = $user->is_office_admin ? collect([__('Everything this business has switched on')]) : $summary($granted)->values(); @endphp
                                 @foreach ($lines->take(3) as $line)
                                     <div>{{ $line }}</div>
                                 @endforeach
@@ -129,7 +129,7 @@
                                     @else
                                         @if ($super)
                                             <label class="d-block mb-2"><input type="checkbox" name="is_office_admin" value="1" @checked($user->is_office_admin)>
-                                                <b>{{ __('Office admin') }}</b> <small class="text-muted">— {{ __('everything this office has switched on; the ticks below then do not matter') }}</small></label>
+                                                <b>{{ __('Business admin') }}</b> <small class="text-muted">— {{ __('everything this business has switched on; the ticks below then do not matter') }}</small></label>
                                         @endif
                                         @include('offices.permission-grid', ['granted' => $granted, 'key' => 'u'.$user->id])
                                         <label class="small mr-3"><input type="checkbox" name="status" value="1" @checked($user->status)> {{ __('Active (can log in)') }}</label>

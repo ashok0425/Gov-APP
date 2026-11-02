@@ -87,7 +87,11 @@
                 <a href="{{ route('accounts.invoices.export', request()->query() + ['type' => $type]) }}" class="small"><i class="fas fa-file-excel"></i> {{ __('Excel') }}</a>
                 @if (\App\Models\Office::uses('categories') && ! $isOther && $kind !== 'expense')
                     <span class="text-muted mx-1">·</span>
-                    <a href="{{ route('accounts.items.index', ['type' => $type]) }}" class="small">{{ $isIncome ? __('Sales items') : __('Purchase items') }}</a>
+                    @if (\App\Models\Office::usesProducts())
+                        <a href="{{ route('accounts.products.index') }}" class="small">{{ __('Products') }}</a>
+                    @else
+                        <a href="{{ route('accounts.items.index', ['type' => $type]) }}" class="small">{{ $isIncome ? __('Sales items') : __('Purchase items') }}</a>
+                    @endif
                 @endif
             </div>
             <div class="col-12 collapse {{ $moreFilters ? 'show' : '' }}" id="moreFilters">

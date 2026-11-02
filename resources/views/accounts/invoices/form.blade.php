@@ -104,7 +104,11 @@
             @if ($useItems && $items->isEmpty())
                 <div class="alert alert-info py-2">
                     {{ __('No items yet — type a description on each line, or') }}
-                    <a href="{{ route('accounts.items.create', ['type' => $type]) }}">{{ __('add items') }}</a>.
+                    @if (\App\Models\Office::usesProducts())
+                        <a href="{{ route('accounts.products.index') }}">{{ __('add products') }}</a>.
+                    @else
+                        <a href="{{ route('accounts.items.create', ['type' => $type]) }}">{{ __('add items') }}</a>.
+                    @endif
                 </div>
             @endif
 

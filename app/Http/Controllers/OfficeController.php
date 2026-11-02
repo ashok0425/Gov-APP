@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\PinsCategories;
+use App\Models\BusinessType;
 use App\Models\Category;
 use App\Models\Invoice;
 use App\Models\Office;
+use App\Models\OfficeSubscription;
 use App\Models\Party;
 use App\Models\User;
 use App\Support\Accounts\Permissions;
@@ -91,25 +93,51 @@ class OfficeController extends Controller
 
         $search = trim((string) $request->query('q'));
 
-        $offices = Office::withCount([
+        // ?type=<id> lists one kind of business. With no type, search or
+        // filter there is no list of everything: businesses are picked by type.
+        $typeKey = (string) $request->query('type', '');
+        $type = ctype_digit($typeKey) ? BusinessType::findOrFail($typeKey) : null;
+        if (! $type && ! $request->filled('q') && ! $request->filled('state')) {
+            return redirect()->route('business-types.index');
+        }
+
+        $offices = Office::with(['subscriptions.creator', 'type'])->withCount([
                 'users',
                 'invoices' => fn ($q) => $q->withoutGlobalScope('office'),
             ])
             ->when($search !== '', fn ($q) => $q->where('name', 'like', "%{$search}%"))
+            ->when($type, fn ($q) => $q->where('business_type_id', $type->id))
+            ->when($request->query('state'), function ($q, $state) {
+                $soon = today()->addDays(Office::EXPIRY_WARNING_DAYS);
+                match ($state) {
+                    'active' => $q->where('status', 1),
+                    'inactive' => $q->where('status', 0),
+                    'subscribed' => $q->where('expires_on', '>', $soon),
+                    'soon' => $q->whereBetween('expires_on', [today(), $soon]),
+                    'expired' => $q->where('expires_on', '<', today()),
+                    'none' => $q->whereNull('expires_on'),
+                    default => null,
+                };
+            })
             ->orderBy('name')
             ->paginate(25)->withQueryString();
 
         return view('offices.index', [
             'offices' => $offices,
             'currentId' => Office::currentId(),
+            'type' => $type,
+            'typeKey' => $typeKey,
         ]);
     }
 
-    public function create()
+    /** ?type=<id> starts the business under that type, with its modules ticked. */
+    public function create(Request $request)
     {
         $this->allow();
 
-        return view('offices.form', ['office' => new Office(['status' => true])]);
+        $office = new Office(['status' => true, 'business_type_id' => BusinessType::find($request->query('type'))?->id]);
+
+        return view('offices.form', ['office' => $office, 'types' => BusinessType::ordered()->get()]);
     }
 
     public function store(Request $request)
@@ -123,9 +151,24 @@ class OfficeController extends Controller
             'admin_phone' => 'required|integer|unique:users,phone',
             'admin_password' => 'required|string|min:6',
         ]);
+        $sub = $request->validate([
+            'sub_plan' => 'nullable|string|max:255',
+            'sub_months' => 'nullable|integer|min:1|max:120',
+            'sub_amount' => 'nullable|numeric|min:0',
+        ]);
 
-        $office = DB::transaction(function () use ($data, $admin) {
+        $office = DB::transaction(function () use ($data, $admin, $sub) {
             $office = Office::create($data);
+
+            if (filled($sub['sub_months'] ?? null)) {
+                $office->subscriptions()->create([
+                    'plan' => $sub['sub_plan'] ?? null,
+                    'starts_on' => today(),
+                    'expires_on' => today()->addMonthsNoOverflow((int) $sub['sub_months'])->subDay(),
+                    'amount' => $sub['sub_amount'] ?? 0,
+                    'created_by' => Auth::id(),
+                ]);
+            }
 
             $user = User::create([
                 'name' => $admin['admin_name'],
@@ -146,7 +189,7 @@ class OfficeController extends Controller
             return $office;
         });
 
-        return redirect()->route('offices.index')->with([
+        return redirect()->route('offices.index', array_filter(['type' => $office->business_type_id]))->with([
             'alert-type' => 'success',
             'message' => __(':name added', ['name' => $office->name]),
         ]);
@@ -159,6 +202,90 @@ class OfficeController extends Controller
         return view('offices.form', [
             'office' => $office,
             'admins' => self::officeAdmins($office),
+            'types' => BusinessType::ordered()->get(),
+            'subscriptions' => $office->subscriptions()->with('creator')->get(),
+        ]);
+    }
+
+    /** A paid period for the office. The office's expiry follows. */
+    public function storeSubscription(Request $request, Office $office)
+    {
+        $this->allow();
+
+        $data = $this->subscriptionData($request);
+        if ($data instanceof \Illuminate\Http\RedirectResponse) {
+            return $data;
+        }
+        $office->subscriptions()->create($data + ['created_by' => Auth::id()]);
+
+        return back()->with([
+            'alert-type' => 'success',
+            'message' => __('Subscription added. :name now expires on :date', ['name' => $office->name, 'date' => bs_date($office->fresh()->expires_on)]),
+        ]);
+    }
+
+    public function updateSubscription(Request $request, Office $office, OfficeSubscription $subscription)
+    {
+        $this->allow();
+        abort_unless($subscription->office_id === $office->id, 404);
+
+        $data = $this->subscriptionData($request);
+        if ($data instanceof \Illuminate\Http\RedirectResponse) {
+            return $data;
+        }
+        $subscription->update($data);
+
+        return back()->with([
+            'alert-type' => 'success',
+            'message' => __('Subscription saved. :name now expires on :date', ['name' => $office->name, 'date' => bs_date($office->fresh()->expires_on)]),
+        ]);
+    }
+
+    /**
+     * A subscription from its form: a start date and either a number of
+     * months or an expiry picked by hand. Back with an error when the
+     * expiry falls before the start.
+     */
+    protected function subscriptionData(Request $request)
+    {
+        $data = $request->validate([
+            'plan' => 'nullable|string|max:255',
+            'starts_on' => 'required|date',
+            'months' => 'nullable|required_without:expires_on|integer|min:1|max:120',
+            'expires_on' => 'nullable|required_without:months|date',
+            'amount' => 'nullable|numeric|min:0',
+            'note' => 'nullable|string|max:255',
+        ]);
+
+        // A period picked wins; the date box counts only when none is.
+        $starts = \Carbon\Carbon::parse($data['starts_on'])->startOfDay();
+        $expires = filled($data['months'] ?? null)
+            ? $starts->copy()->addMonthsNoOverflow((int) $data['months'])->subDay()
+            : \Carbon\Carbon::parse($data['expires_on'])->startOfDay();
+
+        if ($expires->lt($starts)) {
+            return back()->withInput()->withErrors(['expires_on' => __('The expiry date must be on or after the start date.')]);
+        }
+
+        return [
+            'plan' => $data['plan'] ?? null,
+            'starts_on' => $starts,
+            'expires_on' => $expires,
+            'amount' => $data['amount'] ?? 0,
+            'note' => $data['note'] ?? null,
+        ];
+    }
+
+    public function destroySubscription(Office $office, OfficeSubscription $subscription)
+    {
+        $this->allow();
+        abort_unless($subscription->office_id === $office->id, 404);
+
+        $subscription->delete();
+
+        return back()->with([
+            'alert-type' => 'success',
+            'message' => __('Subscription removed'),
         ]);
     }
 
@@ -215,7 +342,7 @@ class OfficeController extends Controller
             $admin->givePermissionTo(Permission::whereIn('name', $added)->get());
         }
 
-        return redirect()->route('offices.index')->with([
+        return redirect()->route('offices.index', array_filter(['type' => $office->business_type_id]))->with([
             'alert-type' => 'success',
             'message' => $admins->isNotEmpty()
                 ? __(':name saved. Its admin can now use the parts switched on.', ['name' => $office->name])
@@ -266,7 +393,7 @@ class OfficeController extends Controller
 
         session()->forget('office_id');
 
-        return redirect()->route('offices.index');
+        return redirect()->route('business-types.index');
     }
 
     /**
@@ -427,6 +554,7 @@ class OfficeController extends Controller
     protected function validated(Request $request)
     {
         $data = $request->validate([
+            'business_type_id' => 'nullable|integer|exists:business_types,id',
             'name' => 'required|string|max:255',
             'phone' => 'nullable|string|max:30',
             'email' => 'nullable|email|max:255',

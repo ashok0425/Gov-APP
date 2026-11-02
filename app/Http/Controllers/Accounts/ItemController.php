@@ -30,6 +30,10 @@ class ItemController extends Controller
     {
         $this->allow('view');
 
+        if ($to = $this->toProducts()) {
+            return $to;
+        }
+
         $type = $this->pick($request->query('type'), AccountCategory::TYPES);
         $search = trim((string) $request->query('q'));
         $categories = AccountCategory::ofType($type)->orderBy('name')->get();
@@ -47,6 +51,10 @@ class ItemController extends Controller
     public function create(Request $request)
     {
         $this->allow('create');
+
+        if ($to = $this->toProducts()) {
+            return $to;
+        }
 
         $type = $this->pick($request->query('type'), AccountCategory::TYPES);
         $categories = AccountCategory::ofType($type)->orderBy('name')->get();
@@ -244,5 +252,11 @@ class ItemController extends Controller
         $data['status'] = $request->boolean('status', true);
 
         return $data;
+    }
+
+    /** An office that keeps products manages its goods there, not here. */
+    protected function toProducts()
+    {
+        return \App\Models\Office::usesProducts() ? redirect()->route('accounts.products.index') : null;
     }
 }

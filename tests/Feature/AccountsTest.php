@@ -161,7 +161,14 @@ class AccountsTest extends TestCase
 
     public function test_the_items_page_has_income_and_expense_tabs(): void
     {
-        $this->actingAs($this->admin)->get(route('accounts.items.index', ['type' => 'expense']))->assertOk()
+        // An office that keeps products manages its goods there instead.
+        $this->actingAs($this->admin)->get(route('accounts.items.index', ['type' => 'expense']))
+            ->assertRedirect(route('accounts.products.index'));
+        $this->get(route('accounts.items.create', ['type' => 'income']))->assertRedirect(route('accounts.products.index'));
+
+        $this->office->update(['modules' => collect(\App\Models\Office::MODULES)->keys()->reject(fn ($key) => $key === 'inventory')->values()->all()]);
+
+        $this->get(route('accounts.items.index', ['type' => 'expense']))->assertOk()
             ->assertSee('nav-tabs', false)->assertSee('Sales Items')->assertSee('Purchase Items');
     }
 
@@ -204,8 +211,6 @@ class AccountsTest extends TestCase
             route('accounts.categories.index', ['type' => 'income']),
             route('accounts.categories.create', ['type' => 'expense']),
             route('accounts.categories.edit', $category),
-            route('accounts.items.index', ['type' => 'income', 'category' => $category->id]),
-            route('accounts.items.create', ['type' => 'income']),
             route('accounts.items.edit', $category->items->first()),
             route('accounts.parties.index', ['type' => 'customer', 'due' => 'due']),
             route('accounts.parties.create', ['type' => 'supplier']),

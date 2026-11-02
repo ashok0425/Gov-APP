@@ -12,6 +12,21 @@
         <button class="btn btn-sm btn-warning" style="white-space:nowrap"><i class="fas fa-arrow-left"></i> {{ __('Back to super admin') }}</button>
       </form>
     @endif
+    {{-- The office's subscription: when it ends, louder as that nears. --}}
+    @if ($subOffice = \App\Models\Office::current())
+      @php $subState = $subOffice->subscriptionState(); $subDays = $subOffice->daysLeft(); @endphp
+      @if ($subState !== 'none')
+        <span @class(['badge mr-2 text-wrap', 'bg-danger' => $subState === 'expired', 'bg-warning text-dark' => $subState === 'soon', 'bg-light text-dark border' => $subState === 'active']) style="font-size:0.8rem" title="{{ __('Subscription') }}">
+          <i class="fas fa-calendar-check"></i>
+          @if ($subState === 'expired')
+            {{ __('Subscription expired on :date', ['date' => bs_date($subOffice->expires_on)]) }}
+          @else
+            {{ __('Subscription expires on :date', ['date' => bs_date($subOffice->expires_on)]) }}
+            @if ($subState === 'soon') ({{ trans_choice(':count day left|:count days left', $subDays, ['count' => $subDays]) }}) @endif
+          @endif
+        </span>
+      @endif
+    @endif
     <ul class="navbar-nav navbar-align">
 
       {{-- Language: the session remembers it, SetLocale applies it. --}}

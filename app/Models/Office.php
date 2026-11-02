@@ -123,12 +123,16 @@ class Office extends Model
         'stock' => 'categories',
     ];
 
-    protected $fillable = ['name', 'phone', 'email', 'address', 'modules', 'status'];
+    protected $fillable = ['business_type_id', 'name', 'phone', 'email', 'address', 'modules', 'status'];
 
     protected $casts = [
         'modules' => 'array',
         'status' => 'boolean',
+        'expires_on' => 'date',
     ];
+
+    /** Days before expiry when the office starts being warned. */
+    public const EXPIRY_WARNING_DAYS = 15;
 
     /** Set by within(), for work with no login behind it: seeders, jobs. */
     protected static $forced;
@@ -142,6 +146,12 @@ class Office extends Model
         static::deleted(fn ($office) => static::$found = []);
     }
 
+    /** Its kind: Shop, Government office... */
+    public function type()
+    {
+        return $this->belongsTo(BusinessType::class, 'business_type_id');
+    }
+
     public function users()
     {
         return $this->hasMany(User::class);
@@ -150,6 +160,49 @@ class Office extends Model
     public function invoices()
     {
         return $this->hasMany(Invoice::class);
+    }
+
+    public function subscriptions()
+    {
+        return $this->hasMany(OfficeSubscription::class)->latest('expires_on')->latest('id');
+    }
+
+    /** Sets expires_on to the latest subscription's end, or none. */
+    public function refreshExpiry()
+    {
+        $this->expires_on = $this->subscriptions()->max('expires_on');
+        $this->saveQuietly();
+        static::$found = [];
+    }
+
+    /**
+     * The package running today, or failing that the latest one: the one
+     * the office is shown as being on.
+     */
+    public function activeSubscription()
+    {
+        return $this->subscriptions()
+            ->whereDate('starts_on', '<=', today())->whereDate('expires_on', '>=', today())
+            ->first() ?? $this->subscriptions()->first();
+    }
+
+    /** Days left on the subscription: negative once expired, null with none. */
+    public function daysLeft()
+    {
+        return $this->expires_on ? (int) today()->diffInDays($this->expires_on, false) : null;
+    }
+
+    /** 'none', 'expired', 'soon' or 'active'. */
+    public function subscriptionState()
+    {
+        $days = $this->daysLeft();
+
+        return match (true) {
+            $days === null => 'none',
+            $days < 0 => 'expired',
+            $days <= self::EXPIRY_WARNING_DAYS => 'soon',
+            default => 'active',
+        };
     }
 
     public function scopeActive($query)
@@ -196,6 +249,16 @@ class Office extends Model
     public static function uses($key)
     {
         return (bool) static::current()?->hasModule($key);
+    }
+
+    /**
+     * Whether the current office keeps products. Its goods are then managed
+     * on the products screen alone: the sales and purchase items behind each
+     * product are made there, so the separate items screens are not shown.
+     */
+    public static function usesProducts()
+    {
+        return static::uses('inventory') && \Illuminate\Support\Facades\Route::has('accounts.products.index');
     }
 
     /** Runs $callback with $office's books in play, login or not. */

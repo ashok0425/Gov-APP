@@ -60,9 +60,11 @@ class CategoryController extends Controller
         $category = AccountCategory::create($this->validated($request));
 
         // "Save & add item" carries straight on to the first item under it.
-        $next = $request->input('after') === 'item'
+        $next = $request->input('after') === 'item' && \App\Models\Office::usesProducts()
+            ? route('accounts.products.index')
+            : ($request->input('after') === 'item'
             ? route('accounts.items.create', ['type' => $category->type, 'category' => $category->id])
-            : route('accounts.categories.index', ['type' => $category->type]);
+            : route('accounts.categories.index', ['type' => $category->type]));
 
         return redirect()->to($next)->with([
             'alert-type' => 'success',

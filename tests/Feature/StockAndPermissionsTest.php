@@ -197,10 +197,14 @@ class StockAndPermissionsTest extends TestCase
         $this->get(route('accounts.invoices.edit', $old))->assertOk()
             ->assertSee('name="lines[0][account_item_id]" value="'.$rice->id.'"', false);
 
-        // The items list counts the stock; Inventory has its own menu entry.
+        // Without products, the items list counts the stock; Inventory has its own menu entry.
+        $this->office->update(['modules' => collect(Office::MODULES)->keys()->reject(fn ($key) => $key === 'inventory')->values()->all()]);
         $list = $this->get(route('accounts.items.index', ['type' => 'expense']))->assertOk()->assertSee('In stock')->assertDontSee('Stock moves');
         $this->assertMatchesRegularExpression('/<strong class="text-success">14<\/strong>/', $list->getContent());
-        $this->assertMatchesRegularExpression('/sidebar-link[^>]*href="[^"]*accounts\/stock"/', $list->getContent());
+
+        // With products on, Inventory has its own menu entry.
+        $this->office->update(['modules' => null]);
+        $this->assertMatchesRegularExpression('/sidebar-link[^>]*href="[^"]*accounts\/stock"/', $this->get(route('accounts.products.index'))->getContent());
     }
 
     public function test_stock_comes_with_the_items_not_as_a_module_of_its_own(): void
@@ -216,6 +220,13 @@ class StockAndPermissionsTest extends TestCase
 
     public function test_sales_and_purchase_items_have_their_own_menu_entries(): void
     {
+        // With products on, the products screen stands in for the items screens.
+        $html = $this->get(route('accounts.products.index'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('Sales items', $html);
+        $this->assertStringNotContainsString(route('accounts.items.index', ['type' => 'expense']), $html);
+
+        // An office without products keeps them.
+        $this->office->update(['modules' => collect(Office::MODULES)->keys()->reject(fn ($key) => $key === 'inventory')->values()->all()]);
         $html = $this->get(route('accounts.items.index', ['type' => 'income']))->assertOk()->getContent();
 
         $this->assertStringContainsString('Sales items', $html);

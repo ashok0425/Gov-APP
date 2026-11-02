@@ -1,0 +1,100 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\BusinessType;
+use App\Models\InvoiceSetting;
+use App\Models\Office;
+use App\Models\User;
+use Database\Seeders\PermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class BusinessTypeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected User $root;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        InvoiceSetting::forget();
+        $this->seed(PermissionSeeder::class);
+        $this->root = User::create([
+            'name' => 'Root', 'email' => 'root@example.com', 'phone' => '9800000000',
+            'password' => bcrypt('secret'), 'role' => 1, 'status' => 1,
+        ]);
+        $this->actingAs($this->root);
+    }
+
+    public function test_a_type_is_made_with_its_modules_and_businesses_start_with_them()
+    {
+        $this->post(route('business-types.store'), [
+            'name' => 'Shop', 'icon' => 'fas fa-store', 'status' => 1,
+            'modules' => ['income', 'expense', 'pos', 'inventory'],
+        ])->assertRedirect(route('business-types.index'));
+        $shop = BusinessType::firstWhere('name', 'Shop');
+        $this->assertSame(['income', 'expense', 'pos', 'inventory'], $shop->modules);
+
+        // The add form under the type has its modules ticked and the type picked.
+        $form = $this->get(route('offices.create', ['type' => $shop->id]))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/value="pos" id="module-pos" checked/', $form);
+        $this->assertDoesNotMatchRegularExpression('/value="minutes" id="module-minutes" checked/', $form);
+        $this->assertMatchesRegularExpression('/<option value="'.$shop->id.'"[^>]*selected/', $form);
+
+        $this->post(route('offices.store'), [
+            'business_type_id' => $shop->id, 'name' => 'Ram Kirana', 'status' => 1,
+            'modules' => ['income', 'expense', 'pos', 'inventory'],
+            'admin_name' => 'Ram', 'admin_email' => 'ram@example.com', 'admin_phone' => '9811111111', 'admin_password' => 'secret123',
+        ])->assertRedirect(route('offices.index', ['type' => $shop->id]));
+
+        $this->assertSame($shop->id, Office::firstWhere('name', 'Ram Kirana')->business_type_id);
+    }
+
+    public function test_the_sidebar_lists_types_and_each_opens_its_businesses()
+    {
+        $shop = BusinessType::create(['name' => 'Shop', 'status' => 1]);
+        $gov = BusinessType::create(['name' => 'Government', 'status' => 1]);
+        Office::create(['name' => 'Ram Kirana', 'status' => 1, 'business_type_id' => $shop->id]);
+        Office::create(['name' => 'Ward 4', 'status' => 1, 'business_type_id' => $gov->id]);
+
+        $page = $this->get(route('offices.index', ['type' => $shop->id]))->assertOk()
+            ->assertSee('Ram Kirana')->assertDontSee('Ward 4')
+            ->assertSee('Add Shop')->assertSee(route('offices.create', ['type' => $shop->id]), false);
+
+        // Both types in the sidebar dropdown, with links to their lists.
+        $page->assertSee('ledger-group', false)->assertSee('Government')
+            ->assertSee(route('offices.index', ['type' => $gov->id]), false)
+            ->assertSee(route('business-types.index'), false);
+    }
+
+    public function test_changing_a_type_can_apply_its_modules_to_its_businesses()
+    {
+        $shop = BusinessType::create(['name' => 'Shop', 'status' => 1, 'modules' => ['income']]);
+        $office = Office::create(['name' => 'Ram Kirana', 'status' => 1, 'business_type_id' => $shop->id, 'modules' => ['income']]);
+
+        $this->put(route('business-types.update', $shop), ['name' => 'Shop', 'status' => 1, 'modules' => ['income', 'pos']])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['income'], $office->fresh()->modules);
+
+        $this->put(route('business-types.update', $shop), ['name' => 'Shop', 'status' => 1, 'modules' => ['income', 'pos'], 'apply' => 1]);
+        $this->assertSame(['income', 'pos'], $office->fresh()->modules);
+    }
+
+    public function test_a_type_with_businesses_cannot_be_deleted_and_only_the_super_admin_manages_types()
+    {
+        $shop = BusinessType::create(['name' => 'Shop', 'status' => 1]);
+        Office::create(['name' => 'Ram Kirana', 'status' => 1, 'business_type_id' => $shop->id]);
+
+        $this->delete(route('business-types.destroy', $shop));
+        $this->assertNotNull($shop->fresh());
+
+        $this->get(route('business-types.index'))->assertOk()->assertSee('Shop');
+
+        $staff = User::create(['name' => 'S', 'email' => 's@example.com', 'phone' => '9822222222', 'password' => bcrypt('x'), 'role' => 2, 'status' => 1]);
+        $this->flushSession();
+        $this->actingAs($staff)->get(route('business-types.index'))->assertForbidden();
+    }
+}

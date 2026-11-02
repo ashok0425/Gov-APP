@@ -407,7 +407,7 @@ class ShopAccountingTest extends TestCase
         $this->office->update(['modules' => ['income', 'expense', 'reports']]);
 
         // No admin yet: the office screen adds one.
-        $this->get(route('offices.edit', $this->office))->assertOk()->assertSee('This office has no admin login yet');
+        $this->get(route('offices.edit', $this->office))->assertOk()->assertSee('This business has no admin login yet');
 
         // A mistake comes back to the form, with the message.
         $this->from(route('offices.edit', $this->office))->put(route('offices.admin', $this->office), ['admin_name' => 'X'])
@@ -439,7 +439,7 @@ class ShopAccountingTest extends TestCase
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check('newpass12', $owner->fresh()->password));
 
         // The logins page marks it, and the flag can be taken away there.
-        $this->get(route('offices.users', $this->office))->assertOk()->assertSee('Office admin');
+        $this->get(route('offices.users', $this->office))->assertOk()->assertSee('Business admin');
         $this->put(route('offices.users.update', [$this->office, $owner]), [
             'name' => 'Shop Owner Ji', 'email' => 'owner@example.com', 'phone' => '9800011111', 'status' => 1,
         ])->assertSessionHasNoErrors();

@@ -131,7 +131,8 @@
                         'funds' => ['funds', 'fas fa-percentage', 'Fund split'],
                         'minutes' => ['minutes', 'fas fa-book', 'Minute book'],
                     ])->filter(fn ($entry, $module) => $sees($module, $entry[0]));
-                    $showItems = $sees('categories', 'items');
+                    // Products make their own sales and purchase items: no items screens beside them.
+                    $showItems = $sees('categories', 'items') && ! \App\Models\Office::usesProducts();
                 @endphp
                 @if ($registers->isNotEmpty() || $showItems)
                     <li class="sidebar-header">{{ __('Office registers') }}</li>
@@ -149,7 +150,30 @@
 
             <li class="sidebar-header">{{ __('System') }}</li>
             @if ($user->isSuperAdmin())
-                @include('layout.nav-link', ['on' => Request::is('offices*'), 'href' => route('offices.index'), 'icon' => 'fas fa-building', 'label' => $office ? $office->name : __('Offices')])
+                {{-- Businesses by type: Shop, Government... each opens its list. --}}
+                @php
+                    $menuTypes = \App\Models\BusinessType::withCount('offices')->ordered()->get();
+                    $menuType = (string) request('type', '');
+                    $onBusinesses = Request::is('offices*', 'business-types*');
+                    $onList = Request::is('offices');
+                @endphp
+                <li class="sidebar-item">
+                    <details class="ledger-group" @if ($onBusinesses) open @endif>
+                        <summary class="sidebar-link {{ $onBusinesses ? 'active text-light' : '' }}">
+                            <i class="fas fa-building"></i><span>{{ __('Businesses') }}</span><i class="fas fa-chevron-down ledger-caret"></i>
+                        </summary>
+                        <ul class="ledger-sub">
+                            @foreach ($menuTypes as $menuItem)
+                                <li><a class="sidebar-link {{ $onList && $menuType === (string) $menuItem->id ? 'active text-light' : '' }}" href="{{ route('offices.index', ['type' => $menuItem->id]) }}">
+                                    <i class="{{ $menuItem->iconClass() }}"></i><span>{{ $menuItem->name }}</span><em class="ledger-count">{{ $menuItem->offices_count }}</em>
+                                </a></li>
+                            @endforeach
+                            <li><a class="sidebar-link {{ Request::is('business-types*') ? 'active text-light' : '' }}" href="{{ route('business-types.index') }}">
+                                <i class="fas fa-layer-group"></i><span>{{ __('Business types') }}</span>
+                            </a></li>
+                        </ul>
+                    </details>
+                </li>
             @endif
             @if ($office && $user->can('settings:edit'))
                 @include('layout.nav-link', ['on' => Request::is('accounts/settings*'), 'href' => route('accounts.settings.edit'), 'icon' => 'fas fa-cog', 'label' => __('Organization setup')])

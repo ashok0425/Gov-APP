@@ -43,6 +43,13 @@
         @endif
     </div>
 
+    {{-- The office's package: what it is on and when it ends. --}}
+    @if ($office)
+        <div class="lg-grid lg-three mb-3">
+            @include('offices.package-card', ['office' => $office, 'class' => 'mb-0'])
+        </div>
+    @endif
+
     @if ($accounts)
         @php extract($accounts); @endphp
         <div class="lg-stats">
@@ -122,12 +129,8 @@
         </div>
 
         @include('accounts.dashboard-body')
-    @elseif ($user->isSuperAdmin() && ! $office)
-        <div class="lg-card">
-            <h3 class="lg-title">{{ __('No office open') }}</h3>
-            <p class="text-muted">{{ __('Open an office to see its business dashboard.') }}</p>
-            <a href="{{ route('offices.index') }}" class="btn btn-primary">{{ __('Offices') }}</a>
-        </div>
+    @elseif ($platform)
+        @include('dashboard-platform', $platform)
     @endif
 
     @if ($showPosts)

@@ -1,11 +1,12 @@
 @extends('layout.master')
+@php $products = \App\Models\Office::usesProducts(); @endphp
 @section('main-content')
 <div class="container-fluid p-0">
     <div class="card">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center bg-dark" style="gap:6px">
             <h5 class="card-title text-white mb-0">{{ $type === 'income' ? __('Sales Categories') : __('Purchase Categories') }}</h5>
             <div>
-                <a href="{{ route('accounts.items.index', ['type' => $type]) }}" class="btn btn-light btn-sm">{{ __('Items') }}</a>
+                <a href="{{ $products ? route('accounts.products.index') : route('accounts.items.index', ['type' => $type]) }}" class="btn btn-light btn-sm">{{ $products ? __('Products') : __('Items') }}</a>
                 @can('items:create')
                     <button type="button" class="btn btn-info btn-sm" data-toggle="modal" data-target="#addCategoryModal"><i class="fas fa-plus"></i> {{ __('Add Category') }}</button>
                 @endcan
@@ -31,7 +32,13 @@
                                 {{ $category->name }}
                                 @if ($category->description)<br><small class="text-muted">{{ $category->description }}</small>@endif
                             </td>
-                            <td><a href="{{ route('accounts.items.index', ['type' => $type, 'category' => $category->id]) }}">{{ $category->items_count }}</a></td>
+                            <td>
+                                @if ($products)
+                                    {{ $category->items_count }}
+                                @else
+                                    <a href="{{ route('accounts.items.index', ['type' => $type, 'category' => $category->id]) }}">{{ $category->items_count }}</a>
+                                @endif
+                            </td>
                             <td class="num">{{ money($category->lines_sum_amount ?? 0) }}</td>
                             <td>
                                 @if ($category->status)
@@ -42,9 +49,11 @@
                             </td>
                             <td>
                                 <div class="btn-group" role="group">
+                                    @if (! $products)
                                     @can('items:create')
                                         <a href="{{ route('accounts.items.create', ['type' => $type, 'category' => $category->id]) }}" class="btn btn-info" title="{{ __('Add Item') }}"><i class="fas fa-plus"></i></a>
                                     @endcan
+                                    @endif
                                     @can('items:edit')
                                         <a href="{{ route('accounts.categories.edit', $category) }}" class="btn btn-primary"><i class="far fa-edit"></i></a>
                                     @endcan

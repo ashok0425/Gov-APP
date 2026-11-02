@@ -1,14 +1,19 @@
 @extends('layout.master')
 @php
+    // A new business starts with its type's modules; an existing one keeps its own.
     $modules = old('modules', $office->exists ? array_keys(array_filter(
         \App\Models\Office::MODULES, fn ($label, $key) => $office->hasModule($key), ARRAY_FILTER_USE_BOTH
-    )) : array_keys(\App\Models\Office::MODULES));
+    )) : ($office->type?->moduleKeys() ?? array_keys(\App\Models\Office::MODULES)));
+    $backUrl = route('offices.index', array_filter(['type' => $office->business_type_id]));
 @endphp
 @section('main-content')
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center bg-dark">
-        <h5 class="card-title text-white mb-0">{{ $office->exists ? __('Edit Office') : __('Add Office') }}</h5>
-        <a href="{{ route('offices.index') }}" class="btn btn-info btn-sm">{{ __('Back') }}</a>
+        <h5 class="card-title text-white mb-0">
+            {{ $office->exists ? __('Edit Business / Organization') : __('Add Business / Organization') }}
+            @if ($office->type)<small class="text-white-50">· {{ $office->type->name }}</small>@endif
+        </h5>
+        <a href="{{ $backUrl }}" class="btn btn-info btn-sm">{{ __('Back') }}</a>
     </div>
     <div class="card-body">
         <form method="POST" action="{{ $office->exists ? route('offices.update', $office) : route('offices.store') }}">
@@ -16,8 +21,18 @@
             @if ($office->exists) @method('PUT') @endif
 
             <div class="row">
-                <div class="mb-3 col-md-6">
-                    <label class="form-label">{{ __('Name') }}</label>
+                <div class="mb-3 col-md-4">
+                    <label class="form-label">{{ __('Business type') }}</label>
+                    <select name="business_type_id" class="form-control" data-business-type>
+                        <option value="">{{ __('— No type —') }}</option>
+                        @foreach ($types as $type)
+                            <option value="{{ $type->id }}" data-modules='@json($type->moduleKeys())' @selected(old('business_type_id', $office->business_type_id) == $type->id)>{{ $type->name }}</option>
+                        @endforeach
+                    </select>
+                    <small class="text-muted">{{ $office->exists ? __('Changing the type does not change the modules below unless you pick them.') : __('Picking a type ticks its modules below.') }}</small>
+                </div>
+                <div class="mb-3 col-md-8">
+                    <label class="form-label">{{ __('Business / Organization name') }}</label>
                     <input type="text" name="name" class="form-control" required value="{{ old('name', $office->name) }}">
                 </div>
                 <div class="mb-3 col-md-3">
@@ -41,33 +56,35 @@
                 </div>
             </div>
 
-            <fieldset class="border rounded p-3 mb-3">
-                <legend class="w-auto px-2 mb-0" style="font-size:0.95rem">{{ __('What this office uses') }}</legend>
-                <small class="text-muted d-block mb-2">{{ __('Anything left unticked is hidden from this office: its menu, its forms and its reports.') }}</small>
-                @foreach (\App\Models\Office::moduleGroups() as $group => $groupModules)
-                    <div class="lg-card" data-module-group>
-                        <div class="d-flex justify-content-between align-items-center flex-wrap mb-2" style="gap:6px">
-                            <b>{{ $group === 'common' ? __('Common modules') : __('Optional modules') }}</b>
-                            <small class="text-muted">{{ $group === 'common' ? __('The accounting every office keeps') : __('Switch on for the kind of office: shop, ward office, organisation') }}</small>
-                            <label class="small mb-0"><input type="checkbox" data-module-all> {{ __('All') }}</label>
-                        </div>
-                        <div class="lg-grid lg-four">
-                            @foreach ($groupModules as $key => $label)
-                                <label class="lg-module mb-0 module-tile" for="module-{{ $key }}" style="cursor:pointer">
-                                    <input class="float-right" type="checkbox" name="modules[]" value="{{ $key }}" id="module-{{ $key }}" @checked(in_array($key, $modules, true))>
-                                    <span class="lg-mi"><i class="{{ \App\Models\Office::MODULE_ICONS[$key] ?? 'fas fa-cube' }}"></i></span>
-                                    <strong>{{ __($label) }}</strong>
-                                    <small>{{ __(\App\Models\Office::MODULE_NOTES[$key] ?? '') }}</small>
-                                </label>
-                            @endforeach
-                        </div>
-                    </div>
-                @endforeach
-            </fieldset>
+            @include('offices.module-tiles', ['modules' => $modules, 'legend' => __('What this business uses')])
 
             @unless ($office->exists)
                 <fieldset class="border rounded p-3 mb-3">
-                    <legend class="w-auto px-2 mb-0" style="font-size:0.95rem">{{ __('Office admin login') }}</legend>
+                    <legend class="w-auto px-2 mb-0" style="font-size:0.95rem">{{ __('Subscription') }}</legend>
+                    <small class="text-muted d-block mb-2">{{ __("Starts today. Renew it later from this office's edit page.") }}</small>
+                    <div class="row">
+                        <div class="mb-3 col-md-4">
+                            <label class="form-label">{{ __('Plan') }}</label>
+                            <input type="text" name="sub_plan" class="form-control" maxlength="255" value="{{ old('sub_plan') }}" placeholder="{{ __('e.g. Yearly') }}">
+                        </div>
+                        <div class="mb-3 col-md-4">
+                            <label class="form-label">{{ __('Period') }}</label>
+                            <select name="sub_months" class="form-control">
+                                <option value="">{{ __('No subscription yet') }}</option>
+                                @foreach ([1 => __('1 month'), 3 => __('3 months'), 6 => __('6 months'), 12 => __('1 year'), 24 => __('2 years')] as $months => $label)
+                                    <option value="{{ $months }}" @selected(old('sub_months') == $months)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="mb-3 col-md-4">
+                            <label class="form-label">{{ __('Amount') }}</label>
+                            <input type="number" name="sub_amount" class="form-control" min="0" step="0.01" value="{{ old('sub_amount') }}">
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="border rounded p-3 mb-3">
+                    <legend class="w-auto px-2 mb-0" style="font-size:0.95rem">{{ __('Business admin login') }}</legend>
                     <small class="text-muted d-block mb-2">{{ __('Can keep this office\'s books and add its own staff.') }}</small>
                     <div class="row">
                         <div class="mb-3 col-md-6">
@@ -98,8 +115,8 @@
 @if ($office->exists)
 <div class="lg-card mt-3" id="office-admin">
     <div class="d-flex justify-content-between align-items-center flex-wrap mb-2" style="gap:6px">
-        <h3 class="lg-title mb-0"><i class="fas fa-user-shield"></i> {{ __('Office admin') }}</h3>
-        <a href="{{ route('offices.users', $office) }}" class="btn btn-sm btn-outline-secondary">{{ __('All logins of this office') }}</a>
+        <h3 class="lg-title mb-0"><i class="fas fa-user-shield"></i> {{ __('Business admin') }}</h3>
+        <a href="{{ route('offices.users', $office) }}" class="btn btn-sm btn-outline-secondary">{{ __('All logins of this business') }}</a>
     </div>
     <p class="text-muted small">{{ __('The office admin can do everything in this office\'s books — every module ticked above, now and when more are switched on. Staff logins and the website are set by the super admin.') }}</p>
 
@@ -110,7 +127,7 @@
             @method('PUT')
             @if ($admin)<input type="hidden" name="admin_id" value="{{ $admin->id }}">@endif
             @if (! $admin)
-                <div class="alert alert-warning py-2">{{ __('This office has no admin login yet. Add one:') }}</div>
+                <div class="alert alert-warning py-2">{{ __('This business has no admin login yet. Add one:') }}</div>
             @endif
             @if ($mine && $errors->hasAny(['admin_name', 'admin_email', 'admin_phone', 'admin_password']))
                 <div class="alert alert-danger py-2">@foreach (collect(['admin_name', 'admin_email', 'admin_phone', 'admin_password'])->flatMap(fn ($field) => $errors->get($field)) as $error)<div>{{ $error }}</div>@endforeach</div>
@@ -141,24 +158,39 @@
             </div>
         </form>
     @endforeach
-    <small class="text-muted">{{ __('To make another login an admin, tick "Office admin" for it on the logins page.') }}</small>
+    <small class="text-muted">{{ __('To make another login an admin, tick "Business admin" for it on the logins page.') }}</small>
+</div>
+@endif
+
+@if ($office->exists)
+<div class="lg-card mt-3" id="subscription">
+    <div class="d-flex justify-content-between align-items-center flex-wrap mb-2" style="gap:6px">
+        <h3 class="lg-title mb-0"><i class="fas fa-calendar-check"></i> {{ __('Subscription') }}</h3>
+        <div>{{ __('Expires') }}: @include('offices.expiry-badge', ['office' => $office])</div>
+    </div>
+
+    @include('offices.subscriptions', ['office' => $office, 'subscriptions' => $subscriptions])
 </div>
 @endif
 @endsection
 
 @push('scripts')
 <script>
-    // "All" ticks or clears a whole group, and follows its boxes.
-    document.querySelectorAll('[data-module-group]').forEach(function (group) {
-        var all = group.querySelector('[data-module-all]');
-        var boxes = group.querySelectorAll('input[name="modules[]"]');
-        function follow() { all.checked = Array.prototype.every.call(boxes, function (b) { return b.checked; }); }
-        all.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = all.checked; }); });
-        function paint() { boxes.forEach(function (b) { b.closest('.module-tile').classList.toggle('off', !b.checked); }); }
-        boxes.forEach(function (b) { b.addEventListener('change', function () { follow(); paint(); }); });
-        all.addEventListener('change', paint);
-        follow();
-        paint();
-    });
+    // Picking a type ticks that type's modules (on a new business, or when asked on an existing one).
+    (function () {
+        var select = document.querySelector('[data-business-type]');
+        if (!select) return;
+        var existing = @json($office->exists);
+        select.addEventListener('change', function () {
+            var option = select.options[select.selectedIndex];
+            if (!option.dataset.modules) return;
+            if (existing && !confirm(@json(__("Tick this type's modules for this business?")))) return;
+            var keys = JSON.parse(option.dataset.modules);
+            document.querySelectorAll('input[name="modules[]"]').forEach(function (box) {
+                box.checked = keys.indexOf(box.value) !== -1;
+                box.dispatchEvent(new Event('change'));
+            });
+        });
+    })();
 </script>
 @endpush

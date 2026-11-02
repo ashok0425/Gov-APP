@@ -26,7 +26,7 @@
         {{-- the accounts screens, and anything else that wants its cards --}}
         <link href="{{ asset('admin/css/accounts.css') }}?v=5" rel="stylesheet" />
         {{-- the business-ledger look: navy sidebar, light page, soft cards --}}
-        <link href="{{ asset('admin/css/shell.css') }}?v=7" rel="stylesheet" />
+        <link href="{{ asset('admin/css/shell.css') }}?v=11" rel="stylesheet" />
         {{-- Nepali (BS) date picker, @sajanm/nepali-date-picker; above Bootstrap modals --}}
         <link href="{{ asset('vendor/nepali-datepicker/nepali.datepicker.v5.0.6.min.css') }}" rel="stylesheet" />
         {{-- select2: every dropdown searchable (admin/js/searchable.js) --}}
@@ -86,7 +86,7 @@
             right: 0;
             display: inline-block;
             height: 40px;
-            background: #0842ad;
+            background: var(--ledger-active);
             color: #fff;
             font-weight: 700;
             z-index: 25;
@@ -99,7 +99,7 @@
         }
 
         .file-upload-wrapper:hover:before {
-            background: #2f7de1;
+            background: var(--brand-blue-dark);
         }
 
         .file-upload-wrapper input {
@@ -127,7 +127,7 @@
         }
 
         .card {
-            border-top: 5px solid #0842ad;
+            border-top: 5px solid var(--ledger-active);
         }
 
         .card-header {

@@ -20,7 +20,7 @@ class EnsureOffice
 
         if (! $office) {
             if ($user->isSuperAdmin()) {
-                return redirect()->route('offices.index')->with([
+                return redirect()->route('business-types.index')->with([
                     'alert-type' => 'info',
                     'message' => __('Open an office to work in its accounts.'),
                 ]);

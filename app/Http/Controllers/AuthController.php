@@ -34,12 +34,50 @@ class AuthController extends Controller
             'office' => $office,
             'accounts' => $accounts,
             'showPosts' => $user->canAny(['post:view', 'post:create', 'post:edit', 'post:delete']) && \Illuminate\Support\Facades\Schema::hasTable('blogs'),
+            'platform' => $user->isSuperAdmin() && ! $office ? $this->platform() : null,
         ]);
+    }
+
+    /** The whole service at a glance, for the super admin: businesses, logins, subscriptions. */
+    protected function platform()
+    {
+        $Office = \App\Models\Office::class;
+        $soon = today()->addDays($Office::EXPIRY_WARNING_DAYS);
+        $staff = User::whereNotNull('office_id');
+        $monthStart = \App\Support\Bs::startOfMonth(today());
+        $subs = \App\Models\OfficeSubscription::query();
+
+        return [
+            'offices' => $Office::count(),
+            'activeOffices' => $Office::where('status', 1)->count(),
+            'inactiveOffices' => $Office::where('status', 0)->count(),
+            'newOffices' => $Office::where('created_at', '>=', $monthStart)->count(),
+            'employees' => (clone $staff)->count(),
+            'activeEmployees' => (clone $staff)->where('status', 1)->count(),
+            'officeAdmins' => (clone $staff)->where('is_office_admin', true)->count(),
+            'subscribed' => $Office::where('expires_on', '>', $soon)->count(),
+            'expiringSoon' => $Office::whereBetween('expires_on', [today(), $soon])->count(),
+            'expired' => $Office::where('expires_on', '<', today())->count(),
+            'unsubscribed' => $Office::whereNull('expires_on')->count(),
+            'incomeMonth' => (float) (clone $subs)->where('created_at', '>=', $monthStart)->sum('amount'),
+            'incomeTotal' => (float) (clone $subs)->sum('amount'),
+            'entries' => \App\Models\Invoice::withoutGlobalScope('office')->count(),
+            'expiringList' => $Office::whereNotNull('expires_on')->where('expires_on', '<=', $soon)
+                ->orderBy('expires_on')->limit(8)->get(),
+            'latestOffices' => $Office::withCount('users')->latest()->limit(6)->get(),
+        ];
     }
 
     public function profile()
     {
-        return view('profile');
+        $user = Auth::user();
+        $office = $user->isSuperAdmin() ? \App\Models\Office::current() : $user->homeOffice();
+
+        return view('profile', [
+            'user' => $user,
+            'office' => $office,
+            'subscriptions' => $office ? $office->subscriptions()->limit(5)->get() : collect(),
+        ]);
     }
 
     public function store(Request $request)
@@ -71,16 +109,22 @@ class AuthController extends Controller
 
     public function update(Request $request)
     {
+        $admin = User::find(Auth::user()->id);
         $request->validate([
-            'email' => 'email|required',
-            'name' => 'required',
+            'name' => 'required|string|max:255',
+            'email' => ['required', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($admin->id)],
+            'phone' => ['nullable', 'string', 'max:20', \Illuminate\Validation\Rule::unique('users', 'phone')->ignore($admin->id)],
+            'file' => 'nullable|image|max:2048',
         ]);
 
-        $admin = User::find(Auth::user()->id);
-        $path = $request->file('file')?->store('uploads', 'public') ?? $admin->profile_phot_path;
+        // A new photo only when one is picked; otherwise the old one stays.
+        $path = $request->file('file')?->store('uploads', 'public') ?? $admin->profile_photo_path;
         $admin->email = $request->email;
         $admin->name = $request->name;
-        $admin->profile_photo_path=$path;
+        if ($request->filled('phone')) {
+            $admin->phone = $request->phone;
+        }
+        $admin->profile_photo_path = $path;
         $admin->save();
         $notification = [
             'alert-type' => 'success',

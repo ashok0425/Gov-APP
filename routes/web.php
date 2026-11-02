@@ -15,7 +15,7 @@ Route::get('/locale/{locale}', function ($locale) {
     return back();
 })->name('locale.switch');
 //admin guard middleware
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'subscription'])->group(function () {
 
     // Admin profile
     Route::get('/dashboard', [\App\Http\Controllers\AuthController::class, 'dashboard'])->name('dashboard');
@@ -54,10 +54,15 @@ Route::middleware('auth')->group(function () {
     Route::post('offices/{office}/open', [\App\Http\Controllers\OfficeController::class, 'open'])->name('offices.open');
     Route::get('offices/{office}/users', [\App\Http\Controllers\OfficeController::class, 'users'])->name('offices.users');
     Route::put('offices/{office}/admin', [\App\Http\Controllers\OfficeController::class, 'saveAdmin'])->name('offices.admin');
+    Route::post('offices/{office}/subscriptions', [\App\Http\Controllers\OfficeController::class, 'storeSubscription'])->name('offices.subscriptions.store');
+    Route::put('offices/{office}/subscriptions/{subscription}', [\App\Http\Controllers\OfficeController::class, 'updateSubscription'])->name('offices.subscriptions.update');
+    Route::delete('offices/{office}/subscriptions/{subscription}', [\App\Http\Controllers\OfficeController::class, 'destroySubscription'])->name('offices.subscriptions.destroy');
     Route::post('offices/{office}/users', [\App\Http\Controllers\OfficeController::class, 'storeUser'])->name('offices.users.store');
     Route::put('offices/{office}/users/{user}', [\App\Http\Controllers\OfficeController::class, 'updateUser'])->name('offices.users.update');
     Route::delete('offices/{office}/users/{user}', [\App\Http\Controllers\OfficeController::class, 'destroyUser'])->name('offices.users.destroy');
     Route::resource('offices', \App\Http\Controllers\OfficeController::class)->except(['show']);
+    // Kinds of business (Shop, Government...): each with its modules; businesses are added inside one.
+    Route::resource('business-types', \App\Http\Controllers\BusinessTypeController::class)->except(['show']);
 
     // Database backups, for the super admin.
     Route::get('backups', [\App\Http\Controllers\BackupController::class, 'index'])->name('backups.index');

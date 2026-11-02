@@ -278,11 +278,13 @@ class OfficesTest extends TestCase
     {
         [$forest] = $this->office('Forest Group');
 
-        $this->signIn($this->root)->get(route('dashboard'))->assertOk()->assertSee('No office open');
+        $this->signIn($this->root)->get(route('dashboard'))->assertOk()->assertSee('Total businesses');
 
         $this->post(route('offices.open', $forest))->assertRedirect(route('dashboard'));
         $this->get(route('dashboard'))->assertOk();
-        $this->get(route('offices.index'))->assertOk()->assertSee('Forest Group');
+        // No list of everything: the plain address goes to the business types.
+        $this->get(route('offices.index'))->assertRedirect(route('business-types.index'));
+        $this->get(route('offices.index', ['q' => 'Forest']))->assertOk()->assertSee('Forest Group');
     }
 
     public function test_switched_off_modules_are_gone(): void

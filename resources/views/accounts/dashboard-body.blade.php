@@ -229,7 +229,7 @@
             data: {
                 labels: rows.map(function (r) { return r.label; }),
                 datasets: [
-                    { label: @json(__('Sales')), data: rows.map(function (r) { return r.income; }), backgroundColor: '#2f7de1', borderRadius: 3, maxBarThickness: 20 },
+                    { label: @json(__('Sales')), data: rows.map(function (r) { return r.income; }), backgroundColor: '#16845b', borderRadius: 3, maxBarThickness: 20 },
                     { label: @json(__('Expense')), data: rows.map(function (r) { return r.expense; }), backgroundColor: '#e0474c', borderRadius: 3, maxBarThickness: 20 }
                 ]
             },
