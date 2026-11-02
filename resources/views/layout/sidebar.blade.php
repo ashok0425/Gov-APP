@@ -159,9 +159,9 @@
             @if ($user->isSuperAdmin())
                 @include('layout.nav-link', ['on' => Request::is('backups*'), 'href' => route('backups.index'), 'icon' => 'fas fa-database', 'label' => __('Database backup')])
             @endif
-            @can('user:view')
+            @if (! $user->office_id && $user->can('user:view'))
                 @include('layout.nav-link', ['on' => Request::is('manage-access', 'manage-access/*'), 'href' => route('access.index'), 'icon' => 'fas fa-users', 'label' => __('Employee')])
-            @endcan
+            @endif
 
             {{-- The public site: its menu tree, posts and pages. --}}
             @canany(['organization:view', 'category:view', 'subcategory:view', 'post:view', 'post:create', 'banners:view', 'attachment:view', 'notice:view', 'page:view', 'cms:edit'])

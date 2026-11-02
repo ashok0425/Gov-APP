@@ -101,7 +101,7 @@
         <h3 class="lg-title mb-0"><i class="fas fa-user-shield"></i> {{ __('Office admin') }}</h3>
         <a href="{{ route('offices.users', $office) }}" class="btn btn-sm btn-outline-secondary">{{ __('All logins of this office') }}</a>
     </div>
-    <p class="text-muted small">{{ __('The office admin can do everything in this office\'s books — every module ticked above, now and when more are switched on — and manages its staff logins. The website is not included.') }}</p>
+    <p class="text-muted small">{{ __('The office admin can do everything in this office\'s books — every module ticked above, now and when more are switched on. Staff logins and the website are set by the super admin.') }}</p>
 
     @foreach ($admins->isEmpty() ? [null] : $admins as $admin)
         @php $mine = old('admin_id') == ($admin?->id); @endphp

@@ -62,7 +62,7 @@ class OfficeController extends Controller
     public static function permissionRows(?Office $office, $withWebsite = true)
     {
         $books = Permissions::groupsFor($office)->map(fn ($group) => $group[0])->all();
-        $rows = ['This office' => $books + ['user' => 'Staff logins']];
+        $rows = ['This office' => $books];
 
         // The shared website is not the office's: it is handed out from the
         // Employee screen, never here.
@@ -82,7 +82,6 @@ class OfficeController extends Controller
         // office admin's: the super admin ticks it for a login by hand.
         return Permissions::groupsFor($office)
             ->flatMap(fn ($group, $key) => collect($group[2])->map(fn ($action) => "{$key}:{$action}"))
-            ->merge(self::STAFF_PERMISSIONS)
             ->values();
     }
 
@@ -419,15 +418,10 @@ class OfficeController extends Controller
     }
 
     /** A super admin, or someone from this office allowed to $action its staff. */
+    /** An office's logins are looked after by the super admin alone. */
     protected function allowStaff(Office $office, $action)
     {
-        $me = Auth::user();
-
-        if ($me->isSuperAdmin()) {
-            return;
-        }
-
-        abort_unless($me->office_id === $office->id && $me->can("user:{$action}"), 403);
+        abort_unless(Auth::user()->isSuperAdmin(), 403);
     }
 
     protected function validated(Request $request)

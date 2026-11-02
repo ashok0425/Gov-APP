@@ -76,7 +76,7 @@ class OfficesTest extends TestCase
         [$office, $admin] = $this->office('Ward Office', ['income', 'expense']);
         $this->signIn($admin)->get(route('accounts.minutes.index'))->assertNotFound();
 
-        $this->signIn($admin)->post(route('offices.users.store', $office), [
+        $this->signIn($this->root)->post(route('offices.users.store', $office), [
             'name' => 'Clerk', 'email' => 'clerk@ward.example', 'phone' => '9812345678', 'password' => 'secret123',
             'permissions' => ['income:view'],
         ]);
@@ -95,7 +95,7 @@ class OfficesTest extends TestCase
         $this->assertStringContainsString(route('accounts.minutes.index'), $menu);
         $this->assertStringContainsString(route('accounts.advances.index'), $menu);
 
-        // Staff get it only when the admin ticks it.
+        // Staff get it only when the super admin ticks it.
         $this->assertFalse($clerk->fresh()->can('minutes:view'));
     }
 
@@ -123,76 +123,29 @@ class OfficesTest extends TestCase
         ])->assertSessionHasErrors('party_id');
     }
 
-    public function test_an_office_admin_adds_staff_to_their_own_office_only(): void
+    public function test_only_the_super_admin_manages_an_office_s_logins(): void
     {
         [$forest, $ranger] = $this->office('Forest Group');
 
-        $this->signIn($ranger)->post(route('access.store'), [
-            'name' => 'Helper', 'email' => 'helper@example.com', 'phone' => '9822222222', 'password' => 'secret',
-            'role' => 1, 'status' => 1,
-            'permissions' => ['accounts:view', 'cms:edit'],
-        ])->assertRedirect(route('access.index'));
-
-        $helper = User::where('email', 'helper@example.com')->firstOrFail();
-        $this->assertSame($forest->id, $helper->office_id);
-        $this->assertSame(2, (int) $helper->role);
-        $this->assertSame(['accounts:view'], $helper->getPermissionNames()->all());
-
-        // The staff screen sends them to their office's own logins page.
-        $this->get(route('access.index'))->assertRedirect(route('offices.users', $forest));
-        $this->get(route('access.edit', $this->root->id))->assertRedirect(route('offices.users', $forest));
-    }
-
-    public function test_an_office_admin_manages_their_staff_on_their_office_page(): void
-    {
-        [$forest, $ranger] = $this->office('Forest Group');
-        [$school, $clerk] = $this->office('School');
-
-        $this->signIn($ranger)->get(route('offices.users', $forest))->assertOk()
-            ->assertSee('value="labour:create"', false)
-            ->assertDontSee('value="post:create"', false);   // the shared website is not theirs to give
-        $this->get(route('offices.users', $school))->assertForbidden();
-        $this->get(route('offices.index'))->assertForbidden();
-
+        // The office admin: no logins page, no Employee screen, no menu entry.
+        $this->signIn($ranger)->get(route('offices.users', $forest))->assertForbidden();
         $this->post(route('offices.users.store', $forest), [
             'name' => 'Clerk', 'email' => 'fclerk@example.com', 'phone' => '9825555555', 'password' => 'secret123',
-            'permissions' => ['labour:view', 'labour:create', 'post:create'],
+        ])->assertForbidden();
+        $this->get(route('access.index'))->assertForbidden();
+        $this->post(route('access.store'), [
+            'name' => 'Helper', 'email' => 'helper@example.com', 'phone' => '9822222222', 'password' => 'secret', 'status' => 1,
+        ])->assertForbidden();
+        $this->assertFalse($ranger->fresh()->can('user:create'));
+        $this->assertSame(0, User::whereIn('email', ['fclerk@example.com', 'helper@example.com'])->count());
+        $this->get(route('dashboard'))->assertOk()->assertDontSee(route('access.index'), false);
+
+        // The super admin does it from the office.
+        $this->signIn($this->root)->post(route('offices.users.store', $forest), [
+            'name' => 'Clerk', 'email' => 'fclerk@example.com', 'phone' => '9825555555', 'password' => 'secret123',
+            'permissions' => ['labour:view', 'labour:create'],
         ])->assertSessionHasNoErrors();
-        $helper = User::where('email', 'fclerk@example.com')->firstOrFail();
-        $this->assertSame($forest->id, $helper->office_id);
-        $this->assertEqualsCanonicalizing(['labour:view', 'labour:create'], $helper->getPermissionNames()->all());
-
-        // A website permission the super admin gave survives the office admin's edit.
-        $helper->givePermissionTo('post:create');
-        $this->put(route('offices.users.update', [$forest, $helper]), [
-            'name' => 'Clerk', 'email' => 'fclerk@example.com', 'phone' => '9825555555', 'status' => 1,
-            'permissions' => ['advances:view'],
-        ])->assertSessionHasNoErrors();
-        $this->assertEqualsCanonicalizing(['advances:view', 'post:create'], $helper->fresh()->getPermissionNames()->all());
-
-        // Only what they hold: a staff manager (not the office admin, who has
-        // everything) without settings cannot give settings.
-        $ranger->forceFill(['is_office_admin' => false])->save();
-        $ranger->revokePermissionTo('settings:edit');
-        $this->signIn($ranger->fresh())->put(route('offices.users.update', [$forest, $helper]), [
-            'name' => 'Clerk', 'email' => 'fclerk@example.com', 'phone' => '9825555555', 'status' => 1,
-            'permissions' => ['stock:view', 'settings:edit'],
-        ]);
-        $this->assertFalse($helper->fresh()->can('settings:edit'));
-
-        // Their own login: details yes; permissions, switching off and removal no.
-        $this->put(route('offices.users.update', [$forest, $ranger]), [
-            'name' => 'Ranger', 'email' => $ranger->email, 'phone' => $ranger->phone, 'permissions' => [],
-        ])->assertSessionHasNoErrors();
-        $this->assertSame('Ranger', $ranger->fresh()->name);
-        $this->assertTrue((bool) $ranger->fresh()->status);
-        $this->assertTrue($ranger->fresh()->can('labour:view'));
-        $this->delete(route('offices.users.destroy', [$forest, $ranger]));
-        $this->assertNotNull(User::find($ranger->id));
-
-        // Nobody in another office.
-        $this->delete(route('offices.users.destroy', [$school, $clerk]))->assertForbidden();
-        $this->assertNotNull(User::find($clerk->id));
+        $this->assertSame($forest->id, User::where('email', 'fclerk@example.com')->value('office_id'));
     }
 
     public function test_after_logging_out_another_login_can_sign_in(): void

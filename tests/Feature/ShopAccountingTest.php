@@ -422,7 +422,7 @@ class ShopAccountingTest extends TestCase
 
         // Everything the office has, nothing it hasn't — and a module switched on later comes at once.
         $this->assertTrue($owner->fresh()->can('income:delete'));
-        $this->assertTrue($owner->fresh()->can('user:create'));
+        $this->assertFalse($owner->fresh()->can('user:create')); // logins are the super admin's
         $this->assertFalse($owner->fresh()->can('pos:create'));
         $this->office->update(['modules' => ['income', 'expense', 'reports', 'pos', 'posts']]);
         $this->assertTrue($owner->fresh()->can('pos:create'));

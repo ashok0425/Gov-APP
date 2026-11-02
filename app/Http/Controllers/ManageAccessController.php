@@ -18,6 +18,16 @@ class ManageAccessController extends Controller
 {
     use PinsCategories;
 
+    /** Office logins never manage logins: the super admin does, per office. */
+    public function __construct()
+    {
+        $this->middleware(function ($request, $next) {
+            abort_if($request->user()?->office_id && ! $request->user()->isSuperAdmin(), 403);
+
+            return $next($request);
+        });
+    }
+
     public function index()
     {
         if ($officeStaff = $this->toOffice()) {
@@ -256,9 +266,10 @@ class ManageAccessController extends Controller
      */
     protected function toOffice()
     {
-        $office = Auth::user()->office;
+        // Office logins don't manage logins: the super admin does, per office.
+        abort_if(Auth::user()->office_id && ! Auth::user()->isSuperAdmin(), 403);
 
-        return $office ? redirect()->route('offices.users', $office) : null;
+        return null;
     }
 
     /**
