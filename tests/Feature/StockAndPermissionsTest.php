@@ -91,7 +91,7 @@ class StockAndPermissionsTest extends TestCase
             ->assertSee('Rice bag')->assertSee('Stock value at cost');
     }
 
-    public function test_stock_products_can_be_edited_and_hand_moves_deleted(): void
+    public function test_stock_products_can_be_edited_and_adjustments_are_never_deleted(): void
     {
         $this->post(route('accounts.stock.store'), ['name' => 'Cement', 'unit' => 'bag', 'opening' => 10]);
         $product = StockProduct::firstOrFail();
@@ -99,8 +99,11 @@ class StockAndPermissionsTest extends TestCase
         $this->put(route('accounts.stock.update', $product), ['name' => 'Cement OPC', 'unit' => 'bag'])->assertSessionHasNoErrors();
         $this->assertSame('Cement OPC', $product->fresh()->name);
 
-        $this->delete(route('accounts.stock.moves.destroy', StockMove::firstOrFail()));
-        $this->assertSame(0.0, $product->fresh()->quantity);
+        // No delete on the stock screen: a wrong count is put right with another adjustment.
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('accounts.stock.moves.destroy'));
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('accounts.stock.destroy'));
+        $this->get(route('accounts.stock.index'))->assertOk()->assertDontSee('fa-trash', false);
+        $this->assertSame(10.0, $product->fresh()->quantity);
     }
 
     public function test_decisions_can_be_edited_and_show_as_decisions(): void

@@ -113,8 +113,7 @@ Route::middleware('auth')->group(function () {
         Route::resource('registers', \App\Http\Controllers\Accounts\RegisterController::class)->only(['index', 'store', 'destroy'])->parameters(['registers' => 'entry']);
         Route::post('stock/adjust', [\App\Http\Controllers\Accounts\StockController::class, 'adjust'])->name('stock.adjust');
         Route::post('stock/{product}/move', [\App\Http\Controllers\Accounts\StockController::class, 'move'])->name('stock.move');
-        Route::delete('stock/moves/{move}', [\App\Http\Controllers\Accounts\StockController::class, 'destroyMove'])->name('stock.moves.destroy');
-        Route::resource('stock', \App\Http\Controllers\Accounts\StockController::class)->only(['index', 'store', 'update', 'destroy'])->parameters(['stock' => 'product']);
+        Route::resource('stock', \App\Http\Controllers\Accounts\StockController::class)->only(['index', 'store', 'update'])->parameters(['stock' => 'product']);
         // A shop's books.
         Route::get('pos', [\App\Http\Controllers\Accounts\PosController::class, 'index'])->name('pos.index');
         Route::post('pos', [\App\Http\Controllers\Accounts\PosController::class, 'store'])->name('pos.store');
@@ -122,6 +121,7 @@ Route::middleware('auth')->group(function () {
         Route::post('products/categories', [\App\Http\Controllers\Accounts\ProductController::class, 'storeCategory'])->name('products.categories.store');
         Route::put('products/categories', [\App\Http\Controllers\Accounts\ProductController::class, 'renameCategory'])->name('products.categories.update');
         Route::delete('products/categories', [\App\Http\Controllers\Accounts\ProductController::class, 'destroyCategory'])->name('products.categories.destroy');
+        Route::resource('units', \App\Http\Controllers\Accounts\UnitController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::resource('products', \App\Http\Controllers\Accounts\ProductController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::resource('returns', \App\Http\Controllers\Accounts\ReturnController::class)->only(['index', 'store', 'destroy'])->parameters(['returns' => 'productReturn']);
         Route::resource('vouchers', \App\Http\Controllers\Accounts\VoucherController::class)->only(['index', 'store', 'show', 'destroy']);

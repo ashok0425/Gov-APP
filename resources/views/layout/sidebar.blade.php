@@ -75,6 +75,7 @@
                 @if ($sees('inventory', 'stock'))
                     @include('layout.nav-link', ['on' => Request::is('accounts/products') || (Request::is('accounts/products/*') && ! Request::is('accounts/products/categories*')), 'href' => route('accounts.products.index'), 'icon' => 'fas fa-box', 'label' => __('Products')])
                     @include('layout.nav-link', ['on' => Request::is('accounts/products/categories*'), 'href' => route('accounts.products.categories'), 'icon' => 'fas fa-tags', 'label' => __('Product categories')])
+                    @include('layout.nav-link', ['on' => Request::is('accounts/units*'), 'href' => route('accounts.units.index'), 'icon' => 'fas fa-balance-scale', 'label' => __('Units')])
                     @include('layout.nav-link', ['on' => Request::is('accounts/stock*'), 'href' => route('accounts.stock.index'), 'icon' => 'fas fa-warehouse', 'label' => __('Inventory / Stock')])
                 @endif
                 @php

@@ -128,29 +128,4 @@ class StockController extends Controller
 
         return back()->with(['alert-type' => 'success', 'message' => __('Saved')]);
     }
-
-    /** A move made by hand; those from a purchase or sale go with their bill. */
-    public function destroyMove(StockMove $move)
-    {
-        $this->allow('delete');
-
-        if ($move->invoice_id) {
-            return back()->with(['alert-type' => 'warning', 'message' => __('This move comes from a bill. Change or delete the bill instead.')]);
-        }
-
-        $product = $move->product;
-        $move->delete();
-        $product?->refreshQuantity();
-
-        return back()->with(['alert-type' => 'success', 'message' => __('Deleted')]);
-    }
-
-    public function destroy(StockProduct $product)
-    {
-        $this->allow('delete');
-
-        $product->delete();
-
-        return back()->with(['alert-type' => 'success', 'message' => __('Deleted')]);
-    }
 }

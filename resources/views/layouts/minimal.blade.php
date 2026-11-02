@@ -39,5 +39,6 @@
     <!-- Jquery -->
     <script src="{{ asset('customer/vender/jquery/jquery.min.js') }}"></script>
         @stack('script')
+        <script src="{{ asset('admin/js/no-autofill.js') }}?v=1"></script>
     </body>
 </html>

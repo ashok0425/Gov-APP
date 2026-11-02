@@ -1273,5 +1273,14 @@
     "A category with products or items in it cannot be deleted; rename it instead.": "सामान भएको Category मेट्न मिल्दैन; बरु नाम बदल्नुहोस्।",
     ":name has items, so it cannot be deleted.": ":name मा सामान छ, त्यसैले मेट्न मिल्दैन।",
     ":name already exists": ":name पहिले नै छ",
-    "No product categories yet. Add one, then add products and sell them.": "अहिलेसम्म सामान Category छैन। Category थप्नुहोस्, अनि सामान थपेर बिक्री गर्नुहोस्।"
+    "No product categories yet. Add one, then add products and sell them.": "अहिलेसम्म सामान Category छैन। Category थप्नुहोस्, अनि सामान थपेर बिक्री गर्नुहोस्।",
+    "Units": "एकाइहरू",
+    "Add unit": "एकाइ थप्नुहोस्",
+    "The units this office counts its products and items in": "यो कार्यालयले सामान र वस्तु गन्ने एकाइहरू",
+    "No units yet": "अहिलेसम्म कुनै एकाइ छैन",
+    "Renaming a unit renames it on every product using it. A unit in use cannot be deleted.": "एकाइको नाम बदल्दा त्यो प्रयोग गर्ने सबै सामानमा पनि बदलिन्छ। प्रयोगमा रहेको एकाइ मेटाउन मिल्दैन।",
+    ":name is in use, so it cannot be deleted.": ":name प्रयोगमा छ, त्यसैले मेटाउन मिल्दैन।",
+    "Add more on the Units page.": "थप एकाइ 'एकाइहरू' पृष्ठमा थप्नुहोस्।",
+    "Back to super admin": "सुपर एडमिनमा फर्कनुहोस्",
+    "Working in :name": ":name मा काम गर्दै"
 }

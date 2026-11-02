@@ -45,7 +45,7 @@
                 </div>
                 <div class="mb-3 col-6 col-md-2">
                     <label class="form-label">{{ __('Unit') }}</label>
-                    <input type="text" name="unit" class="form-control" value="{{ old('unit', $item->unit) }}">
+                    <x-unit-select name="unit" :value="old('unit', $item->unit)" />
                 </div>
                 <div class="mb-3 col-md-2">
                     <label class="form-label">{{ __('Status') }}</label>

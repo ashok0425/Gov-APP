@@ -27,7 +27,8 @@
     </div>
     <div class="col-md-6 mb-3">
         <label class="form-label">{{ __('Unit') }}</label>
-        <input type="text" name="unit" class="form-control" required maxlength="30" list="productUnits" value="{{ $val('unit', $product->unit) }}">
+        <x-unit-select name="unit" :value="$val('unit', $product->unit)" required />
+        <small class="text-muted">{{ __('Add more on the Units page.') }}</small>
     </div>
     <div class="col-6 mb-3">
         <label class="form-label">{{ __('Purchase price') }}</label>

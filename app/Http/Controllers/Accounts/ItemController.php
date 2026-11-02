@@ -89,6 +89,7 @@ class ItemController extends Controller
     public function quick(Request $request)
     {
         $this->allow('create');
+        \App\Models\Unit::remember($request->input('unit'));
 
         $data = $request->validate([
             'type' => ['required', Rule::in(AccountCategory::TYPES)],
@@ -229,6 +230,8 @@ class ItemController extends Controller
 
     protected function validated(Request $request)
     {
+        \App\Models\Unit::remember($request->input('unit'));
+
         $data = $request->validate([
             'account_category_id' => ['required', $this->ours('account_categories')],
             'name' => 'required|string|max:255',

@@ -153,6 +153,8 @@ class ProductController extends Controller
 
     protected function validated(Request $request, ?StockProduct $product = null)
     {
+        \App\Models\Unit::remember($request->input('unit'));
+
         return $request->validate([
             'name' => 'required|string|max:255',
             'sku' => ['nullable', 'string', 'max:60', Rule::unique('stock_products', 'sku')->where('office_id', \App\Models\Office::currentId())->whereNull('deleted_at')->ignore($product?->id)],

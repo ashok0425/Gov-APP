@@ -126,7 +126,7 @@
         </div>
         <div class="mb-3 col-6 col-md-3">
             <label class="form-label">{{ __('Unit') }}</label>
-            <input type="text" name="unit" class="form-control" maxlength="30" value="{{ old('unit') }}">
+            <x-unit-select name="unit" :value="old('unit')" />
         </div>
         <div class="mb-3 col-md-5">
             <label class="form-label">{{ __('Description') }} <small class="text-info">({{ __('optional') }})</small></label>

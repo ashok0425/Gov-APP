@@ -257,7 +257,7 @@
                     </div>
                     <div class="col-6 mb-3">
                         <label class="form-label">{{ __('Unit') }}</label>
-                        <input type="text" class="form-control" data-new="unit" maxlength="30">
+                        <x-unit-select data-new="unit" />
                     </div>
                 </div>
                 <div class="mb-2">
@@ -471,6 +471,7 @@
             field('name').value = name || '';
             field('rate').value = '';
             field('unit').value = '';
+            if (window.Searchable) window.Searchable.refresh(field('unit'));
             field('new_category').value = '';
             if (field('sell_rate')) field('sell_rate').value = '';
             $modal.modal('show');

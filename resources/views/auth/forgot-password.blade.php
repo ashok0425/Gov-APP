@@ -88,5 +88,6 @@ href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css"
         }
     @endif
     </script>
-</body>
+    <script src="{{ asset('admin/js/no-autofill.js') }}?v=1"></script>
+    </body>
 </html>

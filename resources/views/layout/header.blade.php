@@ -4,6 +4,14 @@
     </a>
 
   <div class="navbar-collapse collapse">
+    {{-- The super admin inside an office's books: a way back to the admin side. --}}
+    @if (Auth::user()->isSuperAdmin() && ($openOffice = \App\Models\Office::current()))
+      <form method="POST" action="{{ route('offices.leave') }}" class="d-flex align-items-center mr-2" style="gap:8px">
+        @csrf
+        <span class="d-none d-md-inline text-muted small"><i class="fas fa-store"></i> {{ __('Working in :name', ['name' => $openOffice->name]) }}</span>
+        <button class="btn btn-sm btn-warning" style="white-space:nowrap"><i class="fas fa-arrow-left"></i> {{ __('Back to super admin') }}</button>
+      </form>
+    @endif
     <ul class="navbar-nav navbar-align">
 
       {{-- Language: the session remembers it, SetLocale applies it. --}}

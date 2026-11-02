@@ -78,9 +78,6 @@
 <datalist id="productCategories">
     @foreach ($categories as $name)<option value="{{ $name }}">@endforeach
 </datalist>
-<datalist id="productUnits">
-    @foreach (['pcs', 'packet', 'kg', 'litre', 'bottle', 'carton', 'dozen', 'sack', 'box'] as $unit)<option value="{{ __($unit) }}">@endforeach
-</datalist>
 
 @can('stock:create')
 <x-acc-modal id="productModal" :title="__('New product')" :action="route('accounts.products.store')" size="modal-lg">

@@ -61,7 +61,7 @@
             <h3 class="lg-title">{{ __('Stock adjustments') }}</h3>
             <div class="lg-wrap">
                 <table class="lg-table">
-                    <thead><tr><th>{{ __('Date') }}</th><th>{{ __('Product') }}</th><th class="num">{{ __('Qty') }}</th><th>{{ __('Reason') }}</th><th></th></tr></thead>
+                    <thead><tr><th>{{ __('Date') }}</th><th>{{ __('Product') }}</th><th class="num">{{ __('Qty') }}</th><th>{{ __('Reason') }}</th></tr></thead>
                     <tbody>
                     @forelse ($moves as $move)
                         <tr>
@@ -69,14 +69,9 @@
                             <td>{{ $move->product?->name }}</td>
                             <td class="num {{ $move->quantity < 0 ? 'lg-neg' : 'lg-pos' }}">{{ $move->quantity > 0 ? '+' : '' }}{{ $move->quantity + 0 }}</td>
                             <td>{{ $move->note }} @if ($move->creator)<small class="text-muted">· {{ $move->creator->name }}</small>@endif</td>
-                            <td class="text-right">
-                                @can('stock:delete')
-                                    <a href="{{ route('accounts.stock.moves.destroy', $move) }}" class="btn btn-sm btn-outline-danger delete_btn"><i class="fas fa-trash"></i></a>
-                                @endcan
-                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="text-center text-muted py-4">{{ __('No adjustments yet') }}</td></tr>
+                        <tr><td colspan="4" class="text-center text-muted py-4">{{ __('No adjustments yet') }}</td></tr>
                     @endforelse
                     </tbody>
                 </table>

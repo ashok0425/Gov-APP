@@ -425,5 +425,6 @@
 
 
         @include('partials.password-toggle')
+        <script src="{{ asset('admin/js/no-autofill.js') }}?v=1"></script>
     </body>
 </html>

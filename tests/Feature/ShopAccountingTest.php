@@ -472,6 +472,33 @@ class ShopAccountingTest extends TestCase
         $this->get(route('accounts.products.index', ['category' => 'Drinks']))->assertOk()->assertSee('Juice')->assertDontSee('Cola 1L');
     }
 
+    public function test_each_office_keeps_its_own_units(): void
+    {
+        // The usual list to start with, picked from a dropdown on the product form.
+        $this->get(route('accounts.units.index'))->assertOk()->assertSee('packet')->assertSee(route('accounts.units.index'), false);
+        $this->get(route('accounts.products.index'))->assertOk()->assertSee('<option value="kg"', false)->assertDontSee('list="productUnits"', false);
+
+        $this->post(route('accounts.units.store'), ['unit_name' => 'Tray'])->assertSessionHasNoErrors();
+        $this->post(route('accounts.units.store'), ['unit_name' => 'Tray'])->assertSessionHasErrors('unit_name');
+        $this->post(route('accounts.products.store'), ['name' => 'Eggs', 'unit' => 'Tray', 'price' => 400])->assertSessionHasNoErrors();
+
+        // Renamed on the products using it; in use, it stays.
+        $tray = \App\Models\Unit::where('name', 'Tray')->firstOrFail();
+        $this->put(route('accounts.units.update', $tray), ['unit_name' => 'Crate'])->assertSessionHasNoErrors();
+        $this->assertSame('Crate', StockProduct::where('name', 'Eggs')->value('unit'));
+        $this->assertSame('Crate', AccountItem::where('name', 'Eggs')->value('unit'));
+        $this->delete(route('accounts.units.destroy', $tray));
+        $this->assertNotSoftDeleted($tray->fresh());
+
+        $this->delete(route('accounts.units.destroy', \App\Models\Unit::where('name', 'metre')->firstOrFail()));
+        $this->assertSame(0, \App\Models\Unit::where('name', 'metre')->count());
+
+        // Another office has its own list.
+        $other = Office::create(['name' => 'Other shop']);
+        $this->withSession(['office_id' => $other->id])->get(route('accounts.units.index'))->assertOk()
+            ->assertDontSee('Crate')->assertSee('metre');
+    }
+
     public function test_the_shop_seeder_fills_one_office_once(): void
     {
         $owner = User::create(['name' => 'Owner', 'email' => \Database\Seeders\ShopSeeder::EMAIL, 'phone' => '9800099999', 'password' => bcrypt('x'), 'role' => 2, 'status' => 1]);
