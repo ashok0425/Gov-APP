@@ -83,6 +83,29 @@ class BusinessTypeTest extends TestCase
         $this->assertSame(['income', 'pos'], $office->fresh()->modules);
     }
 
+    public function test_the_migration_puts_untyped_businesses_under_government()
+    {
+        $migration = require database_path('migrations/2026_11_06_110000_put_existing_businesses_under_government.php');
+
+        // No government type yet: one is made, with the modules they use.
+        $ward = Office::create(['name' => 'Ward 1', 'status' => 1, 'modules' => ['income', 'minutes']]);
+        $forest = Office::create(['name' => 'Forest office', 'status' => 1, 'modules' => ['expense']]);
+        $migration->up();
+        $gov = BusinessType::firstWhere('name', 'Government');
+        $this->assertSame($gov->id, $ward->fresh()->business_type_id);
+        $this->assertSame($gov->id, $forest->fresh()->business_type_id);
+        $this->assertEqualsCanonicalizing(['income', 'minutes', 'expense'], $gov->modules);
+        $this->assertSame(['income', 'minutes'], $ward->fresh()->modules);
+
+        // One made by hand, however spelt, is used instead of a second.
+        $gov->delete();
+        $typo = BusinessType::create(['name' => 'Goverment', 'status' => 1]);
+        $late = Office::create(['name' => 'Ward 2', 'status' => 1]);
+        $migration->up();
+        $this->assertSame($typo->id, $late->fresh()->business_type_id);
+        $this->assertSame(1, BusinessType::count());
+    }
+
     public function test_a_type_with_businesses_cannot_be_deleted_and_only_the_super_admin_manages_types()
     {
         $shop = BusinessType::create(['name' => 'Shop', 'status' => 1]);
