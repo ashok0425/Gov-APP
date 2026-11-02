@@ -191,6 +191,9 @@
             {{-- The public site: its menu tree, posts and pages. --}}
             @canany(['organization:view', 'category:view', 'subcategory:view', 'post:view', 'post:create', 'banners:view', 'attachment:view', 'notice:view', 'page:view', 'cms:edit'])
                 <li class="sidebar-header">{{ __('Website') }}</li>
+                @can('organization:view')
+                    @include('layout.nav-link', ['on' => Request::is('organizations', 'organizations/*'), 'href' => route('organizations.index'), 'icon' => 'fas fa-building', 'label' => __('Organization')])
+                @endcan
                 @can('category:view')
                     @include('layout.nav-link', ['on' => $menuLevel === 1, 'href' => route('categories.index'), 'icon' => 'fas fa-sitemap', 'label' => __('Category')])
                 @endcan
