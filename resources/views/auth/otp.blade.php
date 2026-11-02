@@ -16,6 +16,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css"
 />
 <link rel="stylesheet" href="{{ asset('customer/style.css') }}" />
 
+    @include('partials.clarity')
 </head>
 <body>
     @include('customer.layout.mini-header', ['title' => 'Verify Otp', 'subtitle' => 'Check your phone for OTP'])

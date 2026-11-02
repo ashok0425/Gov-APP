@@ -20,6 +20,7 @@
         .btn { display: inline-block; margin-top: 20px; padding: 10px 22px; border-radius: 8px; background: var(--accent);
                color: #fff; text-decoration: none; font-weight: 600; }
     </style>
+    @include('partials.clarity')
 </head>
 <body>
     <div class="box">

@@ -49,4 +49,9 @@ return [
         'client_secret' => 'cfd6e0c9fe7688c29a5c884b72262d51',
         'redirect' => 'https://rumorhasitnepal.com/auth/facebook/callback',
     ],
+    // Microsoft Clarity's project id; empty turns the tag off.
+    'clarity' => [
+        'id' => env('CLARITY_ID', 'z7db25xjnd'),
+    ],
+
 ];

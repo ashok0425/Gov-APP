@@ -39,6 +39,7 @@
         />
         {{-- CKEditor 5 (official npm package, public/vendor/ckeditor5) --}}
         <link href="{{ asset('vendor/ckeditor5/ckeditor5.css') }}?v=48.5.1" rel="stylesheet" />
+        @include('partials.clarity')
     </head>
 
     <style>

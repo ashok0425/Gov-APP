@@ -244,6 +244,7 @@
                 }
             }
         </style>
+        @include('partials.clarity')
     </head>
     <body>
         <div class="bg">

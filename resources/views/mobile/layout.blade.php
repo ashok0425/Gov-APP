@@ -32,6 +32,7 @@
     {{-- Versioned by the file's own timestamp, so a deploy busts every
          browser's cache without anyone remembering to bump a number. --}}
     <link rel="stylesheet" href="{{ asset('mobile/app.css') }}?v={{ filemtime(public_path('mobile/app.css')) }}">
+    @include('partials.clarity')
 </head>
 <body>
     <div class="shell @yield('shell-class')">
