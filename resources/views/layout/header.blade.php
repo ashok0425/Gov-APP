@@ -9,7 +9,7 @@
       <form method="POST" action="{{ route('offices.leave') }}" class="d-flex align-items-center mr-2" style="gap:8px">
         @csrf
         <span class="d-none d-md-inline text-muted small"><i class="fas fa-store"></i> {{ __('Working in :name', ['name' => $openOffice->name]) }}</span>
-        <button class="btn btn-sm btn-warning" style="white-space:nowrap"><i class="fas fa-arrow-left"></i> {{ __('Back to super admin') }}</button>
+        <button class="btn btn-sm btn-warning" style="white-space:nowrap" title="{{ __('Back to super admin') }}"><i class="fas fa-arrow-left"></i> <span class="d-none d-sm-inline">{{ __('Back to super admin') }}</span></button>
       </form>
     @endif
     {{-- The office's subscription: when it ends, louder as that nears. --}}
@@ -33,7 +33,7 @@
       <li class="nav-item dropdown">
                 <a class="nav-link dropdown-toggle lang-toggle" href="#" data-toggle="dropdown" title="{{ __('Language') }}">
                     <i class="fas fa-language"></i>
-                    <span class="text-dark">{{ config('app.admin_locales')[app()->getLocale()] ?? strtoupper(app()->getLocale()) }}</span>
+                    <span class="text-dark d-none d-sm-inline">{{ config('app.admin_locales')[app()->getLocale()] ?? strtoupper(app()->getLocale()) }}</span>
                 </a>
                 <div class="dropdown-menu dropdown-menu-right">
                     @foreach (config('app.admin_locales') as $code => $name)
@@ -49,13 +49,15 @@
       </li>
 
       <li class="nav-item dropdown">
+                {{-- On a phone just the icon, so Profile and Log out stay in reach. --}}
                 <a
-                    class="nav-link dropdown-toggle d-none d-sm-inline-block"
+                    class="nav-link dropdown-toggle"
                     href="#"
                     data-toggle="dropdown"
+                    title="{{ Auth::user()->name }}"
                 >
                 <i class="fas fa-user"></i>
-                    <span class="text-dark">{{ Auth::user()->name }}</span>
+                    <span class="text-dark d-none d-sm-inline">{{ Auth::user()->name }}</span>
                 </a>
                 <div class="dropdown-menu dropdown-menu-right">
                     <a class="dropdown-item" href="{{ route('profile') }}">

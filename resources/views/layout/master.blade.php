@@ -27,6 +27,8 @@
         <link href="{{ asset('admin/css/accounts.css') }}?v=5" rel="stylesheet" />
         {{-- the business-ledger look: navy sidebar, light page, soft cards --}}
         <link href="{{ asset('admin/css/shell.css') }}?v=11" rel="stylesheet" />
+        {{-- phones and tablets: drawer sidebar, smaller type, scrolling tables --}}
+        <link href="{{ asset('admin/css/mobile.css') }}?v=1" rel="stylesheet" />
         {{-- Nepali (BS) date picker, @sajanm/nepali-date-picker; above Bootstrap modals --}}
         <link href="{{ asset('vendor/nepali-datepicker/nepali.datepicker.v5.0.6.min.css') }}" rel="stylesheet" />
         {{-- select2: every dropdown searchable (admin/js/searchable.js) --}}
@@ -154,6 +156,8 @@
         <div class="wrapper">
             {{-- include sidebar --}}
             @include('layout.sidebar')
+            {{-- Behind the menu on a phone; a tap closes it (mobile.css). --}}
+            <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
             <div class="main">
                 {{-- include header --}}
@@ -424,6 +428,38 @@
     })();
 </script>
 
+
+<script>
+    /* Phones: the menu is a drawer. Tapping the backdrop or a link closes it,
+       and any table not already in a scroll box gets one. */
+    (function () {
+        var mobile = window.matchMedia('(max-width: 991.98px)');
+        var sidebar = document.getElementById('sidebar');
+        var backdrop = document.getElementById('sidebarBackdrop');
+
+        function close() {
+            if (sidebar && mobile.matches) sidebar.classList.remove('collapsed');
+        }
+
+        if (backdrop) backdrop.addEventListener('click', close);
+        if (sidebar) {
+            sidebar.addEventListener('click', function (e) {
+                var link = e.target.closest('a[href]');
+                if (link && link.getAttribute('href') !== '#') close();
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            document.querySelectorAll('main.content table').forEach(function (table) {
+                if (table.closest('.table-responsive, .lg-wrap, .m-table-scroll, .dataTables_wrapper, .acc-lines, .ck')) return;
+                var box = document.createElement('div');
+                box.className = 'm-table-scroll';
+                table.parentNode.insertBefore(box, table);
+                box.appendChild(table);
+            });
+        });
+    })();
+</script>
 
         @include('partials.password-toggle')
         <script src="{{ asset('admin/js/no-autofill.js') }}?v=1"></script>

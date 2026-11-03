@@ -2,7 +2,7 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, init		ial-scale=1.0" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta http-equiv="X-UA-Compatible" content="ie=edge" />
         <title>Login | {{ cms('meta_title') }}</title>
         <link rel="shortcut icon" href="{{ cms('fevicon') ? getImage(cms('fevicon')) : asset('mobile/img/app-logo.png') }}" />
@@ -15,8 +15,15 @@
         <style>
             @import url('https://fonts.googleapis.com/css?family=Poppins:400,500,300,200,700');
 
+            *,
+            *::before,
+            *::after {
+                box-sizing: border-box;
+            }
+
             body {
                 margin: 0;
+                -webkit-text-size-adjust: 100%;
                 background-color: white;
                 font-family: Poppins, 'Helvetica Neue', sans-serif;
             }
@@ -50,7 +57,8 @@
                 align-items: center;
                 justify-content: center;
                 min-height: 100vh;
-                max-height: 100vh;
+                min-height: 100dvh;
+                padding: 24px 16px;
                 background-image: url('https://res.cloudinary.com/www-santhoshthomas-xyz/image/upload/v1620796347/portfolio/bg8_ub3ck3.png');
                 background-size: contain;
                 background-repeat: no-repeat;
@@ -112,9 +120,10 @@
                 border-radius: 5px;
                 position: relative;
                 box-shadow: rgba(0, 0, 0, 0.24) 0px 3px 8px;
-                min-width: 400px;
+                width: 100%;
+                max-width: 420px;
                 min-height: 200px;
-                padding: 4rem 3rem;
+                padding: clamp(2rem, 7vw, 4rem) clamp(1.25rem, 6vw, 3rem);
                 background-color: white;
             }
 
@@ -143,8 +152,13 @@
                 font-weight: 700;
             }
 
+            .login-box h1 {
+                font-size: clamp(1.5rem, 6vw, 2rem);
+                margin: 0 0 .5rem;
+            }
+
             .login-box .input-field {
-                width: 75%;
+                width: 100%;
                 position: relative;
             }
 
@@ -179,9 +193,10 @@
                 box-shadow: rgba(0, 0, 0, 0.24) 0px 3px 8px;
                 width: 100%;
                 display: block;
-                padding: 15px 35px;
-                padding-left: 55px;
-                margin: 26px 0;
+                padding: 14px 16px 14px 48px;
+                margin: 22px 0;
+                font-family: inherit;
+                font-size: 16px; /* 16px keeps iOS from zooming in on focus */
                 border: none;
                 border-left: 4px solid #0e1776;
                 border-radius: 4px;
@@ -196,7 +211,11 @@
             }
 
             .login-box-button button {
-                padding: 0.8rem 2rem;
+                padding: 0.85rem 2rem;
+                font-family: inherit;
+                font-size: 1rem;
+                border-radius: 4px;
+                cursor: pointer;
                 background: #0e1776;
                 color: white;
                 font-weight: 800;
@@ -236,11 +255,33 @@
             }
 
             @media screen and (max-width: 776px) {
+                .columns {
+                    background-size: 110%;
+                    background-position: center;
+                    animation-name: MOVE-BG-MOBILE;
+                }
+
+                .login-box .input-field input {
+                    margin: 18px 0;
+                    background-size: 18px !important;
+                }
+
+                .login-box-button {
+                    margin-top: 1.5rem;
+                }
+
+                .login-box-button button {
+                    width: 100%;
+                }
+            }
+
+            @media screen and (max-width: 360px) {
                 .login-box {
-                    padding: 4rem 2rem !important;
-                    right: unset !important;
-                    width: 50px !important;
-                    max-width: 100px;
+                    box-shadow: rgba(0, 0, 0, 0.18) 0px 2px 6px;
+                }
+
+                .login-box .input-field input {
+                    padding-left: 42px;
                 }
             }
         </style>
