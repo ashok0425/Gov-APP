@@ -18,8 +18,9 @@
     $moreOpen = ! $simple || $errors->any() || (float) $invoice->tax_percent > 0
         || ($invoice->exists && ($invoice->due_date || $invoice->minute_id || $invoice->discount > 0 || $invoice->attachments->isNotEmpty()));
     $more = $simple ? 'acc-more'.($moreOpen ? '' : ' d-none') : '';
-    // An expense is one amount per line; a purchase is quantity x rate.
-    $amountOnly = $simple && ! $isPurchase && collect($lines)->every(fn ($line) => (float) ($line['quantity'] ?? 1) == 1);
+    // An expense, or other income, is one amount per line; sales and
+    // purchases are quantity x rate, so they always show the Qty box.
+    $amountOnly = $simple && ($kind === 'expense' || $isOther) && collect($lines)->every(fn ($line) => (float) ($line['quantity'] ?? 1) == 1);
 @endphp
 @section('main-content')
 <div class="container-fluid p-0">
