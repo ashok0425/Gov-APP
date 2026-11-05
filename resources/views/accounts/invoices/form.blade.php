@@ -21,6 +21,8 @@
     // An expense, or other income, is one amount per line; sales and
     // purchases are quantity x rate, so they always show the Qty box.
     $amountOnly = $simple && ($kind === 'expense' || $isOther) && collect($lines)->every(fn ($line) => (float) ($line['quantity'] ?? 1) == 1);
+    // A sale picks its item, and the item's name is the line: no description box.
+    $noDesc = $isIncome && ! $isOther && $useItems;
 @endphp
 @section('main-content')
 <div class="container-fluid p-0">
@@ -113,10 +115,10 @@
                 </div>
             @endif
 
-            <div class="acc-lines {{ $useItems ? '' : 'acc-lines-plain' }} {{ $amountOnly ? 'acc-lines-amount' : '' }} {{ $withBatch ? 'acc-lines-batch' : '' }}" id="lines">
+            <div class="acc-lines {{ $useItems ? '' : 'acc-lines-plain' }} {{ $amountOnly ? 'acc-lines-amount' : '' }} {{ $withBatch ? 'acc-lines-batch' : '' }} {{ $noDesc ? 'acc-lines-nodesc' : '' }}" id="lines">
                 <div class="acc-line acc-line-head">
                     <div>{{ __('Item') }}</div>
-                    <div>{{ __('Description') }}</div>
+                    <div class="acc-line-desc">{{ __('Description') }}</div>
                     @if ($withBatch)
                         <div>{{ __('Batch') }}</div>
                         <div>{{ __('Expiry date') }}</div>
@@ -361,6 +363,8 @@
         var row = this.closest('.acc-line');
         var option = this.selectedOptions[0];
         var rate = row.querySelector('input[data-rate]');
+        // Hidden description: let the new item's name be the line.
+        if (lines.classList.contains('acc-lines-nodesc')) row.querySelector('[data-desc]').value = '';
         if (option && option.dataset.price !== undefined && (!num(rate.value) || rate.dataset.auto === '1')) {
             rate.value = option.dataset.price;
             rate.dataset.auto = '1';

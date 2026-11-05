@@ -19,8 +19,8 @@
             </select>
         @endif
     </div>
-    <div>
-        <input type="text" name="lines[{{ $i }}][description]" class="form-control" value="{{ $line['description'] ?? '' }}">
+    <div class="acc-line-desc">
+        <input type="text" name="lines[{{ $i }}][description]" class="form-control" data-desc value="{{ $line['description'] ?? '' }}">
     </div>
     @if (! empty($withBatch))
         <div>

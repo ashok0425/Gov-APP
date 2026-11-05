@@ -242,6 +242,16 @@
     .acc-lines.acc-lines-plain.acc-lines-amount .acc-line { grid-template-areas: "desc desc" "rate del"; }
 }
 
+/* Sales: the item is the line, so no description box. */
+.acc-lines.acc-lines-nodesc .acc-line { grid-template-columns: minmax(200px, 4fr) 80px 110px 110px 38px; }
+.acc-lines.acc-lines-nodesc .acc-line > .acc-line-desc { display: none; }
+@media (max-width: 767.98px) {
+    .acc-lines.acc-lines-nodesc .acc-line {
+        grid-template-columns: 1fr 1fr 1fr 34px;
+        grid-template-areas: "item item item item" "qty rate amt del";
+    }
+}
+
 /* Purchases: batch and expiry on each line. */
 .acc-lines.acc-lines-batch .acc-line {
     grid-template-columns: minmax(160px, 2fr) minmax(120px, 1.4fr) 100px 130px 80px 110px 110px 38px;
