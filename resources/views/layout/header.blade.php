@@ -8,7 +8,7 @@
     @if (Auth::user()->isSuperAdmin() && ($openOffice = \App\Models\Office::current()))
       <form method="POST" action="{{ route('offices.leave') }}" class="d-flex align-items-center mr-2" style="gap:8px">
         @csrf
-        <span class="d-none d-md-inline text-muted small"><i class="fas fa-store"></i> {{ __('Working in :name', ['name' => $openOffice->name]) }}</span>
+        <span class="d-none d-xl-inline text-muted small"><i class="fas fa-store"></i> {{ __('Working in :name', ['name' => $openOffice->name]) }}</span>
         <button class="btn btn-sm btn-warning" style="white-space:nowrap" title="{{ __('Back to super admin') }}"><i class="fas fa-arrow-left"></i> <span class="d-none d-sm-inline">{{ __('Back to super admin') }}</span></button>
       </form>
     @endif
@@ -16,12 +16,14 @@
     @if ($subOffice = \App\Models\Office::current())
       @php $subState = $subOffice->subscriptionState(); $subDays = $subOffice->daysLeft(); @endphp
       @if ($subState !== 'none')
-        <span @class(['badge mr-2 text-wrap', 'bg-danger' => $subState === 'expired', 'bg-warning text-dark' => $subState === 'soon', 'bg-light text-dark border' => $subState === 'active']) style="font-size:0.8rem" title="{{ __('Subscription') }}">
+        <span @class(['badge mr-2 text-wrap', 'bg-danger' => $subState === 'expired', 'bg-warning text-dark' => $subState === 'soon', 'bg-light text-dark border' => $subState === 'active']) style="font-size:0.8rem" title="{{ $subState === 'expired' ? __('Subscription expired on :date', ['date' => bs_date($subOffice->expires_on)]) : __('Subscription expires on :date', ['date' => bs_date($subOffice->expires_on)]) }}">
           <i class="fas fa-calendar-check"></i>
           @if ($subState === 'expired')
             {{ __('Subscription expired on :date', ['date' => bs_date($subOffice->expires_on)]) }}
           @else
-            {{ __('Subscription expires on :date', ['date' => bs_date($subOffice->expires_on)]) }}
+            {{-- Tablets: just the date (the full wording is in the tooltip). --}}
+            <span class="d-none d-xl-inline">{{ __('Subscription expires on :date', ['date' => bs_date($subOffice->expires_on)]) }}</span>
+            <span class="d-xl-none">{{ bs_date($subOffice->expires_on) }}</span>
             @if ($subState === 'soon') ({{ trans_choice(':count day left|:count days left', $subDays, ['count' => $subDays]) }}) @endif
           @endif
         </span>

@@ -1340,3 +1340,149 @@ button {
 body.lightbox-open {
     overflow: hidden;
 }
+
+/* ------------------------------------------------------- tablet & desktop
+   On a phone the app is one column. From tablet width up it uses the room
+   instead of sitting as a phone-wide strip in the middle of the screen:
+   the column fills the screen (up to 1200px), more tiles go on a row, and
+   the news runs in two columns, then three. The phone layout is unchanged. */
+@media (min-width: 768px) {
+    :root {
+        --shell: 100%;
+        --cover-max-h: 320px;
+    }
+
+    body {
+        background: var(--scaffold);
+    }
+
+    .shell {
+        box-shadow: none;
+    }
+
+    .section {
+        padding: 14px 24px;
+    }
+
+    .section-title-lead {
+        padding: 18px 24px 6px;
+        font-size: 21px;
+    }
+
+    .grid-categories {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 22px 12px;
+        margin: 16px 24px;
+        padding: 22px 12px;
+    }
+
+    .grid-palikas {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 16px;
+        padding: 16px 24px;
+    }
+
+    .cat-icon {
+        width: 72px;
+        height: 72px;
+    }
+
+    .cat-name {
+        font-size: 14px;
+    }
+
+    /* News: two columns of rows. Anything else in the list (an empty state,
+       the "loading" row) spans the full width. */
+    .blog-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        padding: 14px 24px 30px;
+        align-items: start;
+    }
+
+    .blog-list > :not(.blog-row) {
+        grid-column: 1 / -1;
+    }
+
+    .blog-list .blog-row {
+        margin: 0;
+        height: 100%;
+    }
+
+    .blog-list-card {
+        column-gap: 28px;
+        row-gap: 0;
+        margin: 10px 24px 30px;
+        padding: 0;
+    }
+
+    .blog-list-card .blog-row {
+        height: auto;
+    }
+
+    .blog-row-compact .blog-row-title {
+        font-size: 14px;
+    }
+
+    .blog-row-title {
+        font-size: 17px;
+    }
+
+    /* The bottom bar keeps its tabs together in the middle, not stretched to the edges. */
+    .bottom-nav {
+        justify-content: center;
+        border-radius: 0;
+    }
+
+    .nav-tab {
+        flex: 0 1 150px;
+        font-size: 14px;
+    }
+
+    /* The menu sheet stays a comfortable width instead of filling a tablet. */
+    .sheet {
+        max-width: 640px;
+    }
+
+    .fab-contact {
+        right: 28px;
+    }
+}
+
+@media (min-width: 1200px) {
+    :root {
+        --shell: 1200px;
+    }
+
+    body {
+        background: #dfdfdf;
+    }
+
+    .shell {
+        box-shadow: 0 0 24px rgba(0, 0, 0, 0.12);
+    }
+
+    .grid-categories {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .grid-palikas {
+        grid-template-columns: repeat(8, minmax(0, 1fr));
+    }
+
+    .blog-list {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .blog-list-card {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    /* A full-width banner would be taller than the screen; keep it to a strip. */
+    .carousel {
+        max-width: 1000px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+}

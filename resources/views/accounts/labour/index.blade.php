@@ -22,7 +22,7 @@
 @endphp
 @section('main-content')
 <link href="{{ asset('admin/css/pos.css') }}?v=4" rel="stylesheet" />
-<link href="{{ asset('admin/css/bills.css') }}?v=1" rel="stylesheet" />
+<link href="{{ asset('admin/css/bills.css') }}?v=3" rel="stylesheet" />
 
 <div class="ncpos ncbill" id="ncstaff">
     <section class="pos-intro">
@@ -48,7 +48,7 @@
 
         @can('labour:create')
             <button type="button" class="begin-bill" id="beginStaff" aria-expanded="false" aria-controls="staffForm">
-                <span class="plus" aria-hidden="true">＋</span><span class="label" id="beginLabel"></span><span class="chev" aria-hidden="true">⌄</span>
+                <span class="plus" aria-hidden="true">+</span><span class="label" id="beginLabel"></span><span class="chev" aria-hidden="true">⌄</span>
             </button>
         @endcan
 

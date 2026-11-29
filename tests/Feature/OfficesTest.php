@@ -279,7 +279,7 @@ class OfficesTest extends TestCase
     {
         [$forest] = $this->office('Forest Group');
 
-        $this->signIn($this->root)->get(route('dashboard'))->assertOk()->assertSee('Total businesses');
+        $this->signIn($this->root)->get(route('dashboard'))->assertOk()->assertSee('class="ncdash"', false);
 
         $this->post(route('offices.open', $forest))->assertRedirect(route('dashboard'));
         $this->get(route('dashboard'))->assertOk();

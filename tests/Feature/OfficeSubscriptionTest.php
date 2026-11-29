@@ -113,9 +113,9 @@ class OfficeSubscriptionTest extends TestCase
         Office::create(['name' => 'Closed shop', 'status' => 0]);
 
         $this->actingAs($this->root)->get(route('dashboard'))->assertOk()
-            ->assertSee('Total businesses')->assertSee('Active businesses')
-            ->assertSee('Employees')->assertSee('Subscription income')
-            ->assertSee('5,000.00')->assertSee('Closed shop');
+            // The Nepal Connect platform dashboard: its figures come from the records.
+            ->assertSee('class="ncdash"', false)->assertSee('NEPAL CONNECT')
+            ->assertSee('"incomeTotal":5000', false)->assertSee('Closed shop');
 
         $this->get(route('offices.index', ['state' => 'inactive']))->assertOk()
             ->assertSee('Closed shop')->assertDontSee('Ward 1');

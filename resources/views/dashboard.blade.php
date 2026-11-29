@@ -23,6 +23,10 @@
     $greeting = $hour < 12 ? __('Good Morning') : ($hour < 17 ? __('Good Afternoon') : __('Good Evening'));
 @endphp
 @section('main-content')
+@if ($platform)
+    {{-- The super admin with no office open: the Nepal Connect platform dashboard. --}}
+    @include('dashboard-platform', $platform)
+@else
 <div class="container-fluid p-0">
     <div class="lg-head">
         <div>
@@ -146,8 +150,6 @@
         </div>
 
         @include('accounts.dashboard-body')
-    @elseif ($platform)
-        @include('dashboard-platform', $platform)
     @endif
 
     @if ($showPosts)
@@ -196,4 +198,5 @@
         </div>
     @endif
 </div>
+@endif
 @endsection

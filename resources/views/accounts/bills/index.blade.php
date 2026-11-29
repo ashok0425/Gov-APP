@@ -11,7 +11,7 @@
 @endphp
 @section('main-content')
 <link href="{{ asset('admin/css/pos.css') }}?v=4" rel="stylesheet" />
-<link href="{{ asset('admin/css/bills.css') }}?v=1" rel="stylesheet" />
+<link href="{{ asset('admin/css/bills.css') }}?v=3" rel="stylesheet" />
 
 <div class="ncpos ncbill" id="ncbill">
     <section class="pos-intro">
@@ -45,7 +45,7 @@
 
         @if ($can['create'] || $can['edit'])
             <button type="button" class="begin-bill" id="beginBill" aria-expanded="false" aria-controls="billForm">
-                <span class="plus" aria-hidden="true">＋</span><span class="label" id="beginLabel"></span><span class="chev" aria-hidden="true">⌄</span>
+                <span class="plus" aria-hidden="true">+</span><span class="label" id="beginLabel"></span><span class="chev" aria-hidden="true">⌄</span>
             </button>
         @endif
 

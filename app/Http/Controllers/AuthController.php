@@ -65,6 +65,64 @@ class AuthController extends Controller
             'expiringList' => $Office::whereNotNull('expires_on')->where('expires_on', '<=', $soon)
                 ->orderBy('expires_on')->limit(8)->get(),
             'latestOffices' => $Office::withCount('users')->latest()->limit(6)->get(),
+        ] + $this->platformMore();
+    }
+
+    /**
+     * What the Nepal Connect platform dashboard adds: which service each
+     * organization takes (the institutional digital system — the website —
+     * and/or the accounting system), growth over the last six BS months,
+     * posts, organization types, and subscription income by service. All of
+     * it counted from the records; nothing estimated.
+     */
+    protected function platformMore()
+    {
+        $Office = \App\Models\Office::class;
+        $websiteModules = array_values(array_unique($Office::WEBSITE_MODULES));
+        $offices = $Office::with('type')->withCount('users')->latest()->get();
+
+        $service = function ($office) use ($websiteModules) {
+            $modules = collect($office->modules ?? []);
+            $digital = $modules->intersect($websiteModules)->isNotEmpty();
+            $accounting = $modules->diff($websiteModules)->isNotEmpty();
+
+            return $digital && $accounting ? 'both' : ($digital ? 'digital' : ($accounting ? 'accounting' : 'none'));
+        };
+        $services = $offices->mapWithKeys(fn ($o) => [$o->id => $service($o)]);
+
+        // The last six BS months, oldest first: organizations and logins added in each.
+        $growth = collect(range(5, 0))->map(function ($back) {
+            $start = \App\Support\Bs::startOfMonth(\App\Support\Bs::addMonths(today(), -$back));
+            $end = \App\Support\Bs::endOfMonth($start)->endOfDay();
+
+            return [
+                'label' => \App\Support\Bs::monthLabel($start),
+                'offices' => \App\Models\Office::whereBetween('created_at', [$start, $end])->count(),
+                'users' => User::whereBetween('created_at', [$start, $end])->count(),
+            ];
+        })->values();
+
+        $revenue = ['digital' => 0.0, 'accounting' => 0.0, 'both' => 0.0, 'none' => 0.0];
+        foreach (\App\Models\OfficeSubscription::selectRaw('office_id, SUM(amount) as total')->groupBy('office_id')->get() as $row) {
+            $revenue[$services[$row->office_id] ?? 'none'] += (float) $row->total;
+        }
+
+        $digitalIds = $services->filter(fn ($s) => in_array($s, ['digital', 'both'], true))->keys();
+        $blogs = \Illuminate\Support\Facades\Schema::hasTable('blogs');
+
+        return [
+            'serviceCounts' => collect(['digital', 'accounting', 'both', 'none'])->mapWithKeys(fn ($k) => [$k => $services->filter(fn ($s) => $s === $k)->count()])->all(),
+            'digitalUsers' => User::whereIn('office_id', $digitalIds)->count(),
+            'posts' => $blogs ? \App\Models\Blog::count() : 0,
+            'publishedPosts' => $blogs ? \App\Models\Blog::where('status', 1)->count() : 0,
+            'growth' => $growth,
+            'types' => $offices->groupBy(fn ($o) => $o->type?->name ?? __('Other'))->map->count()->sortDesc()->all(),
+            'revenueByService' => $revenue,
+            'allOffices' => $offices->map(fn ($o) => [
+                'id' => $o->id, 'name' => $o->name, 'date' => bs_date($o->created_at), 'service' => $services[$o->id],
+                'status' => (bool) $o->status, 'users' => $o->users_count, 'type' => $o->type?->name,
+                'edit' => route('offices.edit', $o), 'open' => route('offices.open', $o),
+            ])->values(),
         ];
     }
 
