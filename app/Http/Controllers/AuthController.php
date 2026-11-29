@@ -84,15 +84,18 @@ class AuthController extends Controller
     {
 
         $request->validate([
-            'email' => 'required|email',
+            'email' => 'required|string|max:255',
             'password' => 'required',
         ]);
-        if (! Auth::attempt($request->only('email', 'password'), $request->filled('remember'))) {
+        // The one box takes the email or the phone number the account was made with.
+        $login = trim($request->input('email'));
+        $field = filter_var($login, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
+        if (! Auth::attempt([$field => $login, 'password' => $request->input('password')], $request->filled('remember'))) {
             $notification = [
                 'message' => __('Invalid username or password'),
                 'alert-type' => 'error',
             ];
-            return redirect('/login')->with($notification);
+            return redirect('/login')->with($notification)->withInput($request->only('email', 'remember'));
         }
 
         if(!Auth::user()->status){

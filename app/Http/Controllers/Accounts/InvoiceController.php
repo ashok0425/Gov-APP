@@ -240,6 +240,7 @@ class InvoiceController extends Controller
     public function edit(Invoice $invoice)
     {
         $this->allow('edit');
+        $this->lockedBill($invoice);
 
         $invoice->load(['lines', 'attachments']);
 
@@ -249,6 +250,7 @@ class InvoiceController extends Controller
     public function update(Request $request, Invoice $invoice)
     {
         $this->allow('edit');
+        $this->lockedBill($invoice);
 
         $data = $this->validated($request, $invoice->type, $invoice);
 
@@ -284,6 +286,18 @@ class InvoiceController extends Controller
             'alert-type' => 'success',
             'message' => __(':number deleted', ['number' => $invoice->number]),
         ]);
+    }
+
+    /**
+     * An issued sale or purchase is changed only through a correction the
+     * owner approves (Sales / Purchases pages); the owner may still edit it here.
+     */
+    protected function lockedBill(Invoice $invoice)
+    {
+        $bill = ($invoice->type === 'income' && $invoice->kind === null) || ($invoice->type === 'expense' && $invoice->kind === 'purchase');
+        if ($bill && ! Auth::user()->can($invoice->type.':approve')) {
+            abort(403, __('An issued bill is corrected from the :page page, with the owner\'s approval.', ['page' => $invoice->type === 'income' ? __('Sales') : __('Purchases')]));
+        }
     }
 
     protected function formData(Invoice $invoice)
@@ -400,7 +414,7 @@ class InvoiceController extends Controller
 
         $lines = collect($data['lines'])->map(function ($line) use ($items) {
             $item = $items->get($line['account_item_id'] ?? null);
-            $quantity = round((float) ($line['quantity'] ?? 0), 2);
+            $quantity = round((float) ($line['quantity'] ?? 0), 3);
             $rate = round((float) ($line['rate'] ?? 0), 2);
 
             return [

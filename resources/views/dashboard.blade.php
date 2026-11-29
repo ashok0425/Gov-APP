@@ -27,7 +27,24 @@
     <div class="lg-head">
         <div>
             <h1>{{ $accounts ? __('Business dashboard') : __('Dashboard') }}</h1>
-            <div class="lg-sub">{{ $greeting }}, <b>{{ $user->name }}</b>. {{ $accounts ? __('Today\'s business, stock and money at a glance') : __('Welcome Back!') }}</div>
+            <div class="lg-sub">{{ $accounts ? __('Today\'s business, stock and money at a glance') : __('Welcome Back!') }}</div>
+            {{-- Who is signed in: name, role and the office being worked in. --}}
+            @php
+                $role = $user->isSuperAdmin() ? __('Super admin') : ($user->is_office_admin ? __('Office admin') : __('Employee'));
+                $where = \App\Models\Office::current()?->name;
+            @endphp
+            <div class="dash-user">
+                @if ($user->profile_photo_path)
+                    <img src="{{ getImage($user->profile_photo_path) }}" alt="" class="dash-user-photo">
+                @else
+                    <span class="dash-user-photo">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
+                @endif
+                <div>
+                    <div class="dash-user-greet">{{ $greeting }},</div>
+                    <div class="dash-user-name">{{ $user->name }}</div>
+                    <small class="text-muted">{{ $role }}@if ($where) · {{ $where }}@endif</small>
+                </div>
+            </div>
         </div>
         @if ($accounts)
             <div class="lg-actions">

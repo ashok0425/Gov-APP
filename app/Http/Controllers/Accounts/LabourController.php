@@ -42,11 +42,9 @@ class LabourController extends Controller
     {
         $this->allow('view');
 
-        // No minute book, no day-wise work: straight to the staff list.
-        if (! Worker::dayWorkAllowed()) {
-            return redirect()->route('accounts.labour.workers');
-        }
-
+        // One page for everything (Nepal Connect design). Without the minute
+        // book there is no day-wise work, so no attendance to mark.
+        $dayWork = Worker::dayWorkAllowed();
         $date = $this->date($request->query('date'));
         $month = Bs::startOfMonth($date);
         $monthEnd = Bs::endOfMonth($date);
@@ -92,6 +90,14 @@ class LabourController extends Controller
             'marks' => $marks,
             'sheet' => $sheet,
             'unpaid' => Worker::unpaidTotals(),
+            'dayWork' => $dayWork,
+            'staff' => Worker::with('minute')->orderByDesc('status')->orderBy('name')->get(),
+            'monthDays' => (int) Bs::startOfMonth(today())->diffInDays(Bs::endOfMonth(today())->startOfDay()) + 1,
+            'decisions' => \App\Models\Office::uses('minutes')
+                ? \App\Models\Minute::orderByDesc('date')->orderByDesc('id')->get(['id', 'number', 'title', 'date', 'summary'])
+                    ->map(fn ($m) => ['id' => $m->id, 'number' => $m->number, 'title' => $m->title, 'summary' => $m->summary,
+                        'date' => $m->date?->toDateString(), 'bs' => $m->date ? bs_date($m->date) : null])->values()
+                : null,
         ]);
     }
 
@@ -381,6 +387,8 @@ class LabourController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'phone' => 'nullable|string|max:30',
+            'address' => 'nullable|string|max:255',
+            'note' => 'nullable|string|max:4000',
             'work' => 'nullable|string|max:255',
             'pay_type' => ['nullable', Rule::in(Worker::PAY_TYPES)],
             // Day work is taken on under a minute-book decision.

@@ -142,31 +142,147 @@ class ShopAccountingTest extends TestCase
     {
         [$product, $buy, $sell] = $this->product('Oil 1L', 210, 240, 10);
 
-        // Cash sale with a discount.
-        $this->post(route('accounts.pos.store'), [
-            'lines' => [['item' => $sell->id, 'qty' => 3]], 'discount' => 20, 'payment' => 'cash',
-        ])->assertSessionHasNoErrors()->assertRedirect(route('accounts.pos.index'));
+        // Cash sale with a discount: change back, the bill shows as made at the counter.
+        $this->postJson(route('accounts.pos.store'), [
+            'lines' => [['item' => $sell->id, 'qty' => 3]], 'discount' => 20, 'method' => 'cash', 'tendered' => 1000,
+        ])->assertOk()->assertJsonPath('bill.total', 700)->assertJsonPath('bill.received', 700)->assertJsonPath('bill.change', 300);
 
         $sale = Invoice::where('type', 'income')->firstOrFail();
-        $this->assertSame([700.0, 700.0], [$sale->total, $sale->paid]);
+        $this->assertSame([700.0, 700.0, 'pos'], [$sale->total, $sale->paid, $sale->source]);
+        $this->assertSame('cash', $sale->payments()->first()->method);
         $this->assertSame(7.0, $product->fresh()->quantity);
 
         // Never more than the shelf holds.
-        $this->post(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 8]], 'payment' => 'cash'])
-            ->assertSessionHasErrors('lines');
+        $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 8]], 'method' => 'cash', 'tendered' => 5000])
+            ->assertJsonValidationErrors('lines');
 
         // Credit needs a customer, within the limit.
-        $this->post(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 1]], 'payment' => 'credit'])
-            ->assertSessionHasErrors('party_id');
+        $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 1]]])
+            ->assertJsonValidationErrors('party_id');
         $ram = Party::create(['type' => 'customer', 'name' => 'Ram', 'credit_limit' => 300, 'status' => 1]);
-        $this->post(route('accounts.pos.store'), ['party_id' => $ram->id, 'lines' => [['item' => $sell->id, 'qty' => 2]], 'payment' => 'credit'])
-            ->assertSessionHasErrors('party_id');
-        $this->post(route('accounts.pos.store'), ['party_id' => $ram->id, 'lines' => [['item' => $sell->id, 'qty' => 2]], 'payment' => 'partial', 'paid_amount' => 200])
-            ->assertSessionHasNoErrors();
+        $this->postJson(route('accounts.pos.store'), ['party_id' => $ram->id, 'lines' => [['item' => $sell->id, 'qty' => 2]]])
+            ->assertJsonValidationErrors('party_id');
+        $this->postJson(route('accounts.pos.store'), ['party_id' => $ram->id, 'lines' => [['item' => $sell->id, 'qty' => 2]], 'method' => 'cash', 'tendered' => 200])
+            ->assertOk();
         $this->assertSame(280.0, $ram->fresh()->balance);
 
         // It shows on the receivables list.
         $this->get(route('accounts.receivables.index', ['side' => 'receivable']))->assertOk()->assertSee('Ram');
+    }
+
+    public function test_pos_counter_takes_wallet_bank_and_cheque_and_holds_carts(): void
+    {
+        [$product, $buy, $sell] = $this->product('Rice 5kg', 500, 600, 20);
+        $ram = Party::create(['type' => 'customer', 'name' => 'Ram', 'status' => 1]);
+
+        // The counter page: reference font, labels and the data it needs.
+        $this->get(route('accounts.pos.index'))->assertOk()
+            ->assertSee('admin/css/pos.css', false)->assertSee('id="productGrid"', false)
+            ->assertSee('Rice 5kg')->assertSee('POS मस्यौदा अभिलेख', false)
+            // The sales records live on their own page; held orders stay here.
+            ->assertSee('id="heldPanel"', false)->assertDontSee('id="recentPanel"', false)
+            ->assertSee('href="'.route('accounts.pos.sales').'"', false)
+            ->assertDontSee('बारकोड', false);
+        $this->assertFileExists(public_path('admin/fonts/NotoSansDevanagari-Regular.ttf'));
+
+        // The office's own receiving accounts: a bank one needs its bank and four digits.
+        $this->post(route('accounts.money-accounts.store'), ['kind' => 'bank', 'name' => 'Main', 'bank_name' => 'Nabil Bank', 'account_number' => '12', 'status' => 1])
+            ->assertSessionHasErrors('account_number');
+        $this->post(route('accounts.money-accounts.store'), ['kind' => 'bank', 'name' => 'Main', 'bank_name' => 'Nabil Bank', 'account_number' => '0101 2345 6789', 'status' => 1])
+            ->assertSessionHasNoErrors();
+        $this->post(route('accounts.money-accounts.store'), ['kind' => 'wallet', 'name' => 'eSewa', 'status' => 1])->assertSessionHasNoErrors();
+        $bank = \App\Models\MoneyAccount::where('kind', 'bank')->first();
+        $wallet = \App\Models\MoneyAccount::where('kind', 'wallet')->first();
+        $this->get(route('accounts.money-accounts.index'))->assertOk()->assertSee('Nabil Bank');
+        $this->get(route('accounts.pos.index'))->assertOk()->assertSee(json_encode('Nabil Bank · Main · …6789'), false);
+
+        // A wallet payment names its wallet and books as online; more than the total is refused off cash.
+        $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 1]], 'method' => 'wallet', 'tendered' => 700, 'account_id' => $wallet->id])
+            ->assertJsonValidationErrors('tendered');
+        $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 1]], 'method' => 'wallet', 'tendered' => 600])
+            ->assertJsonValidationErrors('account_id');
+        $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 1]], 'method' => 'wallet', 'tendered' => 600, 'account_id' => $bank->id])
+            ->assertJsonValidationErrors('account_id');
+        $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 1]], 'method' => 'wallet', 'tendered' => 600, 'account_id' => $wallet->id])
+            ->assertOk()->assertJsonPath('bill.method', 'wallet')->assertJsonPath('bill.account', 'eSewa');
+        $payment = Invoice::latest('id')->first()->payments()->first();
+        $this->assertSame(['online', $wallet->id], [$payment->method, $payment->money_account_id]);
+
+        // Tax rates: a list, each for sales and/or purchases and between dates; the counter offers those in force.
+        $this->post(route('accounts.taxes.store'), ['name' => 'VAT', 'rate' => 13, 'applies_to' => 'sales', 'status' => 1])->assertSessionHasNoErrors();
+        $this->post(route('accounts.taxes.store'), ['name' => 'Old VAT', 'rate' => 10, 'applies_to' => 'both', 'valid_to' => today()->subDay()->toDateString(), 'status' => 1])->assertSessionHasNoErrors();
+        $vat = \App\Models\TaxRate::where('name', 'VAT')->first();
+        $old = \App\Models\TaxRate::where('name', 'Old VAT')->first();
+        $this->get(route('accounts.taxes.index'))->assertOk()->assertSee('Old VAT');
+        $this->get(route('accounts.pos.index'))->assertOk()->assertSee('"name":"VAT","rate":13', false)->assertDontSee('"name":"Old VAT"', false);
+        $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 1]], 'tax_rate_id' => $old->id, 'method' => 'cash', 'tendered' => 700])
+            ->assertJsonValidationErrors('tax_rate_id');
+
+        // Bank, with VAT when picked.
+        $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 1]], 'tax_rate_id' => $vat->id, 'method' => 'bank', 'tendered' => 678, 'reference' => 'TXN-1', 'account_id' => $bank->id])
+            ->assertOk()->assertJsonPath('bill.total', 678)->assertJsonPath('bill.taxName', 'VAT 13%');
+
+        // A cheque needs a customer and its number, and is not counted as received.
+        $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 1]], 'method' => 'cheque', 'tendered' => 600])
+            ->assertJsonValidationErrors('reference');
+        $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 1]], 'method' => 'cheque', 'tendered' => 600, 'reference' => 'CHQ-9', 'account_id' => $bank->id])
+            ->assertJsonValidationErrors('party_id');
+        $this->postJson(route('accounts.pos.store'), ['party_id' => $ram->id, 'lines' => [['item' => $sell->id, 'qty' => 1]], 'method' => 'cheque', 'tendered' => 600, 'reference' => 'CHQ-9', 'account_id' => $bank->id,
+            'reference_note' => 'Agreement no. 12, clause 3'])
+            ->assertOk()->assertJsonPath('bill.referenceNote', 'Agreement no. 12, clause 3')->assertJsonPath('bill.received', 0)->assertJsonPath('bill.cheque', 600);
+        $cheque = Invoice::latest('id')->first();
+        $this->assertSame([0.0, 600.0], [$cheque->paid, $cheque->due]);
+        $this->assertStringContainsString('CHQ-9', $cheque->note);
+        $this->assertSame(600.0, $ram->fresh()->balance);
+        $this->assertSame(17.0, $product->fresh()->quantity);
+
+        // Below cost: neither the price nor a discount may go under it.
+        $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 1]], 'discount' => 150, 'method' => 'cash', 'tendered' => 450])
+            ->assertJsonValidationErrors('discount');
+        $sell->update(['rate' => 450]);
+        $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 1]], 'method' => 'cash', 'tendered' => 450])
+            ->assertJsonValidationErrors('lines');
+
+        // A held order moves no stock and goes when opened.
+        $hold = $this->postJson(route('accounts.pos.holds.store'), ['party_id' => $ram->id, 'cart' => [['item' => $sell->id, 'qty' => 2]], 'discount' => 10, 'tax_rate_id' => $vat->id])
+            ->assertCreated()->json('hold');
+        $this->assertSame(17.0, $product->fresh()->quantity);
+        $this->get(route('accounts.pos.index'))->assertOk()->assertSee('"party_id":'.$ram->id, false)->assertSee('"tax_rate_id":'.$vat->id, false);
+        $this->deleteJson(route('accounts.pos.holds.destroy', $hold['id']))->assertOk();
+        $this->assertSame(0, \App\Models\PosHold::count());
+
+        // The sales records page lists the counter's bills, with no counter on it.
+        $this->get(route('accounts.pos.sales'))->assertOk()
+            ->assertSee('id="recentPanel"', false)->assertDontSee('id="heldPanel"', false)
+            ->assertSee('"reference":"CHQ-9"', false)->assertSee('href="'.route('accounts.pos.index').'"', false);
+    }
+
+    public function test_pos_sells_soonest_expiry_first_never_expired_and_in_thousandths(): void
+    {
+        [$product, $buy, $sell] = $this->product('Milk 1L', 80, 100);
+        $this->purchase($buy, 5, [], ['batch' => 'OLD', 'expiry_date' => today()->subDay()->toDateString()]);
+        $this->purchase($buy, 4, [], ['batch' => 'LATE', 'expiry_date' => today()->addDays(20)->toDateString()]);
+        $this->purchase($buy, 3, [], ['batch' => 'SOON', 'expiry_date' => today()->addDays(5)->toDateString()]);
+        $this->assertSame(12.0, $product->fresh()->quantity);
+
+        // The expired batch is held back: 7 can be sold, not 12.
+        $this->get(route('accounts.pos.index'))->assertOk()->assertSee('"stock":7,"expired":5', false);
+        $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 8]], 'method' => 'cash', 'tendered' => 800])
+            ->assertJsonValidationErrors('lines');
+
+        // Soonest expiry first, one bill line per batch.
+        $bill = $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 4.5]], 'method' => 'cash', 'tendered' => 450])
+            ->assertOk()->json('bill');
+        $this->assertSame([['SOON', 3], ['LATE', 1.5]], collect($bill['items'])->map(fn ($i) => [$i['batch'], $i['qty']])->all());
+        $this->assertSame(7.5, $product->fresh()->quantity);
+
+        // What is left on hand follows the batches sold: LATE 2.5 and the expired OLD 5.
+        $left = Office::within($this->office, fn () => Stock::batches()[$product->id])->mapWithKeys(fn ($b) => [$b['batch'] => $b['quantity']])->all();
+        $this->assertEquals(['LATE' => 2.5, 'OLD' => 5], $left);
+
+        // Thousandths of a unit.
+        $this->postJson(route('accounts.pos.store'), ['lines' => [['item' => $sell->id, 'qty' => 0.125]], 'method' => 'cash', 'tendered' => 100])->assertOk();
+        $this->assertSame(7.375, $product->fresh()->quantity);
     }
 
     public function test_returns_move_stock_and_balances(): void

@@ -33,7 +33,7 @@ class Worker extends Model
     /** No one is owed for more months than this in one go. */
     protected const MAX_MONTHS = 240;
 
-    protected $fillable = ['name', 'phone', 'work', 'pay_type', 'minute_id', 'rate', 'joined_on', 'weekly_off', 'leave_allowance', 'leave_period', 'status'];
+    protected $fillable = ['name', 'phone', 'address', 'note', 'work', 'pay_type', 'minute_id', 'rate', 'joined_on', 'weekly_off', 'leave_allowance', 'leave_period', 'status'];
 
     protected $casts = [
         'rate' => 'float',

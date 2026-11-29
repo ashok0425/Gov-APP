@@ -34,10 +34,11 @@ class Invoice extends Model
     protected $fillable = [
         'type', 'kind', 'sequence', 'number', 'bill_number', 'party_id', 'minute_id', 'date', 'due_date',
         'subtotal', 'discount', 'tax_percent', 'tax_amount', 'total', 'paid',
-        'note', 'created_by',
+        'note', 'created_by', 'source', 'pos',
     ];
 
     protected $casts = [
+        'pos' => 'array',
         'date' => 'date',
         'due_date' => 'date',
         'subtotal' => 'float',
@@ -96,7 +97,7 @@ class Invoice extends Model
                     'stock_product_id' => $productId,
                     'invoice_id' => $this->id,
                     'date' => $this->date,
-                    'quantity' => $sign * round($group->sum('quantity'), 2),
+                    'quantity' => $sign * round($group->sum('quantity'), 3),
                     'note' => trim(self::kindLabel($this->type, $this->kind).' '.$this->number.($this->party ? ' — '.$this->party->name : '')),
                     'minute_id' => $this->minute_id,
                     'created_by' => $this->created_by,

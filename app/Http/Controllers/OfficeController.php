@@ -54,6 +54,8 @@ class OfficeController extends Controller
         'edit' => 'Edit',
         'delete' => 'Delete',
         'settings' => 'Settings',
+        // The owner's say on correcting an issued sales or purchase bill.
+        'approve' => 'Approve corrections',
     ];
 
     /**

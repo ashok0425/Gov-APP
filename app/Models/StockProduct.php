@@ -40,7 +40,7 @@ class StockProduct extends Model
     /** Re-adds the moves. */
     public function refreshQuantity()
     {
-        $this->quantity = round($this->moves()->sum('quantity'), 2);
+        $this->quantity = round($this->moves()->sum('quantity'), 3);
         $this->save();
 
         return $this;

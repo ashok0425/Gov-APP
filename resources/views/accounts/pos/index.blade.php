@@ -1,222 +1,788 @@
 @extends('layout.master')
-@php
-    $goods = $items->map(fn ($item) => [
-        'id' => $item->id,
-        'name' => $item->name,
-        'sku' => $item->stockProduct?->sku,
-        'category' => $item->account_category_id,
-        'categoryName' => $item->category?->name,
-        'price' => (float) $item->rate,
-        'unit' => $item->unit ?: $item->stockProduct?->unit,
-        'stock' => $item->stockProduct ? (float) $item->stockProduct->quantity : null,
-    ])->values();
-@endphp
+{{--
+    The POS counter, built to match the Nepal Connect reference design: same
+    font (Noto Sans Devanagari), layout, Nepali / English labels and counter
+    rules. Prices, stock and the bill itself are checked again on the server.
+--}}
 @section('main-content')
-<div class="container-fluid p-0">
-    <div class="lg-head">
+<link href="{{ asset('admin/css/pos.css') }}?v=4" rel="stylesheet" />
+
+<div class="ncpos" id="ncpos">
+    <section class="pos-intro">
         <div>
-            <h1>{{ __('POS / Sales bill') }}</h1>
-            <div class="lg-sub">{{ __('Pick goods, set the quantity and make the bill') }}</div>
+            <h1 id="posTitle"></h1>
+            <p id="posHint"></p>
+            <div class="pos-intro-date"><span id="posToday"></span><button type="button" id="posCalendar"></button></div>
         </div>
-        <div class="lg-actions">
-            @if ($last)
-                <a href="{{ route('accounts.invoices.print', $last) }}" target="_blank" class="btn btn-outline-primary"><i class="fas fa-print"></i> {{ __('Print :number', ['number' => $last->number]) }}</a>
-            @endif
-            <button type="button" class="btn btn-outline-secondary" id="posClear">{{ __('Clear cart') }}</button>
+        <div class="top-actions">
+            <span class="mode-tag" id="modeTag"></span>
+            <select id="language" aria-label="Language" data-no-search>
+                <option value="ne">नेपाली</option>
+                <option value="en">English</option>
+            </select>
         </div>
+    </section>
+
+    <div class="workspace" id="counterWorkspace" @if ($mode === 'sales') hidden @endif>
+        <div class="pos-mobile-segments">
+            <button type="button" id="mobileProductsTop" aria-pressed="true"></button>
+            <button type="button" id="mobileOrderTop" aria-pressed="false"></button>
+        </div>
+        <section class="catalogue" id="cataloguePanel">
+            <div class="search-area">
+                <div class="search-box">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg>
+                    <input type="search" id="productSearch" autocomplete="off">
+                </div>
+            </div>
+            <nav class="categories" id="categories"></nav>
+            <div class="grid-heading"><h2 id="itemsTitle"></h2><span id="productCount"></span></div>
+            <div class="product-grid" id="productGrid"></div>
+            <div class="pager" id="pager"></div>
+        </section>
+
+        <aside class="cart-panel" id="cartPanel">
+            <div class="cart-header">
+                <div><h2 id="cartTitle"></h2><p id="cartSubtitle"></p></div>
+                <button type="button" class="icon-button" id="clearCart"></button>
+            </div>
+            <div class="customer-area">
+                <label for="posCustomerSearch" id="customerLabel"></label>
+                <div class="pos-customer-picker" id="customerPicker">
+                    <input id="posCustomerSearch" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="posCustomerChoices" aria-expanded="false">
+                    <span class="pos-customer-chevron">⌄</span>
+                    <div id="posCustomerChoices" class="pos-customer-list" role="listbox" hidden></div>
+                </div>
+            </div>
+            <div class="cart-items" id="cartItems"></div>
+            <div class="cart-controls">
+                <div class="control-row">
+                    <div><label for="discount" id="discountLabel"></label><input id="discount" type="number" min="0" step="0.01" value="0"></div>
+                    <div><label for="tax" id="taxLabel"></label><select id="tax" data-no-search></select></div>
+                </div>
+            </div>
+            <div class="summary">
+                <div class="summary-row"><span id="subtotalLabel"></span><strong id="subtotal"></strong></div>
+                <div class="summary-row"><span id="taxAmountLabel"></span><strong id="taxAmount"></strong></div>
+                <div class="grand-total"><span id="totalLabel"></span><strong id="total"></strong></div>
+            </div>
+            <div class="payment">
+                <div class="control-row">
+                    <div><label id="methodLabel" for="method"></label><select id="method" data-no-search></select></div>
+                    <div>
+                        <label id="tenderLabel" for="tender"></label>
+                        <input id="tender" type="number" min="0" step="0.01" placeholder="0.00">
+                        <button type="button" id="fillTotal">पूरा रकम / Exact</button>
+                    </div>
+                </div>
+                <div id="accountWrap" hidden><label for="account" id="accountLabel"></label><select id="account" data-no-search></select></div>
+                <div id="referenceWrap" hidden style="margin-top:10px"><label for="reference" id="referenceLabel"></label><input id="reference" maxlength="100"></div>
+                <div class="payment-result" id="paymentResult"></div>
+            </div>
+            <details class="nc-reference-fields" id="posRefs">
+                <summary id="refsTitle"></summary>
+                <div class="nc-ref-grid">
+                    @if ($decisions !== null)
+                        <div class="nc-ref-field">
+                            <label for="refDecisionPicker" id="refDecisionLabel"></label>
+                            <div class="nc-ref-row">
+                                <button type="button" class="nc-ref-select" id="refDecisionPicker" aria-haspopup="dialog"></button>
+                                <button type="button" class="nc-ref-view-button" id="refDecisionView"></button>
+                            </div>
+                        </div>
+                    @endif
+                    <div class="nc-ref-field">
+                        <label for="refNote" id="refNoteLabel"></label>
+                        <textarea id="refNote" maxlength="4000" rows="3"></textarea>
+                    </div>
+                    <p class="nc-ref-linked" id="refLinked"></p>
+                </div>
+            </details>
+            <div class="cart-actions">
+                <button type="button" id="holdCart"></button>
+                <button type="button" id="previewCart"></button>
+                <button type="button" class="primary checkout" id="checkout"></button>
+            </div>
+            <div class="cart-foot" id="cartFoot"></div>
+        </aside>
+        <p id="notice" class="notice" hidden role="status"></p>
     </div>
 
-    <form method="POST" action="{{ route('accounts.pos.store') }}" id="posForm">
-        @csrf
-        <div class="pos-layout">
-            <div class="lg-card">
-                <div class="lg-toolbar">
-                    <input type="search" class="form-control" id="posSearch" aria-label="{{ __('Search goods') }}" style="max-width:300px">
-                    {{-- Goods kept in stock by default; fees and services only when asked for. --}}
-                    <label class="mb-0 small text-muted" id="posServicesBox"><input type="checkbox" id="posServices"> {{ __('Services & fees') }}</label>
-                    <select class="form-control" id="posCategory" aria-label="{{ __('Category') }}">
-                        <option value="">{{ __('All categories') }}</option>
-                        @foreach ($categories as $category)
-                            <option value="{{ $category->id }}">{{ $category->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="pos-grid" id="posGrid"></div>
-            </div>
+    <div class="bottom-panels">
+        @if ($mode === 'counter')
+            {{-- Held orders stay with the counter; the sales records have a page of their own. --}}
+            <button type="button" class="nc-archive-toggle" data-fold="heldPanel" aria-controls="heldPanel" aria-expanded="false"><span class="nc-fold-label"></span><span class="nc-fold-arrow" aria-hidden="true"></span></button>
+            <section class="panel" id="heldPanel" hidden data-kind="holds"></section>
+            <a class="nc-archive-toggle" href="{{ route('accounts.pos.sales') }}" id="salesLink"><span class="nc-fold-label"></span><span class="nc-fold-arrow" aria-hidden="true">→</span></a>
+        @else
+            <a class="nc-archive-toggle" href="{{ route('accounts.pos.index') }}" id="counterLink"><span class="nc-fold-label"></span><span class="nc-fold-arrow" aria-hidden="true">←</span></a>
+            <section class="panel" id="recentPanel" data-kind="sales"></section>
+        @endif
+    </div>
 
-            <div class="lg-card">
-                <h3 class="lg-title">{{ __('Bill / cart') }}</h3>
-                @if ($errors->any())
-                    <div class="alert alert-danger py-2">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>
-                @endif
-                <div class="mb-2">
-                    <label class="form-label">{{ __('Customer') }}</label>
-                    <select name="party_id" class="form-control" data-party-select="customer">
-                        <option value="">{{ __('Cash customer') }}</option>
-                        @foreach ($customers as $customer)
-                            <option value="{{ $customer->id }}" @selected(old('party_id') == $customer->id)>{{ $customer->name }}{{ $customer->phone ? ' - '.$customer->phone : '' }}</option>
-                        @endforeach
-                    </select>
-                    @can('customers:create')
-                        <small><a href="#" data-party-modal="customer"><i class="fas fa-plus"></i> {{ __('Add customer') }}</a></small>
-                    @endcan
-                </div>
-                <div id="posCart" class="my-2"></div>
-                <div id="posInputs"></div>
-                <div class="mb-2">
-                    <label class="form-label">{{ __('Discount') }} ({{ $settings->currency }})</label>
-                    <input type="number" step="0.01" min="0" name="discount" id="posDiscount" class="form-control" value="{{ old('discount', 0) }}">
-                </div>
-                <div class="mb-2">
-                    <label class="form-label">{{ __('Payment') }}</label>
-                    <select name="payment" id="posPayment" class="form-control">
-                        <option value="cash">{{ __('Cash') }}</option>
-                        <option value="online">{{ __('Bank / QR') }}</option>
-                        <option value="credit">{{ __('Credit') }}</option>
-                        <option value="partial">{{ __('Part payment') }}</option>
-                    </select>
-                </div>
-                <div class="row d-none" id="posPartial">
-                    <div class="col-6 mb-2">
-                        <label class="form-label">{{ __('Paid now') }}</label>
-                        <input type="number" step="0.01" min="0" name="paid_amount" class="form-control" value="{{ old('paid_amount') }}">
-                    </div>
-                    <div class="col-6 mb-2">
-                        <label class="form-label">{{ __('Method') }}</label>
-                        <select name="method" class="form-control">
-                            <option value="cash">{{ __('Cash') }}</option>
-                            <option value="online">{{ __('Bank / QR') }}</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="lg-totalrow"><span>{{ __('Subtotal') }}</span><b id="posSubtotal">0.00</b></div>
-                <div class="lg-totalrow"><span>{{ __('Discount') }}</span><b id="posDiscountView">0.00</b></div>
-                @if ($settings->default_tax_percent > 0)
-                    <div class="lg-totalrow"><span>{{ __('Tax / VAT') }} {{ $settings->default_tax_percent + 0 }}%</span><b id="posTax">0.00</b></div>
-                @endif
-                <div class="lg-totalrow big"><span>{{ __('To pay') }}</span><span>{{ $settings->currency }} <span id="posTotal">0.00</span></span></div>
-                <button type="submit" class="btn btn-primary btn-block mt-3" id="posSubmit">{{ __('Post sale') }}</button>
-            </div>
-        </div>
-    </form>
-
-    <div class="lg-notice">{{ __('Posting a sale takes the goods out of stock and adds the bill to sales. Credit sales go to the customer\'s balance.') }}</div>
+    <div class="mobile-cart" hidden>
+        <div><small id="mobileCount"></small><strong id="mobileTotal"></strong></div>
+        <button type="button" class="primary" id="goCart"></button>
+    </div>
 </div>
 
-@can('customers:create')
-    @include('accounts.partials.party-modal')
-@endcan
+<dialog id="receiptDialog" class="ncpos-dlg">
+    <div class="receipt" id="receipt"></div>
+    <div class="dialog-actions">
+        <button type="button" id="receiptClose"></button>
+        <button type="button" class="primary" id="receiptPrint"></button>
+    </div>
+</dialog>
+<dialog id="confirmDialog" class="ncpos-dlg">
+    <h2 id="confirmTitle"></h2>
+    <p id="confirmText"></p>
+    <div class="dialog-actions">
+        <button type="button" id="confirmCancel"></button>
+        <button type="button" class="primary" id="confirmAccept"></button>
+    </div>
+</dialog>
+<dialog id="posArchivePreview" class="ncpos-dlg"></dialog>
+<dialog id="refPicker" class="ncpos-dlg nc-reference-picker">
+    <h2 id="refPickerTitle"></h2>
+    <input type="search" id="refPickerSearch" autocomplete="off">
+    <p class="nc-ref-count" id="refPickerCount"></p>
+    <div class="nc-ref-list" id="refPickerList"></div>
+    <div class="nc-ref-picker-footer"><button type="button" id="refPickerClose"></button></div>
+</dialog>
+<dialog id="refView" class="ncpos-dlg nc-reference-view">
+    <h3 id="refViewTitle"></h3>
+    <p id="refViewText"></p>
+    <div class="dialog-actions"><button type="button" id="refViewClose"></button></div>
+</dialog>
 @endsection
 
 @push('scripts')
+<script src="{{ asset('admin/js/nc-search.js') }}?v=1"></script>
 <script>
 (function () {
-    var goods = @json($goods);
-    // The counter sells products; fees and services only when ticked.
-    var hasStock = goods.some(function (g) { return g.stock !== null; });
-    var taxPercent = {{ (float) $settings->default_tax_percent }};
-    var text = {
-        stock: @json(__('Stock')),
-        none: @json(__('No goods found')),
-        noProducts: @json(__('No products yet.')) + ' <a href="' + @json(\Illuminate\Support\Facades\Route::has('accounts.products.index') && \App\Models\Office::uses('inventory') ? route('accounts.products.index') : route('accounts.items.index', ['type' => 'income'])) + '">' + @json(__('Add products')) + '</a> ' + @json(__('or tick Services & fees.')),
-        empty: @json(__('Picked goods show here')),
-        noStock: @json(__('Out of stock')),
-        tooMany: @json(__('Not more than the stock on hand')),
-        pick: @json(__('Pick goods first'))
-    };
-    var cart = [];
-    var grid = document.getElementById('posGrid');
-    var box = document.getElementById('posCart');
-    var inputs = document.getElementById('posInputs');
+'use strict';
+const DATA = {
+    products: @json($products),
+    customers: @json($customers),
+    accounts: @json($accounts),
+    taxes: @json($taxes),
+    mode: @json($mode),
+    // One language for the whole app: the one picked in the top bar (or here).
+    lang: @json(str_starts_with(app()->getLocale(), 'ne') ? 'ne' : 'en'),
+    localeUrl: @json(url('locale')),
+    decisions: @json($decisions),
+    holds: @json($holds),
+    sales: @json($sales),
+    shop: @json($settings->business_name ?: config('app.name')),
+    routes: {
+        store: @json(route('accounts.pos.store')),
+        hold: @json(route('accounts.pos.holds.store')),
+        release: @json(url('accounts/pos/holds')),
+    },
+    csrf: @json(csrf_token()),
+};
 
-    function fmt(n) { return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-    function esc(s) { return jQuery('<div>').text(s == null ? '' : s).html(); }
-    function find(id) { return goods.find(function (g) { return g.id === id; }); }
+const NCSearch = window.NCSearch;
 
-    function renderGoods() {
-        var q = document.getElementById('posSearch').value.toLowerCase();
-        var cat = document.getElementById('posCategory').value;
-        var services = document.getElementById('posServices').checked;
-        var list = goods.filter(function (g) {
-            return (services || g.stock !== null) && (!q || g.name.toLowerCase().indexOf(q) > -1 || (g.sku || '').toLowerCase().indexOf(q) > -1)
-                && (!cat || String(g.category) === cat);
+const $ = id => document.getElementById(id);
+let lang = DATA.lang, cart = [], category = '', page = 0, busy = false, confirmResolve = null, noticeTimer = null, lastBill = null;
+let section = 'counter', mobilePane = 'products';
+const t = (n, e) => lang === 'en' ? e : n,
+    esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+    money = n => Number(n || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2}),
+    round = n => Math.round((n + Number.EPSILON) * 100) / 100,
+    qround = n => Math.round(n * 1000) / 1000,
+    key = v => String(v || '').normalize('NFC').toLowerCase().trim();
+
+// Dialogs sit straight under <body> so the receipt prints on its own.
+for (const id of ['receiptDialog', 'confirmDialog', 'posArchivePreview', 'refPicker', 'refView']) document.body.append($(id));
+
+function products() { return DATA.products; }
+function customers() { return DATA.customers; }
+function holds() { return DATA.holds; }
+function sales() { return DATA.sales; }
+function taxes() { return DATA.taxes; }
+function find(id) { return products().find(p => String(p.id) === String(id)); }
+function customer(id) { return customers().find(c => String(c.id) === String(id)); }
+function available(p) { return p.stock === null ? Infinity : Math.max(0, Number(p.stock || 0)); }
+function categoryName(id) { return products().find(p => String(p.category) === String(id))?.categoryName || t('अन्य', 'Other'); }
+function today() { return new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date()); }
+function methodLabel(m) { return ({cash: t('नगद', 'Cash'), bank: t('बैंक', 'Bank'), wallet: t('वालेट', 'Wallet'), online: t('वालेट', 'Wallet'), cheque: t('चेक', 'Cheque'), credit: t('उधारो', 'Credit'), other: t('अन्य', 'Other')})[m] || m || '—'; }
+
+function notify(s, bad = false) {
+    clearTimeout(noticeTimer);
+    const n = $('notice');
+    n.hidden = false; n.className = 'notice' + (bad ? ' bad' : ''); n.textContent = (bad ? '! ' : '✓ ') + s;
+    n.setAttribute('role', bad ? 'alert' : 'status');
+    noticeTimer = setTimeout(() => n.hidden = true, bad ? 8000 : 6000);
+}
+
+async function send(url, method, body) {
+    const res = await fetch(url, {method, headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': DATA.csrf, 'X-Requested-With': 'XMLHttpRequest'}, body: body ? JSON.stringify(body) : undefined});
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        const first = json.errors ? Object.values(json.errors)[0]?.[0] : null;
+        throw Error(first || json.message || t('सुरक्षित गर्न सकिएन।', 'Could not save.'));
+    }
+    return json;
+}
+
+function rank(p, q) { return NCSearch.rank([p.name, p.code, p.barcode, p.categoryName], q); }
+function matched() {
+    const q = key($('productSearch').value);
+    return products().filter(p => !category || String(p.category) === category)
+        .map(p => ({p, rank: rank(p, q)})).filter(x => Number.isFinite(x.rank))
+        .sort((a, b) => a.rank - b.rank || String(a.p.name).localeCompare(String(b.p.name))).map(x => x.p);
+}
+
+function totals() {
+    const subtotal = round(cart.reduce((n, l) => n + round(l.qty * l.rate), 0)),
+        discount = Number($('discount').value || 0),
+        tax = taxes().find(x => String(x.id) === $('tax').value),
+        taxAmount = round(Math.max(0, subtotal - discount) * Number(tax?.rate || 0) / 100),
+        total = round(Math.max(0, subtotal - discount) + taxAmount),
+        tender = Number($('tender').value || 0),
+        method = $('method').value,
+        posted = method === 'cheque' ? 0 : Math.min(total, Math.max(0, tender)),
+        pending = method === 'cheque' ? Math.min(total, Math.max(0, tender)) : 0;
+    return {subtotal, discount, tax: taxAmount, taxConfig: tax || null, total, tender, received: round(posted), pending: round(pending),
+        change: method === 'cash' ? Math.max(0, round(tender - total)) : 0, balance: round(total - posted)};
+}
+
+function add(id) {
+    try {
+        const p = find(id);
+        if (!p) throw Error(t('यो सामान बिक्रीमा उपलब्ध छैन।', 'Product is unavailable.'));
+        if (available(p) <= 0) throw Error(t('यो सामानको बिक्रीयोग्य स्टक सकिएको छ: ', 'This product is out of saleable stock: ') + p.name);
+        const price = Number(p.price || 0);
+        if (!(price > 0)) throw Error(t('पहिले प्रोडक्टमा बिक्रीदर तोक्नुहोस्: ', 'Set the selling price in Products first: ') + p.name);
+        if (p.cost !== null && price < Number(p.cost || 0)) throw Error(t('लागतभन्दा कम दरमा बिक्री गर्न आधिकारिक व्यक्तिको स्वीकृति चाहिन्छ।', 'Below-cost sales need owner approval.'));
+        const old = cart.find(l => l.id === p.id), quantity = old ? qround(old.qty + 1) : 1;
+        if (quantity > available(p)) throw Error(t('बिक्रीयोग्य स्टक पर्याप्त छैन।', 'Insufficient saleable stock.'));
+        if (old) old.qty = quantity; else cart.push({id: p.id, code: p.code, name: p.name, unit: p.unit, qty: 1, rate: price});
+        paintCart(); paintProducts();
+    } catch (e) { notify(e.message, true); }
+}
+
+function changeQty(id, n) {
+    try {
+        const p = find(id), l = cart.find(l => String(l.id) === String(id));
+        if (!l || !p) return;
+        if (!Number.isFinite(n) || n <= 0 || Math.abs(n * 1000 - Math.round(n * 1000)) > .000001) throw Error(t('परिमाण शून्यभन्दा बढी, तीन दशमलवसम्म राख्नुहोस्।', 'Enter a positive quantity, at most three decimals.'));
+        if (n > available(p)) throw Error(t('उपलब्ध स्टकभन्दा बढी छ।', 'Quantity exceeds stock.'));
+        l.qty = qround(n); paintCart();
+    } catch (e) { notify(e.message, true); paintCart(); }
+}
+
+function paintProducts() {
+    const rows = matched(), size = 12, max = Math.max(0, Math.ceil(rows.length / size) - 1);
+    page = Math.min(page, max);
+    $('productCount').textContent = rows.length + ' ' + t('सामान', 'products');
+    $('productGrid').innerHTML = rows.length ? rows.slice(page * size, (page + 1) * size).map(p => {
+        const stock = available(p), price = Number(p.price || 0), disabled = stock <= 0 || price <= 0;
+        return '<button type="button" class="product" data-add="' + esc(p.id) + '" aria-disabled="' + String(disabled) + '"><div class="product-top"><span class="product-icon">' + esc(Array.from(p.name || 'P')[0]) + '</span><span class="stock-pill ' + (disabled ? 'empty' : '') + '">'
+            + (price <= 0 ? t('दर छैन', 'No price') : stock === Infinity ? t('उपलब्ध', 'Available') : stock <= 0 ? t('स्टक सकियो', 'Out of stock') : stock + ' ' + esc(p.unit || ''))
+            + '</span></div><h3>' + esc(p.name) + '</h3><span class="product-code">' + esc(p.code) + '</span><div class="product-bottom"><span class="product-price">' + (price > 0 ? 'रु. ' + money(price) : '—') + (p.unit ? ' <small>/ ' + esc(p.unit) + '</small>' : '') + '</span><span class="plus">＋</span></div></button>';
+    }).join('') : '<div class="empty-state"><div><span style="font-size:35px;color:#bc8498">▦</span><strong>' + t('सामान भेटिएन', 'No products found') + '</strong><p>' + t('खोजी बदल्नुहोस् वा प्रोडक्टमा सामान र बिक्रीदर दर्ता गर्नुहोस्। ', 'Change the search or register products and prices.') + '</p></div></div>';
+    $('pager').replaceChildren();
+    if (rows.length > size) for (const [delta, n, e] of [[-1, 'अघिल्लो', 'Previous'], [1, 'अर्को', 'Next']]) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = t(n, e); b.disabled = delta < 0 ? page === 0 : page === max;
+        b.onclick = () => { page += delta; paintProducts(); };
+        $('pager').append(b);
+    }
+}
+
+function paintCart() {
+    const v = totals();
+    $('cartItems').innerHTML = cart.length ? cart.map(l => '<article class="cart-item"><div class="cart-item-head"><div><strong>' + esc(l.name) + '</strong><small>' + esc(l.code) + ' · रु. ' + money(l.rate) + (l.unit ? ' / ' + esc(l.unit) : '') + '</small></div><button type="button" class="remove-item" data-remove="' + esc(l.id) + '" aria-label="Remove">×</button></div><div class="cart-item-bottom"><div class="quantity"><button type="button" data-minus="' + esc(l.id) + '">−</button><input type="number" data-qty="' + esc(l.id) + '" min="0.001" step="0.001" value="' + l.qty + '" aria-label="' + esc(l.name) + ' quantity"><button type="button" data-plus="' + esc(l.id) + '">＋</button></div><span class="line-amount">' + money(round(l.qty * l.rate)) + '</span></div></article>').join('')
+        : '<div class="cart-empty">' + t('कार्ट खाली छ।<br>बायाँबाट सामान छान्नुहोस्।', 'Your cart is empty.<br>Select a product to begin.') + '</div>';
+    $('cartSubtitle').textContent = cart.length + ' ' + t('प्रकारका सामान', 'product lines');
+    $('subtotal').textContent = money(v.subtotal);
+    $('taxAmount').textContent = money(v.tax);
+    $('total').textContent = 'रु. ' + money(v.total);
+    $('mobileTotal').textContent = 'रु. ' + money(v.total);
+    $('mobileCount').textContent = cart.length + ' ' + t('सामान कार्टमा', 'items in cart');
+    $('paymentResult').className = 'payment-result' + (v.balance > 0 ? ' due' : '');
+    $('paymentResult').textContent = v.change > 0 ? t('फिर्ता दिनुपर्ने: रु. ', 'Change: Rs. ') + money(v.change)
+        : v.pending > 0 ? t('चेक साटिन बाँकी: रु. ', 'Cheque pending: Rs. ') + money(v.pending)
+        : v.balance > 0 ? t('लिन बाँकी: रु. ', 'Receivable: Rs. ') + money(v.balance) : t('पूरा रकम प्राप्त', 'Paid in full');
+    $('checkout').disabled = !cart.length || busy;
+    $('previewCart').disabled = !cart.length;
+    $('holdCart').disabled = !cart.length;
+    syncCustomer();
+    layout();
+}
+
+function syncAccounts() {
+    const method = $('method').value, need = ['bank', 'wallet', 'cheque'].includes(method);
+    $('accountWrap').hidden = !need; $('referenceWrap').hidden = !need;
+    const old = $('account').value, list = DATA.accounts.filter(a => a.kind === (method === 'wallet' ? 'wallet' : 'bank'));
+    $('account').replaceChildren(new Option(t('खाता छान्नुहोस्', 'Select account'), ''));
+    for (const a of list) $('account').add(new Option(a.name, String(a.id)));
+    $('account').value = list.some(a => String(a.id) === old) ? old : '';
+    paintCart();
+}
+
+function render() {
+    try {
+        document.documentElement.lang = lang === 'en' ? 'en' : 'ne';
+        $('language').value = lang;
+        $('modeTag').textContent = t('बिक्री काउन्टर', 'Sales counter');
+        paintIntro();
+        $('productSearch').placeholder = t('सामानको नाम वा कोड खोज्नुहोस्', 'Search products by name or code');
+        $('itemsTitle').textContent = t('सामान छान्नुहोस्', 'Choose products');
+        const cats = [...new Set(products().map(p => String(p.category ?? '')).filter(Boolean))];
+        $('categories').innerHTML = [['', t('सबै सामान', 'All products')], ...cats.map(c => [c, categoryName(c)])].map(([v, n]) => '<button type="button" data-category="' + esc(v) + '" aria-pressed="' + (category === v) + '">' + esc(n) + '</button>').join('');
+        $('cartTitle').textContent = t('बिक्री कार्ट', 'Current order');
+        $('clearCart').textContent = t('खाली', 'Clear');
+        $('customerLabel').textContent = t('ग्राहक — नगदमा नाम ऐच्छिक', 'Customer — optional for paid cash sales');
+        $('discountLabel').textContent = t('छुट रकम', 'Discount amount');
+        $('taxLabel').textContent = t('स्वीकृत कर सेटिङ', 'Approved tax setting');
+        const tax = $('tax').value;
+        $('tax').replaceChildren(new Option(t('कर छैन', 'No tax'), ''));
+        for (const tx of taxes()) $('tax').add(new Option(tx.name + ' ' + tx.rate + '%', String(tx.id)));
+        $('tax').value = tax;
+        $('subtotalLabel').textContent = t('उपजम्मा', 'Subtotal');
+        $('taxAmountLabel').textContent = t('कर', 'Tax');
+        $('totalLabel').textContent = t('कुल रकम', 'Total amount');
+        $('methodLabel').textContent = t('भुक्तानी माध्यम', 'Payment method');
+        const method = $('method').value;
+        $('method').innerHTML = [['', t('छान्नुहोस्', 'Select')], ['cash', t('नगद', 'Cash')], ['bank', t('बैंक', 'Bank')], ['wallet', t('वालेट', 'Wallet')], ['cheque', t('चेक', 'Cheque')]].map(([v, n]) => '<option value="' + v + '">' + n + '</option>').join('');
+        $('method').value = method;
+        $('tenderLabel').textContent = t('अहिले प्राप्त रकम', 'Tendered / received');
+        $('accountLabel').textContent = t('रकम प्राप्त हुने आफ्नो खाता', 'Your receiving account');
+        $('referenceLabel').textContent = t('सन्दर्भ / चेक नम्बर', 'Reference / cheque no.');
+        paintReferences();
+        $('holdCart').textContent = t('मस्यौदा', 'Hold order');
+        $('previewCart').textContent = t('प्रिभ्यु', 'Preview');
+        $('checkout').textContent = t('बिक्री जारी गर्नुहोस् →', 'Complete sale →');
+        $('cartFoot').textContent = t('प्रिभ्यु/मस्यौदाले स्टक र रकम बदल्दैन।', 'Preview and held orders do not change stock or money.');
+        $('goCart').textContent = t('कार्ट हेर्नुहोस्', 'View cart');
+        paintProducts(); syncAccounts(); paintRecent();
+    } catch (e) { notify(e.message, true); }
+}
+
+/* Title, hint and today's date, AD or BS. */
+let showBS = false;
+function paintIntro() {
+    const en = lang === 'en', now = new Date(), ad = today(),
+        parts = new Intl.DateTimeFormat(en ? 'en-US' : 'ne-NP', {timeZone: 'Asia/Kathmandu', year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'}).formatToParts(now),
+        get = k => parts.find(x => x.type === k)?.value || '',
+        convert = x => en ? String(x) : String(x).replace(/[0-9]/g, n => '०१२३४५६७८९'[n]),
+        monthsNe = ['बैशाख','जेठ','असार','साउन','भदौ','असोज','कार्तिक','मंसिर','पुस','माघ','फागुन','चैत'],
+        monthsEn = ['Baisakh','Jestha','Ashadh','Shrawan','Bhadra','Ashwin','Kartik','Mangsir','Poush','Magh','Falgun','Chaitra'];
+    let bd = '';
+    if (showBS && window.NepaliFunctions) { try { bd = NepaliFunctions.AD2BS(ad, 'YYYY-MM-DD', 'YYYY-MM-DD'); } catch (e) { bd = ''; } }
+    $('posTitle').textContent = DATA.mode === 'sales' ? t('POS बिक्री अभिलेख', 'POS sales records') : t('पीओएस', 'POS');
+    $('posHint').textContent = DATA.mode === 'sales'
+        ? t('काउन्टरबाट जारी भएका बिल: खोज्नुहोस्, फिल्टर गर्नुहोस्, CSV निकाल्नुहोस् वा बिल हेर्नुहोस्।', 'Bills issued at the counter: search, filter, export CSV or view a receipt.')
+        : t('सामान छान्नुहोस्, भुक्तानी लिनुहोस् र बिल निकाल्नुहोस्।', 'Choose products, take payment and issue a receipt.');
+    $('posToday').textContent = (en ? 'Today · ' : 'आज · ') + (bd ? (() => { const [y, mo, da] = bd.split('-').map(Number); return convert(y) + ' – ' + (en ? monthsEn : monthsNe)[mo - 1] + ' – ' + convert(da); })() : get('year') + ' – ' + get('month') + ' – ' + get('day')) + ' – ' + get('weekday');
+    $('posCalendar').textContent = bd ? (en ? 'BS' : 'वि.सं.') : (en ? 'AD' : 'ई.सं.');
+    $('posCalendar').setAttribute('aria-label', en ? 'Switch AD / BS date' : 'मिति ई.सं. / वि.सं. बदल्नुहोस्');
+}
+$('posCalendar').onclick = () => { showBS = !showBS; paintIntro(); };
+
+function validateSale() {
+    const v = totals();
+    if (!cart.length) throw Error(t('कार्टमा सामान थप्नुहोस्।', 'Add a product first.'));
+    if (!Number.isFinite(v.discount) || v.discount < 0 || (v.discount > 0 && v.discount >= v.subtotal)) throw Error(t('छुट उपजम्माभन्दा कम र शून्य वा बढी राख्नुहोस्।', 'Discount must be nonnegative and less than subtotal.'));
+    if (!Number.isFinite(v.tender) || v.tender < 0 || Math.abs(v.tender * 100 - Math.round(v.tender * 100)) > .000001) throw Error(t('सही प्राप्त रकम राख्नुहोस्।', 'Enter a valid received amount.'));
+    const method = $('method').value;
+    if (v.tender > 0 && !method) throw Error(t('भुक्तानी माध्यम छान्नुहोस्।', 'Select a payment method.'));
+    if (method && method !== 'cash' && v.tender > v.total) throw Error(t('नगदबाहेक प्राप्त रकम कुलभन्दा बढी हुन मिल्दैन।', 'Noncash payment cannot exceed the total.'));
+    if ((v.balance > 0 || (method === 'cheque' && v.tender > 0)) && !selectedCustomer) throw Error(t('बाँकी वा चेकको हिसाब राख्न ग्राहक छान्नुहोस्।', 'Select a customer for credit or cheque tracking.'));
+    if (v.tender > 0 && ['bank', 'wallet', 'cheque'].includes(method) && !DATA.accounts.some(a => String(a.id) === $('account').value && a.kind === (method === 'wallet' ? 'wallet' : 'bank'))) throw Error(t('वास्तविक प्राप्ति खाता छान्नुहोस्।', 'Select the receiving account.'));
+    if (v.tender > 0 && method === 'cheque' && !$('reference').value.trim()) throw Error(t('चेक नम्बर राख्नुहोस्।', 'Enter the cheque number.'));
+    let cost = 0;
+    for (const line of cart) {
+        const p = find(line.id);
+        if (!p) throw Error(t('सामानको दर/स्टक बदलिएको छ। कार्ट खाली गरी फेरि छान्नुहोस्।', 'Product price/stock changed. Clear the cart and reselect.'));
+        if (!(line.qty > 0) || !Number.isFinite(line.qty) || Math.abs(line.qty * 1000 - Math.round(line.qty * 1000)) > .000001 || line.qty > available(p)) throw Error(t('परिमाण वा उपलब्ध स्टक मिलेन: ', 'Invalid quantity or insufficient stock: ') + line.name);
+        cost += line.qty * Number(p.cost || 0);
+    }
+    if (v.subtotal - v.discount < round(cost)) throw Error(t('छुटपछि लागतभन्दा कम बिक्री हुन्छ। आधिकारिक व्यक्तिको स्वीकृति चाहिन्छ।', 'Discount puts the sale below cost; owner approval is required.'));
+    return v;
+}
+
+function showReceipt(bill, saved = false) {
+    lastBill = saved ? bill : null;
+    const rows = [[t('उपजम्मा', 'Subtotal'), bill.subtotal], [t('छुट', 'Discount'), bill.discount], [t('कर', 'Tax'), bill.tax]];
+    $('receipt').innerHTML = '<h2>' + esc(DATA.shop) + '</h2><div class="center">' + t('बिक्री बिल', 'Sales receipt') + '</div>'
+        + '<div class="receipt-meta"><div>' + t('बिल नं.: ', 'Bill no.: ') + esc(bill.number || t('प्रिभ्यु', 'Preview')) + '</div><div>' + t('मिति: ', 'Date: ') + esc(bill.date || today()) + '</div><div>' + t('ग्राहक: ', 'Customer: ') + esc(bill.customer || t('साधारण ग्राहक', 'Walk-in')) + '</div></div>'
+        + '<table><thead><tr><th>' + t('सामान', 'Item') + '</th><th>' + t('मात्रा', 'Qty') + '</th><th>' + t('दर', 'Rate') + '</th><th>' + t('रकम', 'Amount') + '</th></tr></thead><tbody>'
+        + bill.items.map(i => '<tr><td>' + esc(i.name) + (i.batch || i.expiry ? '<br><small>' + esc([i.batch, i.expiry ? t('म्याद ', 'Exp. ') + i.expiry : ''].filter(Boolean).join(' · ')) + '</small>' : '') + '</td><td>' + i.qty + ' ' + esc(i.unit || '') + '</td><td>' + money(i.rate) + '</td><td>' + money(i.amount ?? i.qty * i.rate) + '</td></tr>').join('') + '</tbody></table>'
+        + rows.map(([label, value]) => '<div class="receipt-total"><span>' + label + '</span><span>' + money(value) + '</span></div>').join('')
+        + '<div class="receipt-total bold"><span>' + t('कुल', 'Total') + '</span><span>रु. ' + money(bill.total) + '</span></div>'
+        + '<div class="receipt-total"><span>' + t('प्राप्त रकम', 'Received') + ' (' + esc(methodLabel(bill.method)) + (bill.account ? ' · ' + esc(bill.account) : '') + ')</span><span>' + money(bill.received) + '</span></div>'
+        + (bill.change > 0 ? '<div class="receipt-total"><span>' + t('नगद फिर्ता', 'Change') + '</span><span>' + money(bill.change) + '</span></div>' : '')
+        + (bill.due > 0 ? '<div class="receipt-total"><span>' + t('लिन बाँकी', 'Receivable') + '</span><span>' + money(bill.due) + '</span></div>' : '')
+        + (bill.taxName ? '<div class="receipt-total"><span>' + t('कर सेटिङ', 'Tax setting') + '</span><span>' + esc(bill.taxName) + '</span></div>' : '')
+        + (bill.cheque > 0 ? '<p>' + t('चेक साटिन बाँकी छ; प्राप्त रकममा जोडिएको छैन।', 'Cheque awaiting clearance; not counted as received.') + (bill.reference ? ' (' + esc(bill.reference) + ')' : '') + '</p>' : '')
+        + '<div class="center" style="margin-top:18px">' + t('धन्यवाद। फेरि आउनुहोला।', 'Thank you. Please visit again.') + '</div>'
+        + '<p id="receiptNote" class="center">' + (saved ? t('जारी बिल · संशोधनका लागि बिक्री व्यवस्थापन प्रयोग गर्नुहोस्।', 'Issued receipt · use Sales management for correction requests.') : t('प्रिभ्यु मात्र — बिक्री जारी भएको छैन।', 'Preview only — sale not issued.')) + '</p>';
+    $('receiptClose').textContent = t('बन्द', 'Close');
+    $('receiptPrint').textContent = t('प्रिन्ट / PDF', 'Print / PDF');
+    $('receiptPrint').disabled = !saved;
+    $('receiptDialog').showModal();
+}
+
+function preview() {
+    try {
+        const v = totals();
+        if (!cart.length) return;
+        showReceipt({date: today(), customer: selectedCustomer?.name, taxName: v.taxConfig ? v.taxConfig.name + ' ' + v.taxConfig.rate + '%' : '', items: cart.map(l => ({...l, amount: round(l.qty * l.rate)})), ...v,
+            method: $('method').value || 'credit', account: $('account').value ? $('account').selectedOptions[0]?.textContent : '', received: v.received, change: v.change, due: v.balance, cheque: v.pending, reference: $('reference').value.trim()}, false);
+    } catch (e) { notify(e.message, true); }
+}
+
+function ask(title, message, accept) {
+    $('confirmTitle').textContent = title; $('confirmText').textContent = message;
+    $('confirmCancel').textContent = t('रद्द', 'Cancel'); $('confirmAccept').textContent = accept || t('पुष्टि', 'Confirm');
+    $('confirmDialog').showModal();
+    return new Promise(resolve => confirmResolve = resolve);
+}
+function finish(v) { $('confirmDialog').close(); confirmResolve?.(v); confirmResolve = null; }
+$('confirmCancel').onclick = () => finish(false);
+$('confirmAccept').onclick = () => finish(true);
+$('confirmDialog').oncancel = e => { e.preventDefault(); finish(false); };
+
+function resetCart() {
+    cart = [];
+    $('discount').value = '0'; $('tender').value = ''; $('method').value = ''; $('reference').value = '';
+    $('tax').value = '';
+    setReferences({});
+    chooseCustomer('');
+    syncAccounts(); paintCart(); paintProducts();
+}
+
+async function checkout() {
+    if (busy) return;
+    busy = true; paintCart();
+    try {
+        const v = validateSale();
+        if (!await ask(t('बिक्री जारी गर्ने?', 'Complete sale?'), t('कुल: रु. ', 'Total: Rs. ') + money(v.total) + ' · ' + t('प्राप्त: ', 'Received: ') + money(v.received) + (v.pending ? ' · ' + t('साटिन बाँकी चेक: ', 'Pending cheque: ') + money(v.pending) : '') + ' · ' + t('बाँकी: ', 'Due: ') + money(v.balance), t('जारी गर्नुहोस्', 'Complete sale'))) return;
+        const res = await send(DATA.routes.store, 'POST', {
+            party_id: selectedCustomer?.id || null,
+            lines: cart.map(l => ({item: l.id, qty: l.qty})),
+            discount: v.discount, tax_rate_id: v.taxConfig ? v.taxConfig.id : null,
+            method: v.tender > 0 ? $('method').value : null, tendered: v.tender,
+            account_id: v.tender > 0 && $('account').value ? Number($('account').value) : null,
+            reference: $('reference').value.trim(),
+            minute_id: refDecision || null, reference_note: $('refNote').value.trim(),
         });
-        grid.innerHTML = list.map(function (g) {
-            var out = g.stock !== null && g.stock <= 0;
-            return '<button type="button" class="pos-tile" data-add="' + g.id + '"' + (out ? ' disabled' : '') + '>'
-                + '<small>' + esc((g.sku ? g.sku + ' · ' : '') + (g.categoryName || '')) + '</small>'
-                + '<strong>' + esc(g.name) + '</strong>'
-                + '<span>' + fmt(g.price) + (g.unit ? ' / ' + esc(g.unit) : '') + '</span>'
-                + (g.stock !== null ? '<small>' + (out ? text.noStock : text.stock + ': ' + g.stock) + '</small>' : '')
-                + '</button>';
-        }).join('') || '<div class="pos-empty">' + (!hasStock && !services ? text.noProducts : text.none) + '</div>';
+        for (const fresh of res.products || []) { const i = DATA.products.findIndex(p => p.id === fresh.id); if (i > -1) DATA.products[i] = fresh; }
+        DATA.sales.unshift(res.bill);
+        resetCart(); render();
+        showReceipt(res.bill, true);
+        notify(t('बिक्री जारी भयो। बिल र स्टक सुरक्षित भयो।', 'Sale issued. Invoice and stock saved.') + ' ' + res.bill.number);
+    } catch (e) { notify(e.message, true); }
+    finally { busy = false; paintCart(); }
+}
+
+/* Link a decision and describe the reference — optional, as on every form of the reference design. */
+let refDecision = '';
+function decision(id) { return (DATA.decisions || []).find(d => String(d.id) === String(id)); }
+function decisionLabel(d) { return [...new Set([d.date, d.title, d.number].filter(Boolean))].join(' · '); }
+function setReferences(r) { refDecision = r.minute_id ? String(r.minute_id) : ''; $('refNote').value = r.note || ''; paintReferences(); }
+function paintReferences() {
+    $('refsTitle').textContent = t('आवश्यक भए निर्णय वा सम्झौता जोड्नुहोस्।', 'Link a decision or agreement if needed.');
+    $('refNoteLabel').textContent = t('यस सन्दर्भको विवरण — भएमा', 'Description of this reference — optional');
+    $('refNote').placeholder = t('जस्तै: सम्झौता नं. १२ को बुँदा ३ अनुसार सामग्री खरिद गरिएको।', 'Example: Materials purchased under clause 3 of agreement no. 12.');
+    const d = refDecision ? decision(refDecision) : null;
+    if ($('refDecisionPicker')) {
+        $('refDecisionLabel').textContent = t('बैठक / निर्णय खोज्नुहोस्', 'Find a meeting / decision');
+        $('refDecisionPicker').textContent = d ? decisionLabel(d) : t('नाम, नम्बर वा मितिबाट खोज्नुहोस्…', 'Search by name, number or date…');
+        $('refDecisionView').textContent = t('हेर्नुहोस्', 'View');
+        $('refDecisionView').disabled = !d;
     }
+    $('refLinked').textContent = d ? t('जोडिएको सन्दर्भ: ', 'Linked reference: ') + decisionLabel(d) : '';
+}
+function paintPicker() {
+    const q = $('refPickerSearch').value, rows = [{id: '', label: t('— नजोड्ने / खाली छोड्ने —', '— Do not link / leave blank —')}, ...(DATA.decisions || [])
+        .map(d => ({id: String(d.id), label: decisionLabel(d), small: [d.bs, d.number].filter(Boolean).join(' · '), score: NCSearch.rank([d.title, d.number, d.date, d.bs, d.summary], q)}))
+        .filter(d => Number.isFinite(d.score)).sort((a, b) => a.score - b.score)];
+    $('refPickerCount').textContent = t('भेटिएका: ', 'Found: ') + (rows.length - 1);
+    $('refPickerList').innerHTML = rows.map(r => '<button type="button" data-ref="' + esc(r.id) + '">' + esc(r.label) + (r.small ? '<small>' + esc(r.small) + '</small>' : '') + '</button>').join('');
+}
+if ($('refDecisionPicker')) {
+    $('refDecisionPicker').onclick = () => {
+        $('refPickerTitle').textContent = t('बैठक / निर्णय छान्नुहोस्', 'Choose a meeting / decision');
+        $('refPickerSearch').placeholder = t('नाम, नम्बर वा मितिबाट खोज्नुहोस्…', 'Search by name, number or date…');
+        $('refPickerClose').textContent = t('बन्द गर्नुहोस्', 'Close');
+        $('refPickerSearch').value = ''; paintPicker(); $('refPicker').showModal(); $('refPickerSearch').focus();
+    };
+    $('refPickerSearch').oninput = paintPicker;
+    $('refPickerList').onclick = e => { const b = e.target.closest('[data-ref]'); if (b) { refDecision = b.dataset.ref; $('refPicker').close(); paintReferences(); } };
+    $('refPickerClose').onclick = () => $('refPicker').close();
+    $('refDecisionView').onclick = () => {
+        const d = decision(refDecision); if (!d) return;
+        $('refViewTitle').textContent = decisionLabel(d);
+        $('refViewText').textContent = [d.bs ? t('मिति (वि.सं.): ', 'Date (BS): ') + d.bs : '', d.summary || ''].filter(Boolean).join('\n\n');
+        $('refViewClose').textContent = t('बन्द गर्नुहोस्', 'Close');
+        $('refView').showModal();
+    };
+    $('refViewClose').onclick = () => $('refView').close();
+}
 
-    function add(id, by) {
-        var g = find(id);
-        var line = cart.find(function (c) { return c.id === id; });
-        var qty = (line ? line.qty : 0) + by;
-        if (g.stock !== null && qty > g.stock) { toastr.warning(text.tooMany); return; }
-        if (line) { line.qty = qty; } else if (qty > 0) { cart.push({ id: id, qty: qty }); }
-        cart = cart.filter(function (c) { return c.qty > 0; });
-        renderCart();
+/* Customer picker: search by name or code; walk-in by default. */
+let selectedCustomer = null, pickerOpen = false;
+const picker = $('posCustomerSearch'), choices = $('posCustomerChoices');
+function customerLabel() { return selectedCustomer ? selectedCustomer.name + (selectedCustomer.code ? ' · ' + selectedCustomer.code : '') : t('साधारण ग्राहक / नगद बिक्री', 'Walk-in / cash sale'); }
+function syncCustomer() {
+    picker.placeholder = t('ग्राहकको नाम वा कोड खोज्नुहोस्', 'Search customer name or code');
+    picker.setAttribute('aria-label', picker.placeholder);
+    if (!pickerOpen) picker.value = customerLabel();
+}
+function closePicker() { pickerOpen = false; choices.hidden = true; picker.setAttribute('aria-expanded', 'false'); syncCustomer(); }
+function chooseCustomer(id) { selectedCustomer = id ? customer(id) || null : null; closePicker(); paintCart(); }
+function drawPicker() {
+    const q = key(picker.value);
+    const rows = [{value: '', name: t('साधारण ग्राहक / नगद बिक्री', 'Walk-in / cash sale'), code: ''}, ...customers().map(c => ({value: String(c.id), name: c.name, code: c.code || ''}))]
+        .map(c => ({...c, score: NCSearch.rank([c.name, c.code], q)})).filter(c => Number.isFinite(c.score)).sort((a, b) => a.score - b.score);
+    const current = selectedCustomer ? String(selectedCustomer.id) : '';
+    choices.innerHTML = '';
+    for (const c of rows) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.setAttribute('role', 'option'); b.setAttribute('aria-selected', String(current === c.value));
+        b.innerHTML = '<span>' + esc(c.name) + (c.code ? '<small>' + esc(c.code) + '</small>' : '') + '</span>' + (current === c.value ? '<span aria-hidden="true">✓</span>' : '');
+        b.onmousedown = e => e.preventDefault();
+        b.onclick = () => { chooseCustomer(c.value); picker.focus(); closePicker(); };
+        choices.append(b);
     }
+    if (!rows.length) choices.innerHTML = '<p>' + t('मिल्ने ग्राहक भेटिएन।', 'No matching customer.') + '</p>';
+    choices.hidden = false; picker.setAttribute('aria-expanded', 'true');
+}
+picker.onfocus = picker.onclick = () => { if (!pickerOpen) { pickerOpen = true; picker.value = ''; drawPicker(); } };
+picker.oninput = () => { pickerOpen = true; drawPicker(); };
+picker.onkeydown = e => {
+    if (e.key === 'Escape') { e.preventDefault(); closePicker(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); choices.querySelector('button')?.focus(); }
+    else if (e.key === 'Enter' && pickerOpen) { e.preventDefault(); choices.querySelector('button')?.click(); }
+};
+choices.onkeydown = e => {
+    const buttons = [...choices.querySelectorAll('button')], index = buttons.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); buttons[(index + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus(); }
+    if (e.key === 'Escape') { e.preventDefault(); closePicker(); picker.focus(); closePicker(); }
+};
+document.addEventListener('click', e => { if (!$('customerPicker').contains(e.target)) closePicker(); });
+$('customerPicker').addEventListener('focusout', e => { if (!$('customerPicker').contains(e.relatedTarget)) closePicker(); });
 
-    function renderCart() {
-        box.innerHTML = cart.length ? cart.map(function (c) {
-            var g = find(c.id);
-            return '<div class="pos-cartrow"><div><b>' + esc(g.name) + '</b><br><small class="text-muted">' + fmt(g.price) + ' × ' + c.qty + '</small></div>'
-                + '<div class="pos-qty"><button type="button" data-step="' + c.id + '" data-by="-1">−</button>' + c.qty
-                + '<button type="button" data-step="' + c.id + '" data-by="1">+</button></div><b>' + fmt(g.price * c.qty) + '</b></div>';
-        }).join('') : '<div class="pos-empty">' + text.empty + '</div>';
-
-        inputs.innerHTML = cart.map(function (c, i) {
-            return '<input type="hidden" name="lines[' + i + '][item]" value="' + c.id + '"><input type="hidden" name="lines[' + i + '][qty]" value="' + c.qty + '">';
-        }).join('');
-
-        var sub = cart.reduce(function (s, c) { return s + find(c.id).price * c.qty; }, 0);
-        var disc = Math.min(Math.max(0, parseFloat(document.getElementById('posDiscount').value) || 0), sub);
-        var tax = Math.round((sub - disc) * taxPercent) / 100;
-        document.getElementById('posSubtotal').textContent = fmt(sub);
-        document.getElementById('posDiscountView').textContent = fmt(disc);
-        if (document.getElementById('posTax')) document.getElementById('posTax').textContent = fmt(tax);
-        document.getElementById('posTotal').textContent = fmt(sub - disc + tax);
+/* Held orders and POS sales records: search, filters, CSV, preview. */
+const states = {holds: {q: '', status: '', customer: '', category: '', from: '', to: '', page: 0, open: false}, sales: {q: '', status: '', customer: '', category: '', from: '', to: '', page: 0, open: false}};
+function walkIn() { return t('नगद बिक्री / साधारण ग्राहक', 'Cash sale / Walk-in'); }
+function records(kind) {
+    if (kind === 'sales') return sales().map(b => ({...b, key: b.id, id: b.number, person: b.customer || walkIn(), received: Number(b.received || 0), balance: Number(b.due || 0), total: Number(b.total || 0)}));
+    return holds().map(h => {
+        const items = (h.cart || []).map(l => { const p = find(l.item); return {name: p?.name || '#' + l.item, qty: l.qty, unit: p?.unit || '', rate: Number(p?.price || 0), category: p?.category}; });
+        return {key: h.id, id: 'H-' + h.id, date: String(h.at || '').slice(0, 10), person: customer(h.party_id)?.name || walkIn(), items, received: 0, balance: 0, discount: Number(h.discount || 0),
+            total: Math.max(0, items.reduce((a, l) => a + l.qty * l.rate, 0) - Number(h.discount || 0)), draft: true};
+    });
+}
+function filtered(kind) {
+    const f = states[kind];
+    return records(kind).filter(b => {
+        const txt = [b.id, b.person, ...b.items.flatMap(i => [i.name])].join(' ');
+        return NCSearch.match(txt, f.q) && (!f.customer || b.person === f.customer)
+            && (!f.category || b.items.some(i => String(i.category) === f.category))
+            && (!f.from || b.date >= f.from) && (!f.to || b.date <= f.to)
+            && (!f.status || (f.status === 'paid' ? b.balance <= 0 : f.status === 'partial' ? b.balance > 0 && b.received > 0 : b.balance > 0 && b.received <= 0));
+    });
+}
+function panelOf(kind) { return $(kind === 'holds' ? 'heldPanel' : 'recentPanel'); }
+function mount(kind) {
+    const root = panelOf(kind), p = kind;
+    root.innerHTML = '<button type="button" class="archive-search-icon" id="' + p + 'ArchiveToggle" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg></button>'
+        + '<div class="archive-filters" id="' + p + 'ArchiveFilters" hidden><label><span data-l="query"></span><input type="search" autocomplete="off" id="' + p + 'ArchiveQuery"></label><div class="archive-suggestions" id="' + p + 'ArchiveSuggestions"></div>'
+        + (kind === 'sales' ? '<label><span data-l="status"></span><select id="' + p + 'ArchiveStatus" data-no-search></select></label>' : '')
+        + '<label><span data-l="customer"></span><select id="' + p + 'ArchiveCustomer" data-no-search></select></label><label><span data-l="category"></span><select id="' + p + 'ArchiveCategory" data-no-search></select></label>'
+        + '<label><span data-l="from"></span><input type="date" id="' + p + 'ArchiveFrom"></label><label><span data-l="to"></span><input type="date" id="' + p + 'ArchiveTo"></label><button type="button" id="' + p + 'ArchiveClear"></button></div>'
+        + '<div class="archive-actions"><button type="button" id="' + p + 'ArchiveCSV"></button><button type="button" id="' + p + 'ArchivePreview"></button></div>'
+        + '<div class="archive-count" id="' + p + 'ArchiveCount"></div><div class="archive-results" id="' + p + 'ArchiveResults"></div>'
+        + '<div class="archive-page"><button type="button" id="' + p + 'ArchivePrev">‹</button><span id="' + p + 'ArchivePage"></span><button type="button" id="' + p + 'ArchiveNext">›</button></div>';
+    const f = states[kind];
+    $(p + 'ArchiveToggle').onclick = () => { const panel = $(p + 'ArchiveFilters'); panel.hidden = !panel.hidden; $(p + 'ArchiveToggle').setAttribute('aria-expanded', String(!panel.hidden)); if (!panel.hidden) $(p + 'ArchiveQuery').focus(); };
+    $(p + 'ArchiveQuery').oninput = e => { f.q = e.target.value; f.page = 0; paint(kind); suggest(kind); };
+    for (const [suffix, k] of [['Status', 'status'], ['Customer', 'customer'], ['Category', 'category'], ['From', 'from'], ['To', 'to']]) { const el = $(p + 'Archive' + suffix); if (el) el.onchange = () => { f[k] = el.value; f.page = 0; paint(kind); }; }
+    $(p + 'ArchiveClear').onclick = () => { Object.assign(f, {q: '', status: '', customer: '', category: '', from: '', to: '', page: 0}); for (const s of ['Query', 'Status', 'Customer', 'Category', 'From', 'To']) { const el = $(p + 'Archive' + s); if (el) el.value = ''; } $(p + 'ArchiveSuggestions').innerHTML = ''; paint(kind); };
+    $(p + 'ArchivePrev').onclick = () => { f.page = Math.max(0, f.page - 1); paint(kind); };
+    $(p + 'ArchiveNext').onclick = () => { f.page++; paint(kind); };
+    $(p + 'ArchiveCSV').onclick = () => csv(kind);
+    $(p + 'ArchivePreview').onclick = () => previewRecords(kind);
+    $(p + 'ArchiveResults').onclick = e => recordAction(kind, e);
+}
+function suggest(kind) {
+    const f = states[kind], root = $(kind + 'ArchiveSuggestions');
+    root.innerHTML = '';
+    if (!f.q.trim()) return;
+    const names = [...new Set(records(kind).flatMap(b => [b.id, b.person, ...b.items.map(i => i.name)]))].filter(x => NCSearch.match(x, f.q)).slice(0, 5);
+    for (const name of names) { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => { f.q = name; $(kind + 'ArchiveQuery').value = name; f.page = 0; root.innerHTML = ''; paint(kind); }; root.append(b); }
+}
+function labels(kind) {
+    const p = kind, root = panelOf(kind), L = {query: t('बिल, ग्राहक वा सामान', 'Bill, customer or item'), status: t('अवस्था', 'Status'), customer: t('ग्राहक', 'Customer'), category: t('वर्ग', 'Category'), from: t('मिति देखि (AD)', 'Date from (AD)'), to: t('मिति सम्म (AD)', 'Date to (AD)')};
+    for (const el of root.querySelectorAll('[data-l]')) el.textContent = L[el.dataset.l];
+    $(p + 'ArchiveToggle').setAttribute('aria-label', t('खोजी खोल्नुहोस्', 'Open search'));
+    $(p + 'ArchiveQuery').placeholder = t('नम्बर वा नाम खोज्नुहोस्', 'Search number or name');
+    $(p + 'ArchiveClear').textContent = t('फिल्टर हटाउनुहोस्', 'Clear filters');
+    $(p + 'ArchiveCSV').textContent = t('CSV निकाल्नुहोस्', 'Export CSV');
+    if ($(p + 'ArchiveStatus')) { const el = $(p + 'ArchiveStatus'), old = el.value; el.innerHTML = [['', t('सबै अवस्था', 'All statuses')], ['paid', t('रकम प्राप्त भएको', 'Paid')], ['partial', t('आंशिक प्राप्त', 'Partially paid')], ['unpaid', t('लिन बाँकी', 'Unpaid')]].map(([v, n]) => '<option value="' + v + '">' + n + '</option>').join(''); el.value = old; }
+    const all = records(kind);
+    for (const [suffix, values, label] of [['Customer', [...new Set(all.map(b => b.person))], t('सबै ग्राहक', 'All customers')], ['Category', [...new Set(all.flatMap(b => b.items.map(i => i.category)).filter(Boolean).map(String))], t('सबै वर्ग', 'All categories')]]) {
+        const el = $(p + 'Archive' + suffix), old = el.value;
+        el.innerHTML = '<option value="">' + label + '</option>' + values.map(v => '<option value="' + esc(v) + '">' + esc(suffix === 'Category' ? categoryName(v) : v) + '</option>').join('');
+        el.value = old;
     }
+}
+function paint(kind) {
+    if (!$(kind + 'ArchiveQuery')) mount(kind);
+    labels(kind);
+    const f = states[kind], list = filtered(kind), pages = Math.max(1, Math.ceil(list.length / 20)), filtering = f.q || f.status || f.customer || f.category || f.from || f.to;
+    f.page = Math.min(f.page, pages - 1);
+    $(kind + 'ArchiveCount').textContent = t('अभिलेख: ', 'Records: ') + list.length;
+    $(kind + 'ArchivePage').textContent = (f.page + 1) + ' / ' + pages;
+    $(kind + 'ArchivePage').parentElement.hidden = pages <= 1;
+    $(kind + 'ArchivePrev').disabled = f.page === 0;
+    $(kind + 'ArchiveNext').disabled = f.page >= pages - 1;
+    $(kind + 'ArchivePreview').textContent = filtering ? t('फिल्टर अनुसार प्रिभ्यु', 'Filtered preview') : t('प्रिभ्यु', 'Preview');
+    $(kind + 'ArchiveResults').innerHTML = list.slice(f.page * 20, f.page * 20 + 20).map(b => '<article class="archive-card"><header><strong>' + esc(b.id) + '</strong><small>' + esc(b.date) + '</small></header><h4>' + esc(b.person) + '</h4><small>' + esc(b.items.map(i => i.name).join(' · ')) + '</small>'
+        + '<div class="archive-metrics"><div><small>' + t(b.draft ? 'सामान' : 'जम्मा बिक्री', b.draft ? 'Items' : 'Total') + '</small><strong>' + (b.draft ? b.items.length : money(b.total)) + '</strong></div><div><small>' + t(b.draft ? 'छुट' : 'प्राप्त रकम', b.draft ? 'Discount' : 'Received') + '</small><strong>' + money(b.draft ? b.discount : b.received) + '</strong></div><div><small>' + t(b.draft ? 'करअघिको रकम' : 'लिन बाँकी', b.draft ? 'Before tax' : 'Due') + '</small><strong>' + money(b.draft ? b.total : b.balance) + '</strong></div></div>'
+        + '<footer><span class="badge-pos">' + t(b.draft ? 'मस्यौदा' : b.balance <= 0 ? 'रकम प्राप्त भएको' : b.received > 0 ? 'आंशिक प्राप्त' : 'लिन बाँकी', b.draft ? 'Held' : b.balance <= 0 ? 'Paid' : b.received > 0 ? 'Partial' : 'Unpaid') + '</span><div>'
+        + (b.draft ? '<button type="button" data-load="' + esc(b.key) + '">' + t('खोल्नुहोस्', 'Open') + '</button> <button type="button" data-delete-hold="' + esc(b.key) + '" aria-label="' + t('मस्यौदा हटाउनुहोस्', 'Delete held order') + '">×</button>' : '<button type="button" data-view="' + esc(b.key) + '">' + t('हेर्नुहोस्', 'View') + '</button>')
+        + '</div></footer></article>').join('') || '<p>' + t('मिल्ने अभिलेख भेटिएन।', 'No matching records.') + '</p>';
+}
+function model(kind) {
+    const data = filtered(kind);
+    return {title: t(kind === 'holds' ? 'POS मस्यौदा अभिलेख' : 'POS बिक्री अभिलेख', kind === 'holds' ? 'POS held orders' : 'POS sales records'),
+        headers: [t('नम्बर', 'Number'), t('मिति (AD)', 'Date (AD)'), t('ग्राहक', 'Customer'), t('सामान', 'Items'), t(kind === 'holds' ? 'करअघिको रकम' : 'जम्मा बिक्री', kind === 'holds' ? 'Before tax' : 'Total'), t('प्राप्त रकम', 'Received'), t('लिन बाँकी', 'Due')],
+        rows: data.map(b => [b.id, b.date, b.person, b.items.map(i => i.name + ' ' + i.qty + ' ' + (i.unit || '')).join(' · '), money(b.total), b.draft ? '—' : money(b.received), b.draft ? '—' : money(b.balance)])};
+}
+function csv(kind) {
+    const m = model(kind), cell = v => '"' + String(/^[=+@\-\t\r]/.test(String(v)) ? "'" + v : v).replace(/"/g, '""') + '"';
+    const blob = new Blob(['﻿' + [m.headers, ...m.rows].map(r => r.map(cell).join(',')).join('\r\n')], {type: 'text/csv;charset=utf-8'}), url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = 'POS-' + kind + '-' + today() + '.csv'; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function previewRecords(kind) {
+    const m = model(kind), html = '<h2>' + esc(m.title) + '</h2><p>' + t('अभिलेख: ', 'Records: ') + m.rows.length + '</p><table><thead><tr>' + m.headers.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' + m.rows.map(r => '<tr>' + r.map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+    const d = $('posArchivePreview');
+    d.innerHTML = html + '<div class="archive-actions"><button type="button" id="posArchivePrintButton">' + t('प्रिन्ट', 'Print') + '</button><button type="button" id="posArchiveClose">' + t('बन्द गर्नुहोस्', 'Close') + '</button></div>';
+    $('posArchiveClose').onclick = () => d.close();
+    $('posArchivePrintButton').onclick = () => {
+        let area = $('posArchivePrint');
+        if (!area) { area = document.createElement('div'); area.id = 'posArchivePrint'; document.body.append(area); }
+        area.innerHTML = html; d.close(); document.body.classList.add('pos-archive-print'); window.print();
+    };
+    d.showModal();
+}
+window.addEventListener('afterprint', () => document.body.classList.remove('pos-archive-print'));
 
-    grid.addEventListener('click', function (e) {
-        var b = e.target.closest('[data-add]');
-        if (b) add(parseInt(b.dataset.add, 10), 1);
-    });
-    box.addEventListener('click', function (e) {
-        var b = e.target.closest('[data-step]');
-        if (b) add(parseInt(b.dataset.step, 10), parseInt(b.dataset.by, 10));
-    });
-    document.getElementById('posSearch').addEventListener('input', renderGoods);
-    document.getElementById('posCategory').addEventListener('change', renderGoods);
-    document.getElementById('posServices').addEventListener('change', renderGoods);
-    document.getElementById('posDiscount').addEventListener('input', renderCart);
-    document.getElementById('posClear').addEventListener('click', function () {
-        cart = [];
-        document.getElementById('posDiscount').value = 0;
-        renderCart();
-    });
-    var payment = document.getElementById('posPayment');
-    payment.value = @json(old('payment', 'cash'));
-    if (window.Searchable) jQuery(window).on('load', function () { Searchable.refresh(payment); });
-    function syncPayment() { document.getElementById('posPartial').classList.toggle('d-none', payment.value !== 'partial'); }
-    payment.addEventListener('change', syncPayment);
-    syncPayment();
-    document.getElementById('posForm').addEventListener('submit', function (e) {
-        if (!cart.length) { e.preventDefault(); toastr.warning(text.pick); }
-    });
+async function recordAction(kind, e) {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.view) { const bill = sales().find(x => String(x.id) === b.dataset.view); if (bill) showReceipt(bill, true); return; }
+    const id = b.dataset.load || b.dataset.deleteHold, h = holds().find(h => String(h.id) === id);
+    if (!h) return;
+    try {
+        if (b.dataset.load && cart.length && !await ask(t('हालको कार्ट बदल्ने?', 'Replace current cart?'), t('पहिले हालको कार्ट मस्यौदामा राख्नु राम्रो हुन्छ।', 'Hold the current cart first if you need it.'))) return;
+        await send(DATA.routes.release + '/' + h.id, 'DELETE');
+        DATA.holds = holds().filter(x => x.id !== h.id);
+        if (b.dataset.load) {
+            cart = h.cart.map(l => { const p = find(l.item); return p ? {id: p.id, code: p.code, name: p.name, unit: p.unit, qty: Number(l.qty), rate: Number(p.price)} : null; }).filter(Boolean);
+            $('discount').value = h.discount;
+            $('tax').value = h.tax_rate_id && taxes().some(x => x.id === h.tax_rate_id) ? String(h.tax_rate_id) : '';
+            chooseCustomer(h.party_id ? String(h.party_id) : '');
+            section = 'counter'; mobilePane = 'cart';
+            paintCart(); paintProducts();
+            $('cartPanel').scrollIntoView({block: 'start', behavior: 'smooth'});
+        }
+        paintRecent();
+    } catch (err) { notify(err.message, true); }
+}
 
-    // A cart that came back with an error is put back.
-    @json(collect(old('lines', []))->map(fn ($l) => ['id' => (int) ($l['item'] ?? 0), 'qty' => (float) ($l['qty'] ?? 0)])->values()).forEach(function (l) {
-        if (find(l.id)) cart.push(l);
-    });
+function paintRecent() {
+    for (const kind of ['holds', 'sales']) if (panelOf(kind)) paint(kind);
+    if ($('salesLink')) $('salesLink').querySelector('.nc-fold-label').textContent = t('POS बिक्री अभिलेख हेर्नुहोस्', 'Open POS sales records');
+    if ($('counterLink')) $('counterLink').querySelector('.nc-fold-label').textContent = t('POS काउन्टरमा फर्कनुहोस्', 'Back to the POS counter');
+    for (const button of document.querySelectorAll('[data-fold]')) {
+        const host = $(button.dataset.fold), open = !host.hidden;
+        button.querySelector('.nc-fold-label').textContent = button.dataset.fold === 'heldPanel' ? t('POS मस्यौदा अभिलेख', 'POS draft records') + ' (' + holds().length + ')' : t('POS बिक्री अभिलेख', 'POS sales records');
+        button.querySelector('.nc-fold-arrow').textContent = open ? '👆' : '👇';
+        button.setAttribute('aria-expanded', String(open));
+    }
+}
+for (const button of document.querySelectorAll('[data-fold]')) button.onclick = () => { const host = $(button.dataset.fold); host.hidden = !host.hidden; paintRecent(); };
 
-    renderGoods();
-    renderCart();
+/* Phones: products and cart take turns; landscape and desktop show both. */
+function small() { return (window.innerWidth || 1024) <= 700; }
+function layout() {
+    const mobile = small();
+    $('cataloguePanel').hidden = mobile && mobilePane === 'cart';
+    $('cartPanel').hidden = mobile && mobilePane === 'products';
+    $('mobileProductsTop').setAttribute('aria-pressed', String(mobilePane === 'products'));
+    $('mobileOrderTop').setAttribute('aria-pressed', String(mobilePane === 'cart'));
+    document.querySelector('.mobile-cart').hidden = !mobile || mobilePane === 'cart' || cart.length === 0;
+    $('mobileProductsTop').textContent = t('सामान', 'Products');
+    $('mobileOrderTop').textContent = t('कार्ट', 'Cart') + ' (' + cart.length + ')';
+}
+$('mobileProductsTop').onclick = () => { mobilePane = 'products'; layout(); };
+$('mobileOrderTop').onclick = () => { mobilePane = 'cart'; layout(); };
+$('goCart').onclick = () => { mobilePane = 'cart'; layout(); $('cartPanel').scrollIntoView({block: 'start', behavior: 'smooth'}); };
+window.addEventListener('resize', layout);
+window.addEventListener('orientationchange', layout);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { const active = document.activeElement; if (active && active.matches('.ncpos input,.ncpos select')) setTimeout(() => active.scrollIntoView({block: 'nearest', behavior: 'smooth'}), 80); });
+
+/* Wiring */
+$('productSearch').oninput = () => { page = 0; paintProducts(); };
+$('productSearch').onkeydown = e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const q = key(e.target.value);
+    if (!q) return;
+    const exact = products().find(p => key(p.barcode) === q || key(p.code) === q);
+    if (exact) { add(exact.id); e.target.value = ''; paintProducts(); }
+    else { const list = matched(); if (list.length === 1) { add(list[0].id); e.target.value = ''; paintProducts(); } }
+};
+$('productGrid').onclick = e => { const b = e.target.closest('[data-add]'); if (b) add(b.dataset.add); };
+$('categories').onclick = e => { const b = e.target.closest('[data-category]'); if (b) { category = b.dataset.category; page = 0; render(); } };
+$('cartItems').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.remove) { cart = cart.filter(l => String(l.id) !== b.dataset.remove); paintCart(); return; }
+    const id = b.dataset.plus || b.dataset.minus, line = cart.find(l => String(l.id) === id);
+    if (line) changeQty(id, qround(line.qty + (b.dataset.plus ? 1 : -1)));
+};
+$('cartItems').onchange = e => { if (e.target.dataset.qty) changeQty(e.target.dataset.qty, Number(e.target.value)); };
+for (const id of ['discount', 'tender']) $(id).oninput = paintCart;
+$('tax').onchange = paintCart;
+$('method').onchange = syncAccounts;
+$('previewCart').onclick = preview;
+$('checkout').onclick = checkout;
+$('clearCart').onclick = async () => { if (!cart.length || await ask(t('कार्ट खाली गर्ने?', 'Clear cart?'), t('कार्टको विवरण हट्नेछ। सुरक्षित बिक्री बदलिँदैन।', 'Current entries will be removed. Saved sales stay unchanged.'))) resetCart(); };
+$('holdCart').onclick = async () => {
+    if (!cart.length) return;
+    try {
+        const res = await send(DATA.routes.hold, 'POST', {party_id: selectedCustomer?.id || null, cart: cart.map(l => ({item: l.id, qty: l.qty})), discount: Number($('discount').value || 0), tax_rate_id: $('tax').value ? Number($('tax').value) : null});
+        DATA.holds.unshift(res.hold);
+        resetCart(); paintRecent();
+        notify(t('मस्यौदा राखियो। स्टक बदलिएको छैन।', 'Order held. Stock unchanged.'));
+    } catch (e) { notify(e.message, true); }
+};
+$('receiptClose').onclick = () => $('receiptDialog').close();
+$('receiptPrint').onclick = () => { if (lastBill) window.print(); };
+$('notice').onclick = () => $('notice').hidden = true;
+$('fillTotal').onclick = () => { $('tender').value = totals().total; paintCart(); };
+$('language').onchange = () => {
+    lang = $('language').value; render(); paintCart();
+    // The rest of the app follows (menu, top bar); the cart on screen is kept as it is.
+    fetch(DATA.localeUrl + '/' + lang, {credentials: 'same-origin', redirect: 'manual'});
+};
+
+render();
+paintCart();
+
+if (window.matchMedia('(min-width: 992px)').matches) document.getElementById('sidebar')?.classList.add('collapsed');
+document.body.classList.add('ncpos-page');
 })();
 </script>
 @endpush

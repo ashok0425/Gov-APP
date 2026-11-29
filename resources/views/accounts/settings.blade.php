@@ -84,6 +84,10 @@
                         <input type="number" step="0.01" min="0" max="100" name="default_tax_percent" class="form-control" value="{{ old('default_tax_percent', $settings->default_tax_percent) }}">
                         <small class="text-muted">{{ __('Filled in on new invoices; can be changed on each.') }}</small>
                     </div>
+                    <div class="mb-3 col-12 col-md-6 d-flex align-items-center" style="gap:8px;flex-wrap:wrap">
+                        <a href="{{ route('accounts.taxes.index') }}" class="btn btn-outline-primary"><i class="fas fa-percent"></i> {{ __('Tax rates') }}</a>
+                        <a href="{{ route('accounts.money-accounts.index') }}" class="btn btn-outline-primary"><i class="fas fa-university"></i> {{ __('Receiving accounts') }}</a>
+                    </div>
                 </div>
 
             @else

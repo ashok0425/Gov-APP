@@ -57,7 +57,7 @@
                     title="{{ Auth::user()->name }}"
                 >
                 <i class="fas fa-user"></i>
-                    <span class="text-dark d-none d-sm-inline">{{ Auth::user()->name }}</span>
+                    <span class="text-dark header-user-name">{{ Auth::user()->name }}</span>
                 </a>
                 <div class="dropdown-menu dropdown-menu-right">
                     <a class="dropdown-item" href="{{ route('profile') }}">

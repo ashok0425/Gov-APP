@@ -67,10 +67,10 @@
                     @include('layout.nav-link', ['on' => Request::is('accounts/pos*'), 'href' => route('accounts.pos.index'), 'icon' => 'fas fa-cash-register', 'label' => __('POS / Sales bill')])
                 @endif
                 @if ($sees('income', 'income'))
-                    @include('layout.nav-link', ['on' => $onInvoices && $acctType === 'income' && $acctKind !== 'other', 'href' => route('accounts.invoices.index', ['type' => 'income', 'kind' => 'sale']), 'icon' => 'fas fa-arrow-up', 'label' => __('Sales')])
+                    @include('layout.nav-link', ['on' => Request::is('accounts/sales*') || ($onInvoices && $acctType === 'income' && $acctKind !== 'other'), 'href' => route('accounts.bills.sales'), 'icon' => 'fas fa-arrow-up', 'label' => __('Sales')])
                 @endif
                 @if ($sees('expense', 'expense'))
-                    @include('layout.nav-link', ['on' => $onInvoices && $acctType === 'expense' && $acctKind === 'purchase', 'href' => route('accounts.invoices.index', ['type' => 'expense', 'kind' => 'purchase']), 'icon' => 'fas fa-arrow-down', 'label' => __('Purchases')])
+                    @include('layout.nav-link', ['on' => Request::is('accounts/purchases*') || ($onInvoices && $acctType === 'expense' && $acctKind === 'purchase'), 'href' => route('accounts.bills.purchases'), 'icon' => 'fas fa-arrow-down', 'label' => __('Purchases')])
                 @endif
                 @if ($sees('inventory', 'stock'))
                     @include('layout.nav-link', ['on' => Request::is('accounts/products') || (Request::is('accounts/products/*') && ! Request::is('accounts/products/categories*')), 'href' => route('accounts.products.index'), 'icon' => 'fas fa-box', 'label' => __('Products')])

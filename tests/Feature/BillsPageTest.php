@@ -1,0 +1,186 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AccountItem;
+use App\Models\BillCorrection;
+use App\Models\Invoice;
+use App\Models\InvoiceSetting;
+use App\Models\LedgerAccount;
+use App\Models\MoneyAccount;
+use App\Models\Office;
+use App\Models\Party;
+use App\Models\StockProduct;
+use App\Models\TaxRate;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** The Sales and Purchases pages (Nepal Connect design), and the owner's approval of corrections. */
+class BillsPageTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected Office $office;
+
+    protected User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        InvoiceSetting::forget();
+        LedgerAccount::forgetMade();
+
+        $this->admin = User::create([
+            'name' => 'Admin', 'email' => 'admin@example.com', 'phone' => '9800000000',
+            'password' => bcrypt('secret'), 'role' => 1, 'status' => 1,
+        ]);
+        $this->office = Office::create(['name' => 'Kirana Pasal', 'status' => 1]);
+        $this->actingAs($this->admin)->withSession(['office_id' => $this->office->id]);
+    }
+
+    /** Signs in as $user afresh (a new session, as a real second login would have). */
+    protected function as(User $user)
+    {
+        $this->flushSession();
+
+        return $this->actingAs($user)->withSession(['office_id' => $this->office->id]);
+    }
+
+    /** [product, purchase item, sales item] */
+    protected function product($name = 'Milk 1L', $cost = 80, $price = 100)
+    {
+        $this->post(route('accounts.products.store'), [
+            'name' => $name, 'sku' => 'SKU-'.substr(md5($name), 0, 4), 'category' => 'Groceries', 'unit' => 'packet',
+            'cost' => $cost, 'price' => $price, 'opening' => 0, 'min_stock' => 0,
+        ])->assertSessionHasNoErrors();
+        $product = StockProduct::where('name', $name)->firstOrFail();
+
+        return [
+            $product,
+            AccountItem::where('stock_product_id', $product->id)->whereHas('category', fn ($q) => $q->where('type', 'expense'))->firstOrFail(),
+            AccountItem::where('stock_product_id', $product->id)->whereHas('category', fn ($q) => $q->where('type', 'income'))->firstOrFail(),
+        ];
+    }
+
+    public function test_both_pages_open_with_the_design(): void
+    {
+        $this->get(route('accounts.bills.sales'))->assertOk()
+            ->assertSee('admin/css/bills.css', false)->assertSee('id="billForm"', false)->assertSee('id="corrFold"', false);
+        $this->get(route('accounts.bills.purchases'))->assertOk()->assertSee('name="bill_photo"', false);
+        $this->get(route('dashboard'))->assertOk()->assertSee(route('accounts.bills.sales'), false);
+    }
+
+    public function test_a_purchase_brings_in_batches_and_a_sale_takes_the_soonest_expiry_first(): void
+    {
+        [$product, $buy, $sell] = $this->product();
+        $supplier = Party::create(['type' => 'supplier', 'name' => 'Dairy Co', 'status' => 1]);
+
+        // Purchase: two batches, paid by cash.
+        $this->post(route('accounts.bills.store', 'purchases'), [
+            'type' => 'expense', 'party_id' => $supplier->id, 'date' => today()->toDateString(), 'bill_number' => 'DC-55',
+            'lines' => [
+                ['account_item_id' => $buy->id, 'quantity' => 5, 'rate' => 80, 'batch' => 'LATE', 'expiry_date' => today()->addDays(30)->toDateString()],
+                ['account_item_id' => $buy->id, 'quantity' => 3, 'rate' => 80, 'batch' => 'SOON', 'expiry_date' => today()->addDays(3)->toDateString()],
+            ],
+            'paid_now' => 640, 'method' => 'cash',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('accounts.bills.purchases'));
+        $purchase = Invoice::where('kind', 'purchase')->firstOrFail();
+        $this->assertSame(['DC-55', 640.0, 640.0], [$purchase->bill_number, $purchase->total, $purchase->paid]);
+        $this->assertSame(8.0, $product->fresh()->quantity);
+
+        // Sale: 10% off, VAT 13% from the tax list, paid by wallet into a named account.
+        $vat = TaxRate::create(['name' => 'VAT', 'rate' => 13, 'applies_to' => 'sales', 'status' => true]);
+        $wallet = MoneyAccount::create(['kind' => 'wallet', 'name' => 'eSewa', 'status' => true]);
+        $this->post(route('accounts.bills.store', 'sales'), [
+            'type' => 'income', 'date' => today()->toDateString(),
+            'lines' => [['account_item_id' => $sell->id, 'quantity' => 4, 'rate' => 100]],
+            'discount' => 10, 'discount_type' => 'percent', 'tax_rate_id' => $vat->id,
+            'paid_now' => 406.8, 'method' => 'wallet', 'money_account_id' => $wallet->id, 'reference_note' => 'Order by phone',
+        ])->assertSessionHasNoErrors();
+
+        $sale = Invoice::where('type', 'income')->firstOrFail();
+        $this->assertSame([400.0, 40.0, 13.0, 406.8, 406.8], [$sale->subtotal, $sale->discount, $sale->tax_percent, $sale->total, $sale->paid]);
+        $this->assertSame([['SOON', 3.0], ['LATE', 1.0]], $sale->lines->map(fn ($l) => [$l->batch, $l->quantity])->all());
+        $this->assertSame(['online', $wallet->id], [$sale->payments->first()->method, $sale->payments->first()->money_account_id]);
+        $this->assertSame('Order by phone', $sale->pos['reference_note']);
+        $this->assertSame(4.0, $product->fresh()->quantity);
+
+        // More than is saleable, or a wallet payment with no account: refused.
+        $this->post(route('accounts.bills.store', 'sales'), ['type' => 'income', 'date' => today()->toDateString(), 'lines' => [['account_item_id' => $sell->id, 'quantity' => 9, 'rate' => 100]]])
+            ->assertSessionHasErrors('lines');
+        $this->post(route('accounts.bills.store', 'sales'), ['type' => 'income', 'date' => today()->toDateString(), 'lines' => [['account_item_id' => $sell->id, 'quantity' => 1, 'rate' => 100]], 'paid_now' => 100, 'method' => 'wallet'])
+            ->assertSessionHasErrors('money_account_id');
+
+        // A cheque is noted, not counted as received.
+        $ram = Party::create(['type' => 'customer', 'name' => 'Ram', 'status' => 1]);
+        $bank = MoneyAccount::create(['kind' => 'bank', 'name' => 'Main', 'bank_name' => 'Nabil', 'account_number' => '00123456', 'status' => true]);
+        $this->post(route('accounts.bills.store', 'sales'), ['type' => 'income', 'party_id' => $ram->id, 'date' => today()->toDateString(),
+            'lines' => [['account_item_id' => $sell->id, 'quantity' => 1, 'rate' => 100]], 'paid_now' => 100, 'method' => 'cheque', 'money_account_id' => $bank->id, 'payment_reference' => 'CHQ-1'])
+            ->assertSessionHasNoErrors();
+        $cheque = Invoice::where('type', 'income')->latest('id')->first();
+        $this->assertSame([0.0, 100.0, 'CHQ-1'], [$cheque->paid, $cheque->due, $cheque->pos['reference']]);
+
+        $this->get(route('accounts.bills.sales'))->assertOk()->assertSee('"batch":"SOON"', false);
+    }
+
+    public function test_staff_ask_for_a_correction_and_the_owner_decides(): void
+    {
+        [$product, $buy, $sell] = $this->product('Rice', 50, 70);
+        $this->post(route('accounts.bills.store', 'purchases'), ['type' => 'expense', 'date' => today()->toDateString(), 'lines' => [['account_item_id' => $buy->id, 'quantity' => 10, 'rate' => 50]]]);
+        $this->post(route('accounts.bills.store', 'sales'), ['type' => 'income', 'date' => today()->toDateString(), 'lines' => [['account_item_id' => $sell->id, 'quantity' => 2, 'rate' => 70]]])
+            ->assertSessionHasNoErrors();
+        $sale = Invoice::where('type', 'income')->firstOrFail();
+        $line = $sale->lines->first();
+
+        $staff = User::create(['name' => 'Staff', 'email' => 'staff@example.com', 'phone' => '9811111111', 'password' => bcrypt('x'), 'role' => 2, 'status' => 1]);
+        $staff->forceFill(['office_id' => $this->office->id])->save();
+        $staff->givePermissionTo(['income:view', 'income:create', 'income:edit']);
+
+        // Staff can no longer change an issued bill directly.
+        $this->as($staff)->get(route('accounts.invoices.edit', $sale))->assertForbidden();
+
+        // A reason is required; the request waits for the owner.
+        $form = ['type' => 'income', 'date' => today()->toDateString(), 'lines' => [['id' => $line->id, 'account_item_id' => $sell->id, 'quantity' => 3, 'rate' => 70]]];
+        $this->post(route('accounts.bills.correct', $sale), $form)->assertSessionHasErrors('reason');
+        $this->post(route('accounts.bills.correct', $sale), $form + ['reason' => 'Three were sold, not two'])->assertSessionHasNoErrors();
+        $correction = BillCorrection::firstOrFail();
+        $this->assertSame(['pending', 140.0], [$correction->status, $sale->fresh()->total]);
+        $this->post(route('accounts.bill-corrections.approve', $correction))->assertForbidden();
+        $this->post(route('accounts.bills.correct', $sale), $form + ['reason' => 'Again'])->assertSessionHasErrors('reason');
+
+        // The owner approves: the bill and the stock change, the history keeps both.
+        $this->as($this->admin)->post(route('accounts.bill-corrections.approve', $correction), ['note' => 'OK'])->assertRedirect(route('accounts.bills.sales'));
+        $this->assertSame(['approved', 'OK'], [$correction->fresh()->status, $correction->fresh()->decision_note]);
+        $this->assertSame(210.0, $sale->fresh()->total);
+        $this->assertSame(7.0, $product->fresh()->quantity);
+        $this->assertSame(140.0, (float) $correction->fresh()->before['total']);
+
+        // A rejected one changes nothing.
+        $this->as($staff)->post(route('accounts.bills.correct', $sale), ['type' => 'income', 'date' => today()->toDateString(), 'reason' => 'Typo',
+            'lines' => [['id' => $line->id, 'account_item_id' => $sell->id, 'quantity' => 1, 'rate' => 70]]]);
+        $second = BillCorrection::latest('id')->first();
+        $this->as($this->admin)->post(route('accounts.bill-corrections.reject', $second), ['note' => 'No'])->assertRedirect();
+        $this->assertSame(['rejected', 210.0], [$second->fresh()->status, $sale->fresh()->total]);
+
+        // The owner's own correction is made at once.
+        $this->post(route('accounts.bills.correct', $sale), ['type' => 'income', 'date' => today()->toDateString(), 'reason' => 'Price',
+            'lines' => [['id' => $line->id, 'account_item_id' => $sell->id, 'quantity' => 3, 'rate' => 75]]])->assertSessionHasNoErrors();
+        $this->assertSame(225.0, $sale->fresh()->total);
+        $this->get(route('accounts.bills.sales'))->assertOk()->assertSee('Three were sold, not two');
+    }
+
+    public function test_the_staff_page_keeps_address_and_description(): void
+    {
+        $this->office->update(['modules' => array_merge($this->office->modules ?? [], ['labour'])]);
+        $this->post(route('accounts.labour.workers.store'), [
+            'name' => 'Sita Thapa', 'pay_type' => 'monthly', 'rate' => 25000, 'work' => 'Accountant',
+            'address' => 'Ward 4, Gulariya', 'note' => 'Keeps the cash book',
+        ])->assertSessionHasNoErrors();
+
+        $worker = \App\Models\Worker::where('name', 'Sita Thapa')->firstOrFail();
+        $this->assertSame(['Ward 4, Gulariya', 'Keeps the cash book'], [$worker->address, $worker->note]);
+        $this->get(route('accounts.labour.index'))->assertOk()
+            ->assertSee('admin/css/bills.css', false)->assertSee('id="staffForm"', false)->assertSee('Ward 4, Gulariya');
+    }
+}

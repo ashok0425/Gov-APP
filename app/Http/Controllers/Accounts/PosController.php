@@ -4,11 +4,16 @@ namespace App\Http\Controllers\Accounts;
 
 use App\Http\Controllers\Accounts\Concerns\GuardsAccounts;
 use App\Http\Controllers\Controller;
-use App\Models\AccountCategory;
 use App\Models\AccountItem;
 use App\Models\Invoice;
 use App\Models\InvoiceSetting;
+use App\Models\Minute;
+use App\Models\MoneyAccount;
+use App\Models\Office;
 use App\Models\Party;
+use App\Models\PosHold;
+use App\Models\TaxRate;
+use App\Support\Accounts\Stock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -19,13 +24,21 @@ use Illuminate\Validation\ValidationException;
  * The counter: pick goods off a grid into a cart, take the money and post
  * it. It makes an ordinary sales bill — the same as one typed on the sales
  * form — so the stock, the customer's balance and the reports all follow.
+ *
+ * Goods go out soonest expiry first (FEFO), one bill line per batch, and an
+ * expired batch is never sold. A cheque is written on the bill but not
+ * counted as received: the bill stays due until the cheque clears and the
+ * payment is recorded.
  */
 class PosController extends Controller
 {
     use GuardsAccounts;
 
-    /** cash: paid in cash; online: bank / QR; credit: nothing now; partial: some now. */
-    public const PAYMENTS = ['cash', 'online', 'credit', 'partial'];
+    /** How the counter is paid => the payment method it is booked as (cheque: not booked yet). */
+    public const METHODS = ['cash' => 'cash', 'bank' => 'bank', 'wallet' => 'online', 'cheque' => null];
+
+    /** POS bills listed on the page, newest first. */
+    protected const RECORDS = 500;
 
     public function __construct()
     {
@@ -37,26 +50,48 @@ class PosController extends Controller
         });
     }
 
+    /** The counter, with its held orders. */
     public function index(Request $request)
+    {
+        return $this->page('counter');
+    }
+
+    /** The POS sales records, on a page of their own: search, filters, CSV and each receipt. */
+    public function sales(Request $request)
+    {
+        return $this->page('sales');
+    }
+
+    protected function page($mode)
     {
         $this->allow('view');
 
-        $items = AccountItem::with(['stockProduct', 'category'])
-            ->active()
-            ->whereHas('category', fn ($q) => $q->ofType('income')->active())
-            ->orderBy('name')
-            ->get();
-
-        $last = $request->session()->get('pos_invoice')
-            ? Invoice::with('party')->find($request->session()->get('pos_invoice'))
-            : null;
+        $items = $this->saleItems();
+        $batches = Stock::batches();
 
         return view('accounts.pos.index', [
-            'items' => $items,
-            'categories' => AccountCategory::ofType('income')->active()->orderBy('name')->get(['id', 'name']),
-            'customers' => Party::ofType('customer')->active()->orderBy('name')->get(['id', 'name', 'phone']),
+            'products' => $items->map(fn ($item) => $this->product($item, $batches))->values(),
+            'customers' => Party::ofType('customer')->active()->orderBy('name')->get(['id', 'name', 'code', 'phone'])
+                ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'code' => $c->code ?: $c->phone])->values(),
+            'accounts' => $this->accounts()->map(fn ($a) => ['id' => $a->id, 'kind' => $a->kind, 'name' => $a->label])->values(),
+            'taxes' => TaxRate::inForce('sales')->orderBy('name')->get()
+                ->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'rate' => $t->rate])->values(),
+            'mode' => $mode,
+            'holds' => $mode === 'counter' ? PosHold::latest('id')->get()->map(fn ($h) => $this->heldOrder($h))->values() : collect(),
+            'sales' => $mode === 'sales'
+                ? Invoice::with(['party', 'lines.item.category', 'payments.moneyAccount', 'minute'])
+                    ->ofType('income')->where('source', 'pos')
+                    ->latest('id')->limit(self::RECORDS)->get()
+                    ->map(fn ($invoice) => $this->bill($invoice))->values()
+                : collect(),
+            'decisions' => Office::uses('minutes')
+                ? Minute::orderByDesc('date')->orderByDesc('id')->get(['id', 'number', 'title', 'date', 'summary'])
+                    ->map(fn ($m) => [
+                        'id' => $m->id, 'number' => $m->number, 'title' => $m->title, 'summary' => $m->summary,
+                        'date' => $m->date?->toDateString(), 'bs' => $m->date ? bs_date($m->date) : null,
+                    ])->values()
+                : null,
             'settings' => InvoiceSetting::current(),
-            'last' => $last,
         ]);
     }
 
@@ -69,105 +104,162 @@ class PosController extends Controller
             'party_id' => ['nullable', $this->ours('parties')->where('type', 'customer')],
             'lines' => 'required|array|min:1',
             'lines.*.item' => ['required', $this->ours('account_items')],
-            'lines.*.qty' => 'required|numeric|min:0.01',
+            'lines.*.qty' => 'required|numeric|min:0.001',
             'discount' => 'nullable|numeric|min:0',
-            'payment' => ['required', Rule::in(self::PAYMENTS)],
-            'paid_amount' => 'nullable|required_if:payment,partial|numeric|min:0',
-            'method' => ['nullable', Rule::in(['cash', 'online', 'bank'])],
+            'tax_rate_id' => ['nullable', $this->ours('tax_rates')],
+            'method' => ['nullable', Rule::in(array_keys(self::METHODS))],
+            'tendered' => 'nullable|numeric|min:0',
+            'account_id' => ['nullable', $this->ours('money_accounts')],
+            'reference' => 'nullable|string|max:100',
+            'minute_id' => ['nullable', $this->ours('minutes')],
+            'reference_note' => 'nullable|string|max:4000',
         ], [
             'lines.required' => __('Pick goods first.'),
         ]);
 
-        $items = AccountItem::with('stockProduct')->whereIn('id', collect($data['lines'])->pluck('item'))->get()->keyBy('id');
+        $items = $this->saleItems(false)->whereIn('id', collect($data['lines'])->pluck('item'))->keyBy('id');
+        $batches = Stock::batches();
 
-        // Never more out than is on the shelf.
-        $wanted = [];
-        foreach ($data['lines'] as $line) {
-            $item = $items[$line['item']];
-            if ($item->stockProduct) {
-                $wanted[$item->stock_product_id] = ($wanted[$item->stock_product_id] ?? 0) + $line['qty'];
-                if ($wanted[$item->stock_product_id] > $item->stockProduct->quantity + 0.001) {
-                    throw ValidationException::withMessages([
-                        'lines' => __('Only :quantity :unit of :name in stock.', [
-                            'quantity' => $item->stockProduct->quantity + 0, 'unit' => $item->stockProduct->unit, 'name' => $item->name,
-                        ]),
-                    ]);
-                }
+        // Same goods twice in the cart count once.
+        $lines = collect($data['lines'])->groupBy('item')
+            ->map(fn ($group, $id) => ['item' => $items[$id] ?? AccountItem::find($id), 'qty' => round($group->sum(fn ($l) => (float) $l['qty']), 3)])
+            ->values();
+
+        $cost = 0.0;
+        $rows = collect();
+        foreach ($lines as ['item' => $item, 'qty' => $qty]) {
+            if (! $item->status || $item->category?->type !== 'income') {
+                throw ValidationException::withMessages(['lines' => __(':name is not for sale.', ['name' => $item->name])]);
+            }
+            if ($item->rate <= 0) {
+                throw ValidationException::withMessages(['lines' => __('Set the selling price of :name first.', ['name' => $item->name])]);
+            }
+            $unitCost = $item->stockProduct?->cost;
+            if ($unitCost !== null && $item->rate < $unitCost) {
+                throw ValidationException::withMessages(['lines' => __(':name sells below its cost.', ['name' => $item->name])]);
+            }
+            $cost += $qty * ($unitCost ?? 0);
+
+            foreach ($this->allocate($item, $qty, $batches) as $part) {
+                $rows->push([
+                    'account_item_id' => $item->id,
+                    'account_category_id' => $item->account_category_id,
+                    'description' => $item->name,
+                    'quantity' => $part['quantity'],
+                    'rate' => (float) $item->rate,
+                    'batch' => $part['batch'],
+                    'expiry_date' => $part['expiry'],
+                    'amount' => round($part['quantity'] * $item->rate, 2),
+                ]);
             }
         }
 
-        $rows = collect($data['lines'])->map(function ($line) use ($items) {
-            $item = $items[$line['item']];
-            $qty = round((float) $line['qty'], 2);
-
-            return [
-                'account_item_id' => $item->id,
-                'account_category_id' => $item->account_category_id,
-                'description' => $item->name,
-                'quantity' => $qty,
-                'rate' => (float) $item->rate,
-                'amount' => round($qty * $item->rate, 2),
-            ];
-        });
-
-        $settings = InvoiceSetting::current();
         $subtotal = round($rows->sum('amount'), 2);
         $discount = round((float) ($data['discount'] ?? 0), 2);
-        if ($discount > $subtotal) {
-            throw ValidationException::withMessages(['discount' => __('The discount cannot be more than the total.')]);
+        if ($discount > 0 && $discount >= $subtotal) {
+            throw ValidationException::withMessages(['discount' => __('The discount must be less than the subtotal.')]);
         }
-        $taxPercent = (float) $settings->default_tax_percent;
+        if ($subtotal - $discount < round($cost, 2) - 0.001) {
+            throw ValidationException::withMessages(['discount' => __('The discount puts the sale below cost.')]);
+        }
+
+        $taxRate = null;
+        if (! empty($data['tax_rate_id'])) {
+            $taxRate = TaxRate::inForce('sales')->find($data['tax_rate_id']);
+            if (! $taxRate) {
+                throw ValidationException::withMessages(['tax_rate_id' => __('That tax rate is not in force for sales today.')]);
+            }
+        }
+        $taxPercent = $taxRate ? (float) $taxRate->rate : 0.0;
         $tax = round(($subtotal - $discount) * $taxPercent / 100, 2);
         $total = round($subtotal - $discount + $tax, 2);
 
-        $paid = match ($data['payment']) {
-            'cash', 'online' => $total,
-            'credit' => 0.0,
-            'partial' => min(round((float) $data['paid_amount'], 2), $total),
-        };
+        $tendered = round((float) ($data['tendered'] ?? 0), 2);
+        $method = $data['method'] ?? null;
+        if ($tendered > 0 && ! $method) {
+            throw ValidationException::withMessages(['method' => __('Pick how it was paid.')]);
+        }
+        if ($method && $method !== 'cash' && $tendered > $total) {
+            throw ValidationException::withMessages(['tendered' => __('A non-cash payment cannot be more than the total.')]);
+        }
+        if ($method === 'cheque' && $tendered > 0 && blank($data['reference'] ?? null)) {
+            throw ValidationException::withMessages(['reference' => __('Enter the cheque number.')]);
+        }
 
-        // Selling on credit needs someone to owe it, within their limit.
-        $party = ! empty($data['party_id']) ? Party::find($data['party_id']) : null;
-        if ($paid < $total) {
-            if (! $party) {
-                throw ValidationException::withMessages(['party_id' => __('Pick the customer to sell on credit.')]);
+        // Bank, wallet and cheque name the office's own account the money goes into.
+        $account = null;
+        if ($tendered > 0 && in_array($method, ['bank', 'wallet', 'cheque'], true)) {
+            $account = ! empty($data['account_id']) ? $this->accounts()->firstWhere('id', (int) $data['account_id']) : null;
+            if (! $account || $account->kind !== ($method === 'wallet' ? 'wallet' : 'bank')) {
+                throw ValidationException::withMessages(['account_id' => __('Pick the account the money is received into.')]);
             }
-            if ($party->credit_limit && $party->balance + ($total - $paid) > $party->credit_limit + 0.001) {
+        }
+
+        $cheque = $method === 'cheque' ? min($tendered, $total) : 0.0;
+        $received = $method && $method !== 'cheque' ? min($tendered, $total) : 0.0;
+        $change = $method === 'cash' ? max(0.0, round($tendered - $total, 2)) : 0.0;
+        $balance = round($total - $received, 2);
+
+        // Selling on credit, or on a cheque, needs someone to owe it, within their limit.
+        $party = ! empty($data['party_id']) ? Party::find($data['party_id']) : null;
+        if ($balance > 0 || $cheque > 0) {
+            if (! $party) {
+                throw ValidationException::withMessages(['party_id' => __('Pick the customer to sell on credit or by cheque.')]);
+            }
+            if ($party->credit_limit && $party->balance + $balance > $party->credit_limit + 0.001) {
                 throw ValidationException::withMessages([
                     'party_id' => __(':name would owe :owed, over the credit limit of :limit.', [
-                        'name' => $party->name, 'owed' => money($party->balance + $total - $paid), 'limit' => money($party->credit_limit),
+                        'name' => $party->name, 'owed' => money($party->balance + $balance), 'limit' => money($party->credit_limit),
                     ]),
                 ]);
             }
         }
 
-        $invoice = DB::transaction(function () use ($rows, $party, $subtotal, $discount, $taxPercent, $tax, $total, $paid, $data) {
+        $invoice = DB::transaction(function () use ($rows, $party, $subtotal, $discount, $taxRate, $taxPercent, $tax, $total, $received, $cheque, $change, $tendered, $method, $account, $data) {
             [$sequence, $number] = Invoice::nextNumber('income');
+            $reference = trim((string) ($data['reference'] ?? ''));
 
             $invoice = Invoice::create([
                 'type' => 'income',
+                'source' => 'pos',
                 'sequence' => $sequence,
                 'number' => $number,
                 'party_id' => $party?->id,
+                'minute_id' => $data['minute_id'] ?? null,
                 'date' => today(),
                 'subtotal' => $subtotal,
                 'discount' => $discount,
                 'tax_percent' => $taxPercent,
                 'tax_amount' => $tax,
                 'total' => $total,
-                'note' => __('POS sale'),
+                'note' => $cheque > 0
+                    ? __('POS sale').' · '.__('Cheque :number of :amount awaiting clearance', ['number' => $reference, 'amount' => money($cheque)])
+                    : __('POS sale'),
+                'pos' => [
+                    'method' => $tendered > 0 ? $method : 'credit',
+                    'tendered' => $tendered,
+                    'change' => $change,
+                    'reference' => $reference,
+                    'cheque' => $cheque,
+                    'account' => $account?->label,
+                    'account_id' => $account?->id,
+                    'tax' => $taxRate?->label,
+                    'reference_note' => trim((string) ($data['reference_note'] ?? '')),
+                ],
                 'created_by' => Auth::id(),
             ]);
             $invoice->lines()->createMany($rows->all());
             $invoice->syncStock();
 
-            if ($paid > 0) {
+            if ($received > 0) {
                 $invoice->payments()->create([
                     'type' => 'income',
                     'party_id' => $invoice->party_id,
                     'date' => $invoice->date,
-                    'amount' => $paid,
-                    'method' => $data['payment'] === 'online' ? 'online' : ($data['method'] ?? 'cash'),
+                    'amount' => $received,
+                    'method' => self::METHODS[$method],
+                    'money_account_id' => $account?->id,
+                    'reference' => $reference ?: null,
                     'created_by' => Auth::id(),
                 ]);
             }
@@ -175,10 +267,153 @@ class PosController extends Controller
             return $invoice->refreshPaid();
         });
 
+        $invoice->load(['party', 'lines.item.category', 'payments.moneyAccount', 'minute']);
+
+        if ($request->wantsJson()) {
+            $fresh = Stock::batches();
+
+            return response()->json([
+                'message' => __('Sale :number posted — :total', ['number' => $invoice->number, 'total' => money($invoice->total)]),
+                'bill' => $this->bill($invoice),
+                'products' => $this->saleItems()->whereIn('id', $rows->pluck('account_item_id'))
+                    ->map(fn ($item) => $this->product($item, $fresh))->values(),
+            ]);
+        }
+
         return redirect()->route('accounts.pos.index')->with([
-            'pos_invoice' => $invoice->id,
             'alert-type' => 'success',
             'message' => __('Sale :number posted — :total', ['number' => $invoice->number, 'total' => money($invoice->total)]),
         ]);
+    }
+
+    /** Parks the cart. Nothing leaves the shelf and no money moves. */
+    public function hold(Request $request)
+    {
+        $this->allow('create');
+
+        $data = $request->validate([
+            'party_id' => ['nullable', $this->ours('parties')->where('type', 'customer')],
+            'cart' => 'required|array|min:1',
+            'cart.*.item' => ['required', $this->ours('account_items')],
+            'cart.*.qty' => 'required|numeric|min:0.001',
+            'discount' => 'nullable|numeric|min:0',
+            'tax_rate_id' => ['nullable', $this->ours('tax_rates')],
+        ]);
+
+        $hold = PosHold::create([
+            'user_id' => Auth::id(),
+            'party_id' => $data['party_id'] ?? null,
+            'cart' => collect($data['cart'])->map(fn ($l) => ['item' => (int) $l['item'], 'qty' => round((float) $l['qty'], 3)])->values()->all(),
+            'discount' => round((float) ($data['discount'] ?? 0), 2),
+            'tax_rate_id' => $data['tax_rate_id'] ?? null,
+        ]);
+
+        return response()->json(['hold' => $this->heldOrder($hold)], 201);
+    }
+
+    /** Drops a held order: when it is opened into the cart, or thrown away. */
+    public function release(PosHold $hold)
+    {
+        $this->allow('create');
+        $hold->delete();
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** What the counter sells: active sales items of active sales categories. */
+    protected function saleItems($onlyActive = true)
+    {
+        return AccountItem::with(['stockProduct.items.category', 'category'])
+            ->when($onlyActive, fn ($q) => $q->active()->whereHas('category', fn ($c) => $c->ofType('income')->active()))
+            ->orderBy('name')
+            ->get();
+    }
+
+    /** The office's bank accounts (bank named, four digits of the number at least) and wallets. */
+    protected function accounts()
+    {
+        return MoneyAccount::active()->orderBy('kind')->orderBy('name')->get()->filter->usable->values();
+    }
+
+    /** Splits $qty of $item over what can be sold of it, soonest expiry first (see Stock::allocate). */
+    protected function allocate(AccountItem $item, $qty, $batches)
+    {
+        return Stock::allocate($item, $qty, $batches);
+    }
+
+    /** A sales item as the counter shows it. */
+    protected function product(AccountItem $item, $batches)
+    {
+        $stock = $item->stockProduct;
+        $lots = $stock ? Stock::saleable($stock, $batches) : [];
+
+        return [
+            'id' => $item->id,
+            'name' => $item->name,
+            'code' => $stock?->sku ?: '#'.$item->id,
+            'barcode' => $stock?->sku,
+            'category' => $item->account_category_id,
+            'categoryName' => $item->category?->name,
+            'unit' => $item->unit ?: $stock?->unit,
+            'price' => (float) $item->rate,
+            'cost' => $stock?->cost,
+            // null: a service, never runs out. Otherwise what can be sold: expired batches left out.
+            'stock' => $stock ? round(collect($lots)->sum('quantity'), 3) : null,
+            'expired' => $stock ? round(max(0, $stock->quantity - collect($lots)->sum('quantity')), 3) : 0,
+            'lots' => collect($lots)->filter(fn ($l) => $l['batch'] || $l['expiry'])->values(),
+        ];
+    }
+
+    protected function heldOrder(PosHold $hold)
+    {
+        return [
+            'id' => $hold->id,
+            'at' => $hold->created_at?->format('Y-m-d H:i'),
+            'party_id' => $hold->party_id,
+            'cart' => $hold->cart,
+            'discount' => $hold->discount,
+            'tax_rate_id' => $hold->tax_rate_id,
+        ];
+    }
+
+    /** A POS bill as its receipt and the records list show it. */
+    protected function bill(Invoice $invoice)
+    {
+        $pos = $invoice->pos ?? [];
+        $payment = $invoice->payments->first();
+
+        return [
+            'id' => $invoice->id,
+            'number' => $invoice->number,
+            'date' => $invoice->date->toDateString(),
+            'customer' => $invoice->party?->name,
+            'party_id' => $invoice->party_id,
+            'items' => $invoice->lines->map(fn ($line) => [
+                'name' => $line->description ?: $line->item?->name,
+                'qty' => (float) $line->quantity,
+                'unit' => $line->item?->unit ?: $line->item?->stockProduct?->unit,
+                'rate' => (float) $line->rate,
+                'amount' => (float) $line->amount,
+                'category' => $line->account_category_id,
+                'batch' => $line->batch,
+                'expiry' => $line->expiry_date?->toDateString(),
+            ])->values(),
+            'subtotal' => $invoice->subtotal,
+            'discount' => $invoice->discount,
+            'tax' => $invoice->tax_amount,
+            'taxPercent' => $invoice->tax_percent,
+            'taxName' => $pos['tax'] ?? null,
+            'total' => $invoice->total,
+            'received' => $invoice->paid,
+            'due' => $invoice->due,
+            'method' => $pos['method'] ?? $payment?->method ?? 'credit',
+            'account' => $pos['account'] ?? $payment?->moneyAccount?->label,
+            'change' => (float) ($pos['change'] ?? 0),
+            'cheque' => (float) ($pos['cheque'] ?? 0),
+            'reference' => $pos['reference'] ?? '',
+            'decision' => $invoice->minute ? trim($invoice->minute->number.' '.$invoice->minute->title) : null,
+            'referenceNote' => $pos['reference_note'] ?? '',
+            'print' => route('accounts.invoices.print', $invoice),
+        ];
     }
 }

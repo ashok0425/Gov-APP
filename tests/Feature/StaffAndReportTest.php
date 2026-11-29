@@ -64,7 +64,7 @@ class StaffAndReportTest extends TestCase
         $this->get(route('accounts.labour.workers'))->assertOk()->assertSee('2 months')->assertSee('47,000.00')->assertSee('≈ 1,033.33 /day', false);
 
         // Monthly staff are not on the attendance sheet.
-        $this->get(route('accounts.labour.index'))->assertOk()->assertDontSee('Gita');
+        $this->get(route('accounts.labour.index'))->assertOk()->assertDontSee('name="marks['.$gita->id.']"', false);
 
         $this->post(route('accounts.labour.pay', $gita))->assertSessionHasNoErrors();
 

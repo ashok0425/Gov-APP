@@ -79,6 +79,13 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::resource('items', \App\Http\Controllers\Accounts\ItemController::class)->except(['show']);
         Route::get('parties/export', [\App\Http\Controllers\Accounts\PartyController::class, 'export'])->name('parties.export');
         Route::resource('parties', \App\Http\Controllers\Accounts\PartyController::class);
+        // Sales and Purchases, one page each (Nepal Connect design); corrections need the owner's approval.
+        Route::get('sales', [\App\Http\Controllers\Accounts\BillController::class, 'page'])->defaults('side', 'sales')->name('bills.sales');
+        Route::get('purchases', [\App\Http\Controllers\Accounts\BillController::class, 'page'])->defaults('side', 'purchases')->name('bills.purchases');
+        Route::post('bills/{side}', [\App\Http\Controllers\Accounts\BillController::class, 'store'])->whereIn('side', ['sales', 'purchases'])->name('bills.store');
+        Route::post('bills/{invoice}/correct', [\App\Http\Controllers\Accounts\BillController::class, 'correct'])->whereNumber('invoice')->name('bills.correct');
+        Route::post('bill-corrections/{correction}/approve', [\App\Http\Controllers\Accounts\BillController::class, 'approve'])->name('bill-corrections.approve');
+        Route::post('bill-corrections/{correction}/reject', [\App\Http\Controllers\Accounts\BillController::class, 'reject'])->name('bill-corrections.reject');
         Route::get('invoices/export', [\App\Http\Controllers\Accounts\InvoiceController::class, 'export'])->name('invoices.export');
         // Posted from the new/edit form (PUT when editing) — nothing is saved.
         Route::match(['post', 'put'], 'invoices/preview', [\App\Http\Controllers\Accounts\InvoiceController::class, 'preview'])->name('invoices.preview');
@@ -92,6 +99,10 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::put('settings', [\App\Http\Controllers\Accounts\SettingController::class, 'update'])->name('settings.update');
         // Posted from the settings form (PUT) — shows a sample invoice, saves nothing.
         Route::match(['post', 'put'], 'settings/preview', [\App\Http\Controllers\Accounts\SettingController::class, 'preview'])->name('settings.preview');
+        Route::resource('settings/taxes', \App\Http\Controllers\Accounts\TaxRateController::class)
+            ->only(['index', 'store', 'update', 'destroy'])->parameters(['taxes' => 'tax'])->names('taxes');
+        Route::resource('settings/money-accounts', \App\Http\Controllers\Accounts\MoneyAccountController::class)
+            ->only(['index', 'store', 'update', 'destroy'])->parameters(['money-accounts' => 'account'])->names('money-accounts');
 
         // The registers an office can switch on beside its cash book.
         Route::resource('minutes', \App\Http\Controllers\Accounts\MinuteController::class)->only(['index', 'store', 'update', 'destroy']);
@@ -122,6 +133,9 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         // A shop's books.
         Route::get('pos', [\App\Http\Controllers\Accounts\PosController::class, 'index'])->name('pos.index');
         Route::post('pos', [\App\Http\Controllers\Accounts\PosController::class, 'store'])->name('pos.store');
+        Route::get('pos/sales', [\App\Http\Controllers\Accounts\PosController::class, 'sales'])->name('pos.sales');
+        Route::post('pos/holds', [\App\Http\Controllers\Accounts\PosController::class, 'hold'])->name('pos.holds.store');
+        Route::delete('pos/holds/{hold}', [\App\Http\Controllers\Accounts\PosController::class, 'release'])->name('pos.holds.destroy');
         Route::get('products/categories', [\App\Http\Controllers\Accounts\ProductController::class, 'categories'])->name('products.categories');
         Route::post('products/categories', [\App\Http\Controllers\Accounts\ProductController::class, 'storeCategory'])->name('products.categories.store');
         Route::put('products/categories', [\App\Http\Controllers\Accounts\ProductController::class, 'renameCategory'])->name('products.categories.update');

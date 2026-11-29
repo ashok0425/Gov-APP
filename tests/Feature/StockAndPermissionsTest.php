@@ -154,8 +154,12 @@ class StockAndPermissionsTest extends TestCase
 
     public function test_every_part_of_the_books_has_view_add_edit_and_delete(): void
     {
-        foreach (['dues', 'labour', 'stock', 'minutes', 'income', 'expense', 'customers', 'payees', 'items', 'advances', 'registers'] as $group) {
+        foreach (['dues', 'labour', 'stock', 'minutes', 'customers', 'payees', 'items', 'advances', 'registers'] as $group) {
             $this->assertSame(['view', 'create', 'edit', 'delete'], Permissions::GROUPS[$group][2], $group);
+        }
+        // Sales and purchases also have the owner's approval of corrections.
+        foreach (['income', 'expense'] as $group) {
+            $this->assertSame(['view', 'create', 'edit', 'delete', 'approve'], Permissions::GROUPS[$group][2], $group);
         }
     }
 

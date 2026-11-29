@@ -215,7 +215,8 @@ class OfficesTest extends TestCase
 
         // No minute book, no day-wise work: monthly staff only.
         $this->signIn($clerk);
-        $this->get(route('accounts.labour.index'))->assertRedirect(route('accounts.labour.workers'));
+        // The staff page opens, with no attendance to mark.
+        $this->get(route('accounts.labour.index'))->assertOk()->assertDontSee('id="attendanceForm"', false);
         $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'pay_type' => 'daily', 'rate' => 800])->assertSessionHasErrors('pay_type');
         $this->post(route('accounts.labour.workers.store'), ['name' => 'Gita', 'pay_type' => 'monthly', 'rate' => 20000])->assertSessionHasNoErrors();
         $this->get(route('accounts.invoices.index', ['type' => 'income']))->assertForbidden();

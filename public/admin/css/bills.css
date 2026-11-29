@@ -1,0 +1,138 @@
+/*
+ * Sales and Purchases pages, matched to the Nepal Connect design (sales /
+ * purchases modules). Builds on pos.css (font, palette, buttons, inputs,
+ * intro, record cards, folds, dialogs), all scoped to .ncpos.
+ */
+.ncbill .wrapb{max-width:1570px;margin:0 auto;padding:0 24px 24px}
+
+/* Today / this month / this fiscal year, and the three figures */
+.period-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.ncpos .period-tabs button{border-radius:20px;padding:6px 14px;font-size:14px!important;font-weight:700;background:#fff;color:#641920;border:1px solid #dfcbd2}
+.ncpos .period-tabs button[aria-pressed=true]{background:#741128;border-color:#741128;color:#fff}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.metric{background:#fff;border:1px solid #eadde3;border-top:3px solid #741128;border-radius:12px;padding:12px 15px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center}
+.metric label{margin:0!important;font-size:14px!important;font-weight:700;color:#33262d}
+.metric strong{font-size:22px;color:#741128;text-align:right;font-variant-numeric:tabular-nums}
+.metric.received strong{color:#287650}
+.metric small{grid-column:1/-1;color:#8a7981;font-size:12px!important}
+.bill-hint{font-size:13px;color:#6f5f67;margin:0 0 4px}
+.bill-no{font-size:15px;color:#7d6972;margin:0 0 8px}
+
+/* The "new bill" bar and the form it opens */
+.ncpos .begin-bill{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:13px 16px;border-radius:14px;background:linear-gradient(110deg,#790d28,#a01843);border:1px solid #8b1234;color:#fff;font-size:18px!important;font-weight:800;text-align:left;box-shadow:0 4px 12px #64192020;margin-bottom:16px}
+.begin-bill .plus{display:flex;align-items:center;justify-content:center;flex:0 0 40px;height:40px;border:1px solid #ffffff70;border-radius:10px;font-size:30px;font-weight:400;line-height:1;background:#ffffff0d}
+.begin-bill .label{flex:1}
+.begin-bill .chev{transition:transform .18s;font-size:20px}
+.begin-bill[aria-expanded=true] .chev{transform:rotate(180deg)}
+.bcard{background:#fff;border:1px solid #eadde3;border-radius:12px;padding:17px;margin-bottom:16px;min-width:0}
+.section-identity{margin:-17px -17px 18px;padding:15px;border-radius:11px 11px 0 0;color:#fff}
+.section-identity h2{margin:0;font-size:17px;font-weight:700;color:#fff}
+.section-identity p{margin:4px 0 0;font-size:12px;opacity:.87;color:#fff}
+.customer-section{background:#fffafa;border-color:#dcb5bf;border-left:4px solid #641920}
+.customer-section .section-identity{background:linear-gradient(105deg,#40060B,#641920)}
+.customer-section label{color:#581e2b}
+.sale-section{border-color:#e5c6cc;border-left:4px solid #A02935}
+.sale-section .section-identity{background:linear-gradient(105deg,#87262E,#A02935)}
+.sale-section label{color:#782630}
+.summary-section{background:#fffafb;border-color:#dfb7c0}
+.summary-section .section-identity{background:linear-gradient(105deg,#641920,#87262E)}
+.ncpos .bcard label{display:block;margin:0 0 6px;font-size:14px!important;font-weight:600}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.field-hint{font-size:12px;color:#8a7981;margin-top:4px}
+.ncpos .link-btn{border:0;background:none;color:#0059d5;padding:4px 0;font-size:14px!important;font-weight:600}
+.ncpos textarea{width:100%;border:1px solid #dfcdd5;border-radius:9px;padding:10px 12px;font:inherit;font-size:16px;min-height:70px;background:#fff;color:#33262d;resize:vertical}
+
+/* Date: AD / BS switch, the date, and a clear button */
+.datepair{display:flex;gap:6px;align-items:center}
+.ncpos .datepair select{flex:0 0 94px;width:94px}
+.ncpos .datepair input{flex:1;min-width:0}
+.ncpos .date-clear{flex:0 0 36px;width:36px;height:36px;padding:0;border-radius:8px;color:#a02935;border-color:#e6c4cb;background:#fff6f7}
+
+/* Item rows */
+.lines-table{width:100%;border-collapse:separate;border-spacing:0 8px}
+.lines-table th{background:#faedf0;color:#87262E;font-size:13px;text-align:left;padding:8px;font-weight:700}
+.lines-table th.num,.lines-table td.num{text-align:right}
+.lines-table td{padding:4px 6px;vertical-align:middle;background:#fffbfc}
+.lines-table tr.filled td{background:#f7e9ec}
+.ncpos .lines-table input,.ncpos .lines-table select{min-height:42px;padding:8px 10px}
+.lines-table .amt{font-weight:700;color:#741128;white-space:nowrap}
+.lines-table .unit{color:#7d6972;white-space:nowrap}
+.ncpos .lines-table .remove{border:0;background:none;color:#a48c96;font-size:20px;padding:4px 8px}
+.line-stock{display:block;font-size:12px;color:#287650;margin-top:3px}
+.line-stock.low{color:#a24555}
+.rowtools{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+.ncpos .rowtools button{border-color:#A02935;color:#87262E;background:#fff7f8;min-height:44px}
+
+/* A picker: type to search, Nepali or Roman */
+.picker{position:relative}
+.picker-list{position:absolute;inset:calc(100% + 4px) 0 auto;z-index:40;background:#fff;border:1px solid #dfc6d1;border-radius:10px;box-shadow:0 8px 24px #32152320;max-height:280px;overflow-y:auto;padding:4px;min-width:260px}
+.ncpos .picker-list button{width:100%;min-height:44px;padding:8px 10px;border:0;border-bottom:1px solid #f0e5e9;border-radius:6px;background:#fff;text-align:left;color:#33262d;font-size:15px!important;display:flex;justify-content:space-between;gap:8px}
+.picker-list button small{display:block;color:#8a7981;font-size:12px!important}
+.ncpos .picker-list button:focus,.ncpos .picker-list button:hover{background:#f9e6ee;color:#741128}
+.picker-list p{margin:0;padding:8px;font-size:13px;color:#8a7981}
+
+/* Summary */
+.sumrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;font-size:16px;color:#5f4f57}
+.sumrow b{color:#33262d}
+.sumrow.total{background:#f8eaed;border-radius:8px;padding:15px 10px;margin-top:12px;font-size:21px;font-weight:800;color:#741128}
+.inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ncpos .inline input{flex:1 1 120px;min-width:0}
+.ncpos .inline select{flex:0 0 85px;width:85px}
+.balance{display:flex;justify-content:space-between;align-items:center;margin:10px 0;padding:10px 12px;border-radius:8px;background:#fff4e5;color:#a26b23;font-weight:700}
+.balance.clear{background:#eaf8ef;color:#287650}
+.form-errors{background:#fff0f1;border:1px solid #efc2c8;border-left:4px solid #962938;color:#962938;border-radius:8px;padding:10px 12px;margin:10px 0;font-size:14px}
+.form-errors:empty{display:none}
+.ncpos .wide{width:100%;margin-top:10px;min-height:46px}
+.ncpos .wide.primary{min-height:50px;font-size:17px!important;font-weight:700}
+.ncpos .link-wide{border:0;background:none;width:100%;margin-top:6px;color:#741128}
+
+/* Correcting an issued bill */
+.edit-banner{background:#fff8e6;border:1px solid #e9c46a;border-left:5px solid #b57b26;border-radius:12px;padding:14px 16px;margin-bottom:16px}
+.edit-banner-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.edit-banner strong{color:#7a4b0c}
+.edit-banner .hint{font-size:13px;color:#6d5a3a;margin:6px 0 10px}
+
+/* Records and the owner's corrections */
+.ncbill .tools{display:block}
+.fold{background:#fff;border:1px solid #eadde3;border-left:3px solid #741128;border-radius:12px;padding:14px 18px;margin:12px 0}
+.fold>summary{cursor:pointer;color:#641920;font-weight:700;font-size:16px}
+.corr{border:1px solid #eadbe2;border-left:3px solid #b57b26;border-radius:8px;padding:12px;margin:10px 0;background:#fff}
+.corr header{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.corr header strong{color:#78283f}
+.corr small{color:#85727a}
+.corr .changes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;font-size:13px}
+.corr .changes div{background:#fbf6f8;border-radius:6px;padding:8px}
+.corr .changes b{display:block;color:#741128;margin-bottom:4px}
+.corr form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ncpos .corr input{flex:1 1 200px;min-height:38px}
+.ncpos .corr button{min-height:38px}
+.ncpos .corr .approve{background:#287650;border-color:#287650;color:#fff}
+.ncpos .corr .reject{color:#962938;border-color:#efc2c8}
+.badge-state{display:inline-block;font-size:12px;padding:2px 8px;border-radius:8px;background:#f3e9d6;color:#7a4b0c}
+.badge-state.approved{background:#eaf8ef;color:#287650}
+.badge-state.rejected{background:#fff0f1;color:#962938}
+.badge-pos.overdue{background:#fff0f1;color:#962938}
+.badge-pos.paid{background:#eaf8ef;color:#287650}
+
+/* Small dialogs: add customer / item */
+.ncpos-dlg .dlg-fields{display:grid;gap:12px}
+.ncpos-dlg label{display:block;font-size:14px;font-weight:600;margin:0 0 5px;color:#581e2b}
+.ncpos-dlg .dlg-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ncpos-dlg .dlg-check{display:flex;gap:8px;align-items:center;font-size:15px}
+.ncpos-dlg .dlg-check input{width:auto;min-height:0}
+.ncpos-dlg .form-errors{margin:0}
+
+@media(max-width:900px){.metrics{grid-template-columns:1fr}.metric strong{font-size:20px}}
+@media(max-width:700px){
+    .ncbill .wrapb{padding:0 14px 90px}
+    .fields{grid-template-columns:1fr}
+    .lines-table thead{display:none}
+    .lines-table,.lines-table tbody,.lines-table tr,.lines-table td{display:block;width:100%}
+    .lines-table tr{background:#fffbfc;border:1px solid #eadde3;border-radius:11px;padding:10px;margin-bottom:12px;position:relative}
+    .lines-table td{background:transparent!important;padding:4px 0}
+    .lines-table td[data-l]:before{content:attr(data-l);display:block;font-size:13px;color:#6c6068;margin-bottom:4px}
+    .lines-table td.num{text-align:left}
+    .lines-table td.rm{position:absolute;top:6px;right:6px;width:auto}
+    .corr .changes{grid-template-columns:1fr}
+    .ncpos-dlg .dlg-row{grid-template-columns:1fr}
+}

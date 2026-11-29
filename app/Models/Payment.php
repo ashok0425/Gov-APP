@@ -21,7 +21,7 @@ class Payment extends Model
     public const METHODS = ['cash', 'bank', 'cheque', 'online', 'other'];
 
     protected $fillable = [
-        'type', 'invoice_id', 'party_id', 'date', 'amount', 'method', 'reference', 'note', 'created_by',
+        'type', 'invoice_id', 'party_id', 'date', 'amount', 'method', 'money_account_id', 'reference', 'note', 'created_by',
     ];
 
     protected $casts = [
@@ -40,6 +40,12 @@ class Payment extends Model
     public function invoice()
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    /** The office's own bank account or wallet it landed in, when named. */
+    public function moneyAccount()
+    {
+        return $this->belongsTo(MoneyAccount::class);
     }
 
     public function party()
