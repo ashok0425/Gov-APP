@@ -29,6 +29,8 @@
         <link href="{{ asset('admin/css/shell.css') }}?v=12" rel="stylesheet" />
         {{-- phones and tablets: drawer sidebar, smaller type, scrolling tables --}}
         <link href="{{ asset('admin/css/mobile.css') }}?v=1" rel="stylesheet" />
+        {{-- The Nepal Connect look for every admin screen. --}}
+        <link href="{{ asset('admin/css/nc-skin.css') }}?v=2" rel="stylesheet" />
         {{-- Nepali (BS) date picker, @sajanm/nepali-date-picker; above Bootstrap modals --}}
         <link href="{{ asset('vendor/nepali-datepicker/nepali.datepicker.v5.0.6.min.css') }}" rel="stylesheet" />
         {{-- select2: every dropdown searchable (admin/js/searchable.js) --}}
@@ -152,7 +154,7 @@
         }
     </style>
 
-    <body>
+    <body class="nc-skin">
         <div class="wrapper">
             {{-- include sidebar --}}
             @include('layout.sidebar')
@@ -211,6 +213,8 @@
         <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
         <script src="{{ asset('admin/js/searchable.js') }}?v=2"></script>
         @stack('scripts')
+        {{-- The Nepal Connect page structure: date under the title, the "+ new" bar, the records bar. --}}
+        <script src="{{ asset('admin/js/nc-skin.js') }}?v=4"></script>
         {{-- A popup form that came back with errors opens again. --}}
         @if (old('_modal'))
         <script>jQuery(function () { jQuery('#' + @json(old('_modal'))).modal('show'); });</script>

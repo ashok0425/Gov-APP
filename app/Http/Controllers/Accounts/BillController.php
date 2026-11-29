@@ -38,6 +38,9 @@ class BillController extends InvoiceController
     public const SIDES = [
         'sales' => ['income', null, 'customer', 'sales'],
         'purchases' => ['expense', 'purchase', 'supplier', 'purchases'],
+        // Other income (rent, interest, commission...) and running expenses.
+        'income' => ['income', 'other', 'customer', 'sales'],
+        'expenses' => ['expense', 'expense', 'supplier', 'purchases'],
     ];
 
     /** The form's payment methods => the payment method booked (cheque: not booked until it clears). */
@@ -50,6 +53,9 @@ class BillController extends InvoiceController
         $this->middleware(function ($request, $next) {
             $this->permissionGroup = self::SIDES[$this->side($request)][0];
             $this->needs($this->permissionGroup);
+            if ($this->side($request) === 'income') {
+                $this->needs('other_income');
+            }
 
             return $next($request);
         });
@@ -60,10 +66,20 @@ class BillController extends InvoiceController
     {
         $invoice = $request->route('invoice') ?? $request->route('correction')?->invoice;
         if ($invoice instanceof Invoice) {
-            return $invoice->type === 'expense' ? 'purchases' : 'sales';
+            return self::sideOf($invoice);
         }
 
-        return $request->route('side') === 'purchases' ? 'purchases' : 'sales';
+        return array_key_exists((string) $request->route('side'), self::SIDES) ? $request->route('side') : 'sales';
+    }
+
+    /** The page a bill belongs on. */
+    public static function sideOf(Invoice $invoice)
+    {
+        if ($invoice->type === 'income') {
+            return $invoice->kind === 'other' ? 'income' : 'sales';
+        }
+
+        return $invoice->kind === 'purchase' ? 'purchases' : 'expenses';
     }
 
     public function page(Request $request, $side)
@@ -166,7 +182,7 @@ class BillController extends InvoiceController
             return $invoice;
         });
 
-        return redirect()->route($side === 'sales' ? 'accounts.bills.sales' : 'accounts.bills.purchases', $request->input('after') === 'new' ? ['new' => 1] : [])
+        return redirect()->route('accounts.bills.'.$side, $request->input('after') === 'new' ? ['new' => 1] : [])
             ->with([
                 'alert-type' => 'success',
                 'message' => __(':number saved', ['number' => $invoice->number]),
@@ -240,14 +256,15 @@ class BillController extends InvoiceController
 
     protected function backTo($side, $message)
     {
-        return redirect()->route($side === 'sales' ? 'accounts.bills.sales' : 'accounts.bills.purchases')
+        return redirect()->route('accounts.bills.'.$side)
             ->with(['alert-type' => 'success', 'message' => $message]);
     }
 
-    /** A sale (income, not other income) or a purchase: the bills these pages own. */
-    protected function isBill(Invoice $invoice)
+    /** A sale, a purchase, other income or a running expense: the bills these pages own (not wages). */
+    public static function isBill(Invoice $invoice)
     {
-        return ($invoice->type === 'income' && $invoice->kind === null) || ($invoice->type === 'expense' && $invoice->kind === 'purchase');
+        return ($invoice->type === 'income' && in_array($invoice->kind, [null, 'other'], true))
+            || ($invoice->type === 'expense' && in_array($invoice->kind, ['purchase', 'expense'], true));
     }
 
     /** Makes the change asked for, and marks the request approved. */

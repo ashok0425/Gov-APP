@@ -1,0 +1,89 @@
+/*
+ * The Nepal Connect look for every admin screen that is not rebuilt page by
+ * page (POS, Sales, Purchases, Income, Expenses, Staff are; they carry their
+ * own .ncpos styles). It restyles the shared building blocks — page heading,
+ * cards, stat tiles, tables, tabs, buttons, forms, popups — in the reference
+ * design's font and maroon palette, so Receivables, Payables, Cash & Bank,
+ * Vouchers, Returns, Stock, Items, Customers, Suppliers, the office registers
+ * and Reports match it without each page being rewritten.
+ */
+@font-face{font-family:'NC Devanagari';font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/NotoSansDevanagari-Regular.ttf) format('truetype')}
+@font-face{font-family:'NC Devanagari';font-style:normal;font-weight:600;font-display:swap;src:url(../fonts/NotoSansDevanagari-SemiBold.ttf) format('truetype')}
+@font-face{font-family:'NC Devanagari';font-style:normal;font-weight:700;font-display:swap;src:url(../fonts/NotoSansDevanagari-Bold.ttf) format('truetype')}
+@font-face{font-family:'NC Devanagari';font-style:normal;font-weight:800;font-display:swap;src:url(../fonts/NotoSansDevanagari-ExtraBold.ttf) format('truetype')}
+
+body.nc-skin main.content{
+    --nc-wine:#741128;--nc-wine2:#9d2447;--nc-deep:#641920;--nc-ink:#33262d;--nc-muted:#80757b;--nc-line:#eadde3;--nc-soft:#faedf2;
+    background:#f7f3f5;color:var(--nc-ink);
+    font-family:'NC Devanagari','Noto Sans Devanagari',Inter,Arial,sans-serif;
+}
+body.nc-skin main.content .fas,body.nc-skin main.content .far,body.nc-skin main.content .fab{font-family:'Font Awesome 5 Free','Font Awesome 5 Brands'}
+
+/* Page heading: title, one-line description, today's date */
+body.nc-skin .lg-head h1{font-size:28px;font-weight:800;line-height:1.5;color:var(--nc-deep);letter-spacing:normal}
+body.nc-skin .lg-sub{font-size:16px;color:var(--nc-muted);line-height:1.8}
+.nc-intro-date{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}
+.nc-intro-date span{font-size:14px;font-weight:700;line-height:1.7;padding:6px 10px;color:#641920;background:#fcf6f8;border:1px solid #dfcbd2;border-radius:8px}
+.nc-intro-date button{font-size:13px;min-height:36px;padding:5px 10px;color:#641920;background:#fff;border:1px solid #dfcbd2;border-radius:8px;cursor:pointer}
+
+/* Cards and figures */
+body.nc-skin .lg-card{border:1px solid var(--nc-line);border-radius:14px;box-shadow:0 4px 18px #50091c08;background:#fff}
+body.nc-skin .lg-stats .lg-card{border-top:3px solid #a45b70}
+body.nc-skin .lg-stat-label{color:#68707d;font-weight:600}
+body.nc-skin .lg-stat-value{color:var(--nc-wine);font-weight:800}
+body.nc-skin .lg-stat-value.lg-pos{color:#287650}
+body.nc-skin .lg-stat-value.lg-neg{color:#a24555}
+body.nc-skin .lg-title{color:var(--nc-wine);font-weight:700}
+body.nc-skin .lg-notice{background:#fff;border:1px solid var(--nc-line);border-left:4px solid var(--nc-wine);border-radius:10px;color:#5f4f57}
+
+/* Bootstrap cards on the older screens: a maroon header like the reference sections */
+body.nc-skin main.content .card{border:1px solid var(--nc-line);border-radius:14px;box-shadow:0 4px 18px #50091c08;overflow:hidden}
+body.nc-skin main.content .card-header{background:linear-gradient(105deg,#40060B,#741128)!important;color:#fff;border-bottom:0}
+body.nc-skin main.content .card-header .card-title,body.nc-skin main.content .card-header h1,body.nc-skin main.content .card-header h2,body.nc-skin main.content .card-header h3,body.nc-skin main.content .card-header h4,body.nc-skin main.content .card-header h5{color:#fff!important;font-weight:700}
+body.nc-skin main.content .card-header a:not(.btn),body.nc-skin main.content .card-header small{color:#f3dfe5}
+
+/* Tables: the record style */
+body.nc-skin .lg-table thead th,body.nc-skin main.content .table thead th{background:#faedf0;color:#87262E;border-bottom:1px solid #ecd6dd;font-weight:700}
+body.nc-skin .lg-table tbody tr:hover,body.nc-skin main.content .table-hover tbody tr:hover{background:#fff7f9}
+body.nc-skin .lg-wrap{border-radius:10px}
+
+/* Buttons, tabs, pills */
+body.nc-skin main.content .btn{border-radius:9px}
+body.nc-skin main.content .btn-primary,body.nc-skin .modal .btn-primary{background:var(--nc-wine,#741128);border-color:var(--nc-wine,#741128);color:#fff}
+body.nc-skin main.content .btn-primary:hover,body.nc-skin .modal .btn-primary:hover{background:#9d2447;border-color:#9d2447}
+body.nc-skin main.content .btn-outline-primary{color:#741128;border-color:#c99aa8;background:#fff}
+body.nc-skin main.content .btn-outline-primary:hover{background:#faedf2;color:#741128;border-color:#741128}
+body.nc-skin main.content .nav-pills .nav-link{border-radius:20px;color:#641920;font-weight:600}
+body.nc-skin main.content .nav-pills .nav-link.active{background:#741128;color:#fff}
+body.nc-skin main.content .nav-tabs .nav-link.active{color:#741128;border-top:3px solid #741128;font-weight:700}
+body.nc-skin main.content .nav-tabs .nav-link{color:#7d6972}
+body.nc-skin .lg-pill{border-radius:12px}
+body.nc-skin main.content a:not(.btn):not(.nav-link):not(.lg-card){color:#741128}
+
+/* Forms */
+body.nc-skin main.content .form-control,body.nc-skin .modal .form-control{border-radius:9px;border-color:#dfcdd5;min-height:40px}
+body.nc-skin main.content .form-control:focus,body.nc-skin .modal .form-control:focus{border-color:#741128;box-shadow:0 0 0 3px #74112824}
+body.nc-skin main.content .form-label,body.nc-skin main.content label{color:#581e2b;font-weight:600}
+
+/* Popups: the maroon header of the reference dialogs */
+body.nc-skin .modal-content{border-radius:14px;border:1px solid #dfc6d1;overflow:hidden;font-family:'NC Devanagari','Noto Sans Devanagari',Inter,Arial,sans-serif}
+body.nc-skin .modal-header{background:linear-gradient(105deg,#40060B,#741128);color:#fff;border-bottom:0}
+body.nc-skin .modal-header .modal-title{color:#fff;font-weight:700}
+body.nc-skin .modal-header .close{color:#fff;opacity:.85;text-shadow:none}
+
+@media(max-width:767.98px){body.nc-skin .lg-head h1{font-size:23px}}
+@media print{.nc-intro-date{display:none!important}}
+
+/* The reference's page structure (nc-skin.js): the "+ new" bar and the records bar. */
+.nc-begin{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin:6px 0 16px;padding:12px 16px;border-radius:14px;border:1px solid #8b1234;background:linear-gradient(110deg,#790d28,#a01843);color:#fff;font:inherit;font-size:18px;font-weight:800;text-align:left;cursor:pointer;box-shadow:0 4px 12px #64192020}
+.nc-begin:hover{filter:brightness(1.07)}
+.nc-begin .plus{display:flex;align-items:center;justify-content:center;flex:0 0 38px;height:38px;border:1px solid #ffffff70;border-radius:10px;font-size:28px;font-weight:400;line-height:1;background:#ffffff0d;color:#fff}
+.nc-begin .label{flex:1}
+.nc-begin .chev{font-size:22px}
+.nc-fold{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:58px;margin:4px 0 12px;padding:15px 20px;border:0;border-radius:13px;background:linear-gradient(110deg,#730b22,#aa0032);color:#fff;font:inherit;font-size:19px;font-weight:750;text-align:left;cursor:pointer}
+.nc-fold .arrow{font-size:21px}
+.nc-moved{display:none!important}
+body.nc-skin main.content .card-header.nc-quiet-header{display:none}
+body.nc-skin .lg-head.nc-made-head{margin-bottom:14px}
+@media(max-width:700px){.nc-begin{font-size:16px;min-height:54px}.nc-fold{font-size:17px;min-height:52px}}
+@media print{.nc-begin,.nc-fold{display:none!important}}

@@ -294,9 +294,9 @@ class InvoiceController extends Controller
      */
     protected function lockedBill(Invoice $invoice)
     {
-        $bill = ($invoice->type === 'income' && $invoice->kind === null) || ($invoice->type === 'expense' && $invoice->kind === 'purchase');
-        if ($bill && ! Auth::user()->can($invoice->type.':approve')) {
-            abort(403, __('An issued bill is corrected from the :page page, with the owner\'s approval.', ['page' => $invoice->type === 'income' ? __('Sales') : __('Purchases')]));
+        if (BillController::isBill($invoice) && ! Auth::user()->can($invoice->type.':approve')) {
+            $page = ['sales' => __('Sales'), 'purchases' => __('Purchases'), 'income' => __('Income'), 'expenses' => __('Expenses')][BillController::sideOf($invoice)];
+            abort(403, __('An issued bill is corrected from the :page page, with the owner\'s approval.', ['page' => $page]));
         }
     }
 

@@ -7,6 +7,7 @@
 --}}
 @php
     $sales = $side === 'sales';
+    $withPhoto = in_array($side, ['purchases', 'expenses'], true);
     $oldInput = session()->getOldInput();
 @endphp
 @section('main-content')
@@ -94,12 +95,12 @@
                         <label for="billNumber" id="refLabel"></label>
                         <input id="billNumber" name="bill_number" maxlength="60">
                     </div>
-                    @unless ($sales)
+                    @if ($withPhoto)
                         <div>
                             <label for="billPhoto" id="photoLabel"></label>
                             <input type="file" id="billPhoto" name="bill_photo" accept="image/*">
                         </div>
-                    @endunless
+                    @endif
                 </div>
                 <div style="margin-top:16px">
                     <label for="note" id="noteLabel"></label>
@@ -111,7 +112,7 @@
                 <div class="section-identity"><h2 id="linesTitle"></h2><p id="linesSub"></p></div>
                 <div style="overflow-x:auto">
                     <table class="lines-table">
-                        <thead><tr><th id="thItem"></th><th id="thBatch"></th>@unless ($sales)<th id="thExpiry"></th>@endunless<th id="thQty"></th><th id="thUnit"></th><th id="thRate"></th><th class="num" id="thAmount"></th><th></th></tr></thead>
+                        <thead><tr><th id="thItem"></th>@if (in_array($side, ['sales', 'purchases'], true))<th id="thBatch"></th>@endif @if ($side === 'purchases')<th id="thExpiry"></th>@endif<th id="thQty"></th><th id="thUnit"></th><th id="thRate"></th><th class="num" id="thAmount"></th><th></th></tr></thead>
                         <tbody id="lines"></tbody>
                     </table>
                 </div>
@@ -340,6 +341,9 @@ const DATA = {
     },
 };
 const SALES = DATA.side === 'sales';
+// Other income and running expenses: lines are a typed description (or a picked heading), no batches.
+const FREE = DATA.side === 'income' || DATA.side === 'expenses';
+const INCOMING = DATA.side === 'sales' || DATA.side === 'income';
 const NCSearch = window.NCSearch;
 const $ = id => document.getElementById(id);
 let lang = DATA.lang, period = 'today', rows = [], editing = null, refDecision = '', page = 0;
@@ -349,7 +353,7 @@ const t = (n, e) => lang === 'en' ? e : n,
     round = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100,
     key = v => String(v || '').normalize('NFC').toLowerCase().trim(),
     today = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
-const S = (sale, purchase) => SALES ? sale : purchase;
+const S = (sale, purchase, income, expense) => DATA.side === 'income' ? (income ?? sale) : DATA.side === 'expenses' ? (expense ?? purchase) : SALES ? sale : purchase;
 
 for (const id of ['partyDialog', 'itemDialog', 'refPicker', 'refView', 'listPreview']) document.body.append($(id));
 document.body.classList.add('ncpos-page');
@@ -403,31 +407,31 @@ function paintTop() {
         monthsNe = ['बैशाख','जेठ','असार','साउन','भदौ','असोज','कार्तिक','मंसिर','पुस','माघ','फागुन','चैत'],
         monthsEn = ['Baisakh','Jestha','Ashadh','Shrawan','Bhadra','Ashwin','Kartik','Mangsir','Poush','Magh','Falgun','Chaitra'];
     const bd = showBS ? bsOf(ad) : '';
-    $('pageTitle').textContent = S(t('बिक्री व्यवस्थापन', 'Sales management'), t('खरिद व्यवस्थापन', 'Purchase management'));
-    $('pageHint').textContent = S(t('बिक्री बिल, प्राप्त रकम र लिन बाँकी रकमको व्यवस्थापन।', 'Manage sales invoices, receipts and outstanding amounts.'), t('खरिद बिल, भुक्तानी र तिर्न बाँकी रकमको व्यवस्थापन।', 'Manage purchase bills, payments and amounts payable.'));
+    $('pageTitle').textContent = S(t('बिक्री व्यवस्थापन', 'Sales management'), t('खरिद व्यवस्थापन', 'Purchase management'), t('आम्दानी', 'Income'), t('खर्चहरू', 'Expenses'));
+    $('pageHint').textContent = S(t('बिक्री बिल, प्राप्त रकम र लिन बाँकी रकमको व्यवस्थापन।', 'Manage sales invoices, receipts and outstanding amounts.'), t('खरिद बिल, भुक्तानी र तिर्न बाँकी रकमको व्यवस्थापन।', 'Manage purchase bills, payments and amounts payable.'), t('रकम आएको विवरण तीन सजिलो खण्डमा राख्नुहोस्।', 'Record money that came in, in three simple parts.'), t('खर्च, भुक्तानी र तिर्न बाँकी रकमको व्यवस्थापन।', 'Manage expenses, payments and amounts payable.'));
     $('todayChip').textContent = (en ? 'Today · ' : 'आज · ') + (bd ? (() => { const [y, mo, da] = bd.split('-').map(Number); return convert(y) + ' – ' + (en ? monthsEn : monthsNe)[mo - 1] + ' – ' + convert(da); })() : get('year') + ' – ' + get('month') + ' – ' + get('day')) + ' – ' + get('weekday');
     $('todayCalendar').textContent = bd ? (en ? 'BS' : 'वि.सं.') : (en ? 'AD' : 'ई.सं.');
-    $('modeTag').textContent = S(t('बिक्री', 'Sales'), t('खरिद', 'Purchases'));
+    $('modeTag').textContent = S(t('बिक्री', 'Sales'), t('खरिद', 'Purchases'), t('आम्दानी', 'Income'), t('खर्च', 'Expenses'));
     $('language').value = lang;
     paintMetrics();
-    $('billHint').textContent = S(t('बिक्री बिल, प्राप्त रकम र लिन बाँकीको हिसाब।', 'Sales bills, money received and amounts to collect.'), t('खरिद बिल, भुक्तानी र आपूर्तिकर्ताको बाँकी हिसाब।', 'Purchase bills, payments and what suppliers are owed.'));
+    $('billHint').textContent = S(t('बिक्री बिल, प्राप्त रकम र लिन बाँकीको हिसाब।', 'Sales bills, money received and amounts to collect.'), t('खरिद बिल, भुक्तानी र आपूर्तिकर्ताको बाँकी हिसाब।', 'Purchase bills, payments and what suppliers are owed.'), t('भाडा, ब्याज, कमिसन वा अन्य आम्दानी यहाँ राख्नुहोस्। सामान बिक्रीको रकम र पहिलेको उधारो उठाएको रकम यहाँ नराख्नुहोस्।', 'Record rent, interest, commission or other income here; not sales, and not credit collected later.'), t('भाडा, बिजुली, पानी, यातायात जस्ता चालु खर्च यहाँ राख्नुहोस्। सामान खरिद खरिद व्यवस्थापनमा राख्नुहोस्।', 'Record running costs such as rent, electricity, water or transport here; goods bought go under Purchases.'));
     $('billNo').textContent = t('बिल नं.: ', 'Bill no.: ') + DATA.nextNumber;
-    if ($('beginLabel')) $('beginLabel').textContent = S(t('नयाँ बिक्री दर्ता गर्नुहोस्', 'Record a new sale'), t('नयाँ खरिद दर्ता गर्नुहोस्', 'Record a new purchase'));
+    if ($('beginLabel')) $('beginLabel').textContent = S(t('नयाँ बिक्री दर्ता गर्नुहोस्', 'Record a new sale'), t('नयाँ खरिद दर्ता गर्नुहोस्', 'Record a new purchase'), t('आम्दानी थप्नुहोस्', 'Add income'), t('खर्च थप्नुहोस्', 'Add an expense'));
 }
 $('todayCalendar').onclick = () => { showBS = !showBS; paintTop(); };
 function paintMetrics() {
     const m = DATA.metrics[period], when = {today: t('आजका', "Today's"), month: t('यस महिनाका', "This month's"), year: t('यस आर्थिक वर्षका', "This fiscal year's")}[period];
     const labels = {today: t('आज', 'Today'), month: t('यो महिना', 'This month'), year: t('चालु आर्थिक वर्ष', 'This fiscal year')};
     document.querySelectorAll('#periodTabs button').forEach(b => { b.textContent = labels[b.dataset.period]; b.setAttribute('aria-pressed', String(b.dataset.period === period)); });
-    $('mTotalLabel').textContent = S(t('जम्मा बिक्री', 'Total sales'), t('जम्मा खरिद', 'Total purchases')) + ' · ' + m.count + ' ' + t('बिलहरू', 'bills');
+    $('mTotalLabel').textContent = S(t('जम्मा बिक्री', 'Total sales'), t('जम्मा खरिद', 'Total purchases'), t('जम्मा आम्दानी', 'Total income'), t('जम्मा खर्च', 'Total expenses')) + ' · ' + m.count + ' ' + t('बिलहरू', 'bills');
     $('mTotal').textContent = 'रु. ' + money(m.total);
     $('mTotalHint').textContent = t('छुट र करपछिको कुल बिल रकम', 'Bill total after discount and tax');
     $('mPaidLabel').textContent = S(t('प्राप्त रकम', 'Received'), t('भुक्तानी रकम', 'Paid'));
     $('mPaid').textContent = 'रु. ' + money(m.paid);
-    $('mPaidHint').textContent = when + ' ' + S(t('बिक्री बिलहरूमा प्राप्त रकम', 'sales bills: amount received'), t('खरिद बिलहरूमा भुक्तानी गरिएको रकम', 'purchase bills: amount paid'));
+    $('mPaidHint').textContent = when + ' ' + S(t('बिक्री बिलहरूमा प्राप्त रकम', 'sales bills: amount received'), t('खरिद बिलहरूमा भुक्तानी गरिएको रकम', 'purchase bills: amount paid'), t('आम्दानीमा प्राप्त रकम', 'income: amount received'), t('खर्चमा भुक्तानी गरिएको रकम', 'expenses: amount paid'));
     $('mDueLabel').textContent = S(t('लिन बाँकी', 'Receivable'), t('तिर्न बाँकी', 'Payable'));
     $('mDue').textContent = 'रु. ' + money(m.due);
-    $('mDueHint').textContent = when + ' ' + S(t('बिक्री बिलहरूमा लिनुपर्ने बाँकी रकम', 'sales bills: still to collect'), t('खरिद बिलहरूमा तिर्नुपर्ने बाँकी रकम', 'purchase bills: still to pay'));
+    $('mDueHint').textContent = when + ' ' + S(t('बिक्री बिलहरूमा लिनुपर्ने बाँकी रकम', 'sales bills: still to collect'), t('खरिद बिलहरूमा तिर्नुपर्ने बाँकी रकम', 'purchase bills: still to pay'), t('आम्दानीमा लिन बाँकी रकम', 'income: still to collect'), t('खर्चमा तिर्न बाँकी रकम', 'expenses: still to pay'));
 }
 document.querySelectorAll('#periodTabs button').forEach(b => b.onclick = () => { period = b.dataset.period; paintMetrics(); });
 
@@ -458,7 +462,7 @@ function picker(input, list, rowsFor, choose) {
 }
 
 /* ---------- customer / supplier ---------- */
-function walkIn() { return S(t('नगद बिक्री / Cash sale', 'Cash sale / walk-in'), t('नगद खरिद / Cash purchase', 'Cash purchase')); }
+function walkIn() { return S(t('नगद बिक्री / Cash sale', 'Cash sale / walk-in'), t('नगद खरिद / Cash purchase', 'Cash purchase'), t('नगद आम्दानी', 'Cash income'), t('नगद खर्च', 'Cash expense')); }
 function setParty(id) {
     const p = id ? party(id) : null;
     $('partyId').value = p ? p.id : '';
@@ -476,17 +480,17 @@ function paintLines() {
     tb.innerHTML = rows.map((r, i) => {
         const it = item(r.item), lots = SALES && it ? it.lots || [] : [];
         const stock = SALES && it && it.stock !== null ? '<span class="line-stock ' + (Number(it.stock) < Number(r.qty || 0) ? 'low' : '') + '">' + t('बिक्रीयोग्य स्टक: ', 'Saleable stock: ') + it.stock + ' ' + esc(it.unit || '') + '</span>' : '';
-        const batch = SALES
+        const batch = FREE ? '' : SALES
             ? '<select name="lines[' + i + '][batch]" data-f="batch" data-no-search><option value="">' + t('स्वतः — छिटो म्याद पहिले', 'Auto — soonest expiry first') + '</option>' + lots.map(l => '<option value="' + esc(l.batch) + '"' + (l.batch === r.batch ? ' selected' : '') + '>' + esc(l.batch) + (l.expiry ? ' · ' + esc(l.expiry) : '') + ' · ' + l.quantity + '</option>').join('') + (r.batch && !lots.some(l => l.batch === r.batch) ? '<option value="' + esc(r.batch) + '" selected>' + esc(r.batch) + '</option>' : '') + '</select>'
             : '<input name="lines[' + i + '][batch]" data-f="batch" maxlength="60" value="' + esc(r.batch) + '">';
         return '<tr class="' + (r.item ? 'filled' : '') + '">'
-            + '<td data-l="' + esc(t('सामान *', 'Item *')) + '"><div class="picker"><input class="item-input" data-i="' + i + '" type="search" autocomplete="off" value="' + esc(r.name) + '" placeholder="' + esc(t('सामान खोज्नुहोस्', 'Search item')) + '"><div class="picker-list" hidden></div></div>'
+            + '<td data-l="' + esc(S(t('सामान *', 'Item *'), t('सामान *', 'Item *'), t('स्रोत / विवरण *', 'Source / description *'), t('खर्च / विवरण *', 'Expense / description *'))) + '"><div class="picker"><input class="item-input" data-i="' + i + '" type="search" autocomplete="off" value="' + esc(r.name) + '" placeholder="' + esc(FREE ? t('स्रोत वा विवरण लेख्नुहोस्, वा छान्नुहोस्', 'Type a description, or pick a heading') : t('सामान खोज्नुहोस्', 'Search item')) + '"><div class="picker-list" hidden></div></div>'
             + '<input type="hidden" name="lines[' + i + '][id]" value="' + esc(r.id ?? '') + '"><input type="hidden" name="lines[' + i + '][account_item_id]" value="' + esc(r.item) + '"><input type="hidden" name="lines[' + i + '][description]" value="' + esc(r.name) + '">' + stock + '</td>'
-            + '<td data-l="' + esc(t('ब्याच', 'Batch')) + '">' + batch + '</td>'
-            + (SALES ? '' : '<td data-l="' + esc(t('म्याद', 'Expiry')) + '"><input type="date" name="lines[' + i + '][expiry_date]" data-f="expiry" value="' + esc(r.expiry) + '"></td>')
+            + (FREE ? '' : '<td data-l="' + esc(t('ब्याच', 'Batch')) + '">' + batch + '</td>')
+            + (DATA.side !== 'purchases' ? '' : '<td data-l="' + esc(t('म्याद', 'Expiry')) + '"><input type="date" name="lines[' + i + '][expiry_date]" data-f="expiry" value="' + esc(r.expiry) + '"></td>')
             + '<td data-l="' + esc(t('परिमाण *', 'Qty *')) + '"><input type="number" name="lines[' + i + '][quantity]" data-f="qty" min="0.001" step="0.001" value="' + esc(r.qty) + '" style="width:100px"></td>'
             + '<td data-l="' + esc(t('एकाइ', 'Unit')) + '" class="unit">' + esc(r.unit || '—') + '</td>'
-            + '<td data-l="' + esc(S(t('बिक्रीदर (रु.) *', 'Rate (Rs.) *'), t('खरिददर (रु.) *', 'Rate (Rs.) *'))) + '"><input type="number" name="lines[' + i + '][rate]" data-f="rate" min="0" step="0.01" value="' + esc(r.rate) + '" style="width:120px"></td>'
+            + '<td data-l="' + esc(S(t('बिक्रीदर (रु.) *', 'Rate (Rs.) *'), t('खरिददर (रु.) *', 'Rate (Rs.) *'), t('रकम (रु.) *', 'Amount (Rs.) *'), t('रकम (रु.) *', 'Amount (Rs.) *'))) + '"><input type="number" name="lines[' + i + '][rate]" data-f="rate" min="0" step="0.01" value="' + esc(r.rate) + '" style="width:120px"></td>'
             + '<td data-l="' + esc(t('जम्मा', 'Amount')) + '" class="num amt">' + money(lineAmount(r)) + '</td>'
             + '<td class="rm"><button type="button" class="remove" data-remove="' + i + '" aria-label="Remove">×</button></td></tr>';
     }).join('');
@@ -499,7 +503,12 @@ function paintLines() {
             paintLines();
             $('lines').querySelectorAll('tr')[i]?.querySelector('[data-f=qty]')?.focus();
         });
-        input.addEventListener('blur', () => setTimeout(() => { if (input.value !== rows[i].name && !input.value.trim()) { Object.assign(rows[i], {item: '', name: ''}); paintLines(); } else if (input.value !== rows[i].name) input.value = rows[i].name; }, 200));
+        input.addEventListener('blur', () => setTimeout(() => {
+            if (input.value === rows[i].name) return;
+            if (!input.value.trim()) { Object.assign(rows[i], {item: '', name: ''}); paintLines(); }
+            else if (FREE) { Object.assign(rows[i], {item: '', name: input.value.trim()}); if (i === rows.length - 1) rows.push(blankRow()); paintLines(); }
+            else input.value = rows[i].name;
+        }, 200));
     });
     paintTotals();
 }
@@ -633,30 +642,31 @@ $('billForm').addEventListener('submit', e => {
 function showErrors(list) { $('formErrors').innerHTML = list.map(m => '<div>' + esc(m) + '</div>').join(''); $('formErrors').scrollIntoView({block: 'center', behavior: 'smooth'}); }
 
 function paintLabels() {
-    $('partySectionTitle').textContent = S(t('ग्राहकको विवरण', 'Customer details'), t('आपूर्तिकर्ताको विवरण', 'Supplier details'));
-    $('partySectionSub').textContent = S(t('ग्राहक तथा बिक्री बिलको जानकारी', 'Customer and sales bill details'), t('आपूर्तिकर्ता तथा खरिद बिलको जानकारी', 'Supplier and purchase bill details'));
-    $('partyLabel').textContent = S(t('ग्राहक', 'Customer'), t('आपूर्तिकर्ता', 'Supplier'));
+    $('partySectionTitle').textContent = S(t('ग्राहकको विवरण', 'Customer details'), t('आपूर्तिकर्ताको विवरण', 'Supplier details'), t('रकम दिनेको विवरण', 'Who paid'), t('भुक्तानी पाउनेको विवरण', 'Who was paid'));
+    $('partySectionSub').textContent = S(t('ग्राहक तथा बिक्री बिलको जानकारी', 'Customer and sales bill details'), t('आपूर्तिकर्ता तथा खरिद बिलको जानकारी', 'Supplier and purchase bill details'), t('रकम दिने व्यक्ति वा संस्था — ऐच्छिक', 'The person or organization that paid; optional'), t('भुक्तानी पाउने व्यक्ति वा संस्था — ऐच्छिक', 'The person or organization paid; optional'));
+    $('partyLabel').textContent = S(t('ग्राहक', 'Customer'), t('आपूर्तिकर्ता', 'Supplier'), t('रकम दिने', 'Paid by'), t('भुक्तानी पाउने', 'Paid to'));
     $('partySearch').placeholder = S(t('नाम वा ग्राहक ID लेखेर खोज्नुहोस्', 'Search by name or customer ID'), t('नाम वा आपूर्तिकर्ता ID लेखेर खोज्नुहोस्', 'Search by name or supplier ID'));
     if ($('addParty')) $('addParty').textContent = S(t('＋ नयाँ ग्राहक थप्नुहोस्', '＋ Add a customer'), t('＋ नयाँ आपूर्तिकर्ता थप्नुहोस्', '＋ Add a supplier'));
     if (!$('partyId').value) $('partyInfo').textContent = walkIn();
     $('dateLabel').textContent = t('बिल मिति', 'Bill date');
-    $('refLabel').textContent = S(t('ग्राहकको अर्डर/सन्दर्भ नं.', 'Customer order / reference no.'), t('आपूर्तिकर्ताको बिल नं.', "Supplier's bill no."));
-    $('billNumber').placeholder = S(t('अर्डर वा सन्दर्भ नम्बर', 'Order or reference number'), t('आपूर्तिकर्ताको बिल नम्बर', "Supplier's bill number"));
+    $('refLabel').textContent = S(t('ग्राहकको अर्डर/सन्दर्भ नं.', 'Customer order / reference no.'), t('आपूर्तिकर्ताको बिल नं.', "Supplier's bill no."), t('रसिद / सन्दर्भ नं.', 'Receipt / reference no.'), t('बिल / सन्दर्भ नं.', 'Bill / reference no.'));
+    $('billNumber').placeholder = S(t('अर्डर वा सन्दर्भ नम्बर', 'Order or reference number'), t('आपूर्तिकर्ताको बिल नम्बर', "Supplier's bill number"), t('रसिद वा सन्दर्भ नम्बर', 'Receipt or reference number'), t('बिल वा सन्दर्भ नम्बर', 'Bill or reference number'));
     if ($('photoLabel')) $('photoLabel').textContent = t('बिलको फोटो — ऐच्छिक', 'Photo of the bill — optional');
     $('noteLabel').textContent = t('कैफियत — ऐच्छिक', 'Note — optional');
-    $('note').placeholder = S(t('बिक्री अभिलेखमा देखिने थप विवरण', 'More detail shown on the sales record'), t('खरिद अभिलेखमा देखिने थप विवरण', 'More detail shown on the purchase record'));
-    $('linesTitle').textContent = S(t('बिक्री विवरण', 'Sale details'), t('खरिद विवरण', 'Purchase details'));
-    $('linesSub').textContent = S(t('बेचिने सामान, परिमाण, बिक्रीदर र रकम भर्ने भाग', 'Items sold, quantity, rate and amount'), t('किनिएको सामान, ब्याच, म्याद, परिमाण र दर', 'Items bought, batch, expiry, quantity and rate'));
-    $('thItem').textContent = t('सामान *', 'Item *'); $('thBatch').textContent = t('ब्याच', 'Batch');
+    $('note').placeholder = S(t('बिक्री अभिलेखमा देखिने थप विवरण', 'More detail shown on the sales record'), t('खरिद अभिलेखमा देखिने थप विवरण', 'More detail shown on the purchase record'), t('आम्दानी अभिलेखमा देखिने थप विवरण', 'More detail shown on the income record'), t('खर्च अभिलेखमा देखिने थप विवरण', 'More detail shown on the expense record'));
+    $('linesTitle').textContent = S(t('बिक्री विवरण', 'Sale details'), t('खरिद विवरण', 'Purchase details'), t('आम्दानी विवरण', 'Income details'), t('खर्च विवरण', 'Expense details'));
+    $('linesSub').textContent = S(t('बेचिने सामान, परिमाण, बिक्रीदर र रकम भर्ने भाग', 'Items sold, quantity, rate and amount'), t('किनिएको सामान, ब्याच, म्याद, परिमाण र दर', 'Items bought, batch, expiry, quantity and rate'), t('आम्दानीको स्रोत, विवरण र रकम', 'Source, description and amount'), t('खर्च शीर्षक, विवरण र रकम', 'Expense heading, description and amount'));
+    $('thItem').textContent = S(t('सामान *', 'Item *'), t('सामान *', 'Item *'), t('आम्दानीको स्रोत / विवरण *', 'Income source / description *'), t('खर्च शीर्षक / विवरण *', 'Expense heading / description *'));
+    if ($('thBatch')) $('thBatch').textContent = t('ब्याच', 'Batch');
     if ($('thExpiry')) $('thExpiry').textContent = t('म्याद', 'Expiry');
     $('thQty').textContent = t('परिमाण *', 'Qty *'); $('thUnit').textContent = t('एकाइ', 'Unit');
-    $('thRate').textContent = S(t('बिक्रीदर (रु.) *', 'Rate (Rs.) *'), t('खरिददर (रु.) *', 'Rate (Rs.) *')); $('thAmount').textContent = t('जम्मा', 'Amount');
+    $('thRate').textContent = S(t('बिक्रीदर (रु.) *', 'Rate (Rs.) *'), t('खरिददर (रु.) *', 'Rate (Rs.) *'), t('रकम (रु.) *', 'Amount (Rs.) *'), t('रकम (रु.) *', 'Amount (Rs.) *')); $('thAmount').textContent = t('जम्मा', 'Amount');
     $('addLine').textContent = t('＋ पङ्क्ति थप्नुहोस्', '＋ Add a row');
     if ($('newItem')) $('newItem').textContent = t('＋ नयाँ सामान', '＋ New item');
     $('docsTitle').textContent = t('कागजात / फोटो — ऐच्छिक', 'Documents / photos — optional');
     $('docsSub').textContent = t('बिलसँग राखिने फोटो', 'Pictures kept with the bill');
     $('docsHint').textContent = t('बढीमा ३ फोटो · प्रति फोटो ५ MB सम्म', 'Up to 3 pictures · 5 MB each');
-    $('sumTitle').textContent = S(t('बिक्रीको हिसाब', 'Sale summary'), t('खरिदको हिसाब', 'Purchase summary'));
+    $('sumTitle').textContent = S(t('बिक्रीको हिसाब', 'Sale summary'), t('खरिदको हिसाब', 'Purchase summary'), t('आम्दानीको हिसाब', 'Income summary'), t('खर्चको हिसाब', 'Expense summary'));
     $('sumSub').textContent = S(t('छुट, कर, प्राप्त रकम र लिन बाँकी रकम', 'Discount, tax, received and receivable'), t('छुट, कर, भुक्तानी र तिर्न बाँकी रकम', 'Discount, tax, paid and payable'));
     $('subtotalLabel').textContent = t('उपजम्मा', 'Subtotal'); $('discountLabel').textContent = t('छुट', 'Discount');
     $('discountAmountLabel').textContent = t('छुट रकम', 'Discount amount'); $('taxLabel').textContent = t('कर सेटिङ / VAT', 'Tax / VAT');
@@ -714,7 +724,7 @@ if ($('addParty')) {
     $('pdCancel').onclick = () => $('partyDialog').close();
     $('pdSave').onclick = async () => {
         const body = new FormData();
-        body.append('type', SALES ? 'customer' : 'supplier'); body.append('status', '1');
+        body.append('type', INCOMING ? 'customer' : 'supplier'); body.append('status', '1');
         [['code', 'pdCode'], ['name', 'pdName'], ['phone', 'pdPhone'], ['tax_number', 'pdTax'], ['address', 'pdAddress'], ['opening_balance', 'pdOpening'], ['credit_limit', 'pdLimit']].forEach(([n, id]) => body.append(n, $(id).value));
         try {
             const p = await post(DATA.routes.parties, body);
@@ -775,7 +785,7 @@ function filtered() {
 }
 function statusLabel(b) { return b.due <= 0 ? t('चुक्ता', 'Settled') : b.status === 'overdue' ? t('म्याद नाघेको', 'Overdue') : b.paid > 0 ? S(t('आंशिक प्राप्त', 'Part received'), t('आंशिक भुक्तानी', 'Part paid')) : S(t('लिन बाँकी', 'To collect'), t('तिर्न बाँकी', 'To pay')); }
 function paintFilters() {
-    $('recordsTitle').textContent = S(t('बिक्री व्यवस्थापन अभिलेख', 'Sales records'), t('खरिद व्यवस्थापन अभिलेख', 'Purchase records')) + ' · ' + DATA.bills.length;
+    $('recordsTitle').textContent = S(t('बिक्री व्यवस्थापन अभिलेख', 'Sales records'), t('खरिद व्यवस्थापन अभिलेख', 'Purchase records'), t('आम्दानी अभिलेख', 'Income records'), t('खर्च अभिलेख', 'Expense records')) + ' · ' + DATA.bills.length;
     $('fqLabel').textContent = S(t('बिल वा ग्राहक', 'Bill or customer'), t('बिल वा आपूर्तिकर्ता', 'Bill or supplier'));
     $('fq').placeholder = t('नम्बर वा नाम खोज्नुहोस्', 'Search number or name');
     $('fStatusLabel').textContent = t('अवस्था', 'Status'); $('fPeriodLabel').textContent = t('अवधि', 'Period');
@@ -817,7 +827,7 @@ $('prev').onclick = () => { page = Math.max(0, page - 1); paintRecords(); };
 $('next').onclick = () => { page++; paintRecords(); };
 function tableModel() {
     return {
-        title: S(t('बिक्री बिल अभिलेख', 'Sales bills'), t('खरिद बिल अभिलेख', 'Purchase bills')),
+        title: S(t('बिक्री बिल अभिलेख', 'Sales bills'), t('खरिद बिल अभिलेख', 'Purchase bills'), t('आम्दानी अभिलेख', 'Income records'), t('खर्च अभिलेख', 'Expense records')),
         headers: [t('बिल नं.', 'Bill no.'), t('मिति (AD)', 'Date (AD)'), t('मिति (वि.सं.)', 'Date (BS)'), S(t('ग्राहक', 'Customer'), t('आपूर्तिकर्ता', 'Supplier')), t('सामान', 'Items'), t('जम्मा', 'Total'), S(t('प्राप्त', 'Received'), t('भुक्तानी', 'Paid')), t('बाँकी', 'Due'), t('अवस्था', 'Status')],
         rows: filtered().map(b => [b.number, b.date, b.bs, b.party || walkIn(), b.lines.map(l => l.name + ' ' + l.qty).join(' · '), money(b.total), money(b.paid), money(b.due), statusLabel(b)]),
     };

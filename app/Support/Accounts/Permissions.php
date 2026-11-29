@@ -31,6 +31,10 @@ class Permissions
         'audit' => ['Audit trail', 'audit', ['view']],
         'funds' => ['Fund split', 'funds', ['view', 'settings']],
         'minutes' => ['Minute book', 'minutes', ['view', 'create', 'edit', 'delete']],
+        'letters' => ['Letters register', 'letters', ['view', 'create', 'edit', 'delete']],
+        'agreements' => ['Documents & agreements', 'agreements', ['view', 'create', 'edit', 'delete']],
+        'plans' => ['Work plan', 'plans', ['view', 'create', 'edit', 'delete']],
+        'writing' => ['Document writing / print', 'writing', ['view', 'create', 'edit', 'delete']],
         'reports' => ['Reports', 'reports', ['view']],
         'settings' => ['Invoice & business settings', null, ['edit']],
     ];

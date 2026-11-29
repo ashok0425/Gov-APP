@@ -95,10 +95,10 @@
 
                 <li class="sidebar-header">{{ __('Accounting') }}</li>
                 @if ($sees('other_income', 'income'))
-                    @include('layout.nav-link', ['on' => $onInvoices && $acctType === 'income' && $acctKind === 'other', 'href' => route('accounts.invoices.index', ['type' => 'income', 'kind' => 'other']), 'icon' => 'fas fa-plus', 'label' => __('Income')])
+                    @include('layout.nav-link', ['on' => Request::is('accounts/income*') || ($onInvoices && $acctType === 'income' && $acctKind === 'other'), 'href' => route('accounts.bills.income'), 'icon' => 'fas fa-plus', 'label' => __('Income')])
                 @endif
                 @if ($sees('expense', 'expense'))
-                    @include('layout.nav-link', ['on' => $onInvoices && $acctType === 'expense' && $acctKind !== 'purchase', 'href' => route('accounts.invoices.index', ['type' => 'expense', 'kind' => 'expense']), 'icon' => 'fas fa-minus', 'label' => __('Expenses')])
+                    @include('layout.nav-link', ['on' => Request::is('accounts/expenses*') || ($onInvoices && $acctType === 'expense' && $acctKind !== 'purchase'), 'href' => route('accounts.bills.expenses'), 'icon' => 'fas fa-minus', 'label' => __('Expenses')])
                 @endif
                 @if ($sees('vouchers', 'vouchers'))
                     @include('layout.nav-link', ['on' => Request::is('accounts/vouchers*'), 'href' => route('accounts.vouchers.index'), 'icon' => 'fas fa-file-invoice', 'label' => __('Vouchers')])
@@ -130,6 +130,10 @@
                         'registers' => ['registers', 'fas fa-clipboard-check', 'Irregularities & assets'],
                         'funds' => ['funds', 'fas fa-percentage', 'Fund split'],
                         'minutes' => ['minutes', 'fas fa-book', 'Minute book'],
+                        'letters' => ['letters', 'fas fa-envelope-open-text', 'Letters register'],
+                        'agreements' => ['agreements', 'fas fa-file-signature', 'Documents & agreements'],
+                        'plans' => ['plans', 'fas fa-tasks', 'Work plan'],
+                        'writing' => ['writing', 'fas fa-pen-nib', 'Document writing / print'],
                     ])->filter(fn ($entry, $module) => $sees($module, $entry[0]));
                     // Products make their own sales and purchase items: no items screens beside them.
                     $showItems = $sees('categories', 'items') && ! \App\Models\Office::usesProducts();

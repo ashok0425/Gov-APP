@@ -79,10 +79,21 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::resource('items', \App\Http\Controllers\Accounts\ItemController::class)->except(['show']);
         Route::get('parties/export', [\App\Http\Controllers\Accounts\PartyController::class, 'export'])->name('parties.export');
         Route::resource('parties', \App\Http\Controllers\Accounts\PartyController::class);
+        // The office registers of the Nepal Connect design: letters, documents & agreements, work plan, document writing.
+        foreach (array_keys(\App\Models\OfficeRecord::MODULES) as $module) {
+            Route::get($module, [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'page'])->defaults('module', $module)->name("{$module}.index");
+        }
+        Route::post('office-records/{module}', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'store'])->name('office-records.store');
+        Route::put('office-records/record/{record}', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'update'])->name('office-records.update');
+        Route::post('office-records/record/{record}/status', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'status'])->name('office-records.status');
+        Route::delete('office-records/record/{record}', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'destroy'])->name('office-records.destroy');
+        Route::get('office-records/record/{record}/print', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'print'])->name('office-records.print');
         // Sales and Purchases, one page each (Nepal Connect design); corrections need the owner's approval.
         Route::get('sales', [\App\Http\Controllers\Accounts\BillController::class, 'page'])->defaults('side', 'sales')->name('bills.sales');
         Route::get('purchases', [\App\Http\Controllers\Accounts\BillController::class, 'page'])->defaults('side', 'purchases')->name('bills.purchases');
-        Route::post('bills/{side}', [\App\Http\Controllers\Accounts\BillController::class, 'store'])->whereIn('side', ['sales', 'purchases'])->name('bills.store');
+        Route::get('income', [\App\Http\Controllers\Accounts\BillController::class, 'page'])->defaults('side', 'income')->name('bills.income');
+        Route::get('expenses', [\App\Http\Controllers\Accounts\BillController::class, 'page'])->defaults('side', 'expenses')->name('bills.expenses');
+        Route::post('bills/{side}', [\App\Http\Controllers\Accounts\BillController::class, 'store'])->whereIn('side', ['sales', 'purchases', 'income', 'expenses'])->name('bills.store');
         Route::post('bills/{invoice}/correct', [\App\Http\Controllers\Accounts\BillController::class, 'correct'])->whereNumber('invoice')->name('bills.correct');
         Route::post('bill-corrections/{correction}/approve', [\App\Http\Controllers\Accounts\BillController::class, 'approve'])->name('bill-corrections.approve');
         Route::post('bill-corrections/{correction}/reject', [\App\Http\Controllers\Accounts\BillController::class, 'reject'])->name('bill-corrections.reject');

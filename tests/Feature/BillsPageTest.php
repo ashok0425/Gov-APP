@@ -183,4 +183,45 @@ class BillsPageTest extends TestCase
         $this->get(route('accounts.labour.index'))->assertOk()
             ->assertSee('admin/css/bills.css', false)->assertSee('id="staffForm"', false)->assertSee('Ward 4, Gulariya');
     }
+
+    public function test_income_and_expenses_take_typed_lines_and_corrections_need_approval(): void
+    {
+        $this->get(route('accounts.bills.income'))->assertOk()->assertSee('id="billForm"', false)->assertSee('side: "income"', false);
+        $this->get(route('accounts.bills.expenses'))->assertOk()->assertSee('name="bill_photo"', false);
+
+        // Rent received: a typed line, paid in cash.
+        $this->post(route('accounts.bills.store', 'income'), [
+            'type' => 'income', 'date' => today()->toDateString(),
+            'lines' => [['description' => 'Shop rent, Mangsir', 'quantity' => 1, 'rate' => 15000]],
+            'paid_now' => 15000, 'method' => 'cash',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('accounts.bills.income'));
+        $income = Invoice::where('type', 'income')->firstOrFail();
+        $this->assertSame(['other', 15000.0, 15000.0, 'Shop rent, Mangsir'], [$income->kind, $income->total, $income->paid, $income->lines->first()->description]);
+
+        // Electricity bill: a typed line, paid from the bank, with the bill's photo.
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $bank = MoneyAccount::create(['kind' => 'bank', 'name' => 'Main', 'bank_name' => 'Nabil', 'account_number' => '00123456', 'status' => true]);
+        $this->post(route('accounts.bills.store', 'expenses'), [
+            'type' => 'expense', 'date' => today()->toDateString(), 'bill_number' => 'NEA-77',
+            'lines' => [['description' => 'Electricity', 'quantity' => 1, 'rate' => 2300]],
+            'paid_now' => 2300, 'method' => 'bank', 'money_account_id' => $bank->id,
+            'bill_photo' => \Illuminate\Http\UploadedFile::fake()->image('nea.jpg'),
+        ])->assertSessionHasNoErrors()->assertRedirect(route('accounts.bills.expenses'));
+        $expense = Invoice::where('type', 'expense')->firstOrFail();
+        $this->assertSame(['expense', 2300.0, 'NEA-77', 1], [$expense->kind, $expense->paid, $expense->bill_number, $expense->attachments()->count()]);
+        $this->assertSame($bank->id, $expense->payments()->first()->money_account_id);
+
+        // Both are corrected through the owner, like sales and purchases.
+        $staff = User::create(['name' => 'Staff', 'email' => 'staff2@example.com', 'phone' => '9822222222', 'password' => bcrypt('x'), 'role' => 2, 'status' => 1]);
+        $staff->forceFill(['office_id' => $this->office->id])->save();
+        $staff->givePermissionTo(['income:view', 'income:edit', 'expense:view', 'expense:edit']);
+        $this->as($staff)->get(route('accounts.invoices.edit', $income))->assertForbidden();
+        $this->as($staff)->get(route('accounts.invoices.edit', $expense))->assertForbidden();
+        $this->post(route('accounts.bills.correct', $expense), ['type' => 'expense', 'date' => today()->toDateString(), 'reason' => 'Bill was 2,500',
+            'lines' => [['id' => $expense->lines->first()->id, 'description' => 'Electricity', 'quantity' => 1, 'rate' => 2500]]])
+            ->assertRedirect(route('accounts.bills.expenses'));
+        $this->assertSame(['pending', 2300.0], [BillCorrection::latest('id')->first()->status, $expense->fresh()->total]);
+        $this->as($this->admin)->post(route('accounts.bill-corrections.approve', BillCorrection::latest('id')->first()))->assertRedirect(route('accounts.bills.expenses'));
+        $this->assertSame(2500.0, $expense->fresh()->total);
+    }
 }
