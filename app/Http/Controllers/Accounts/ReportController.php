@@ -38,12 +38,28 @@ class ReportController extends Controller
         });
     }
 
-    /** Every report, one card each. */
+    /** Every report, one card each, grouped as the Nepal Connect design groups them. */
     public function hub()
     {
         $this->allow('view');
 
-        return view('accounts.reports.hub');
+        return view('accounts.reports.hub', ['tables' => \App\Support\Accounts\ReportTables::available(auth()->user())]);
+    }
+
+    /** One of the table reports, between two dates, to read, print or export. */
+    public function table(Request $request, $key)
+    {
+        $this->allow('view');
+        $report = \App\Support\Accounts\ReportTables::available(auth()->user())->get($key);
+        abort_unless($report, 404);
+
+        $period = Period::fromRequest($request, 'this_year');
+        $data = \App\Support\Accounts\ReportTables::build($key, $period->from, $period->to);
+
+        return view('accounts.reports.table', [
+            'key' => $key, 'report' => $report, 'period' => $period,
+            'heads' => $data['heads'], 'money' => $data['money'], 'rows' => collect($data['rows'])->values(), 'note' => $data['note'],
+        ]);
     }
 
     /** Net sales − cost of goods = gross profit; − running costs = net profit. */
