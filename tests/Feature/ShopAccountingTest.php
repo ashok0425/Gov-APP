@@ -433,7 +433,7 @@ class ShopAccountingTest extends TestCase
 
         $this->get(route('accounts.reports.profit-loss', ['period' => 'all']))->assertOk()->assertSee('Gross profit');
         $this->get(route('accounts.reports.balance-sheet'))->assertOk()->assertDontSee('The two sides differ');
-        $this->get(route('accounts.cash.index'))->assertOk()->assertSee('Expected closing');
+        $this->get(route('accounts.cash.index'))->assertOk()->assertSee('"number":"CV-001"', false);
         $this->get(route('accounts.vouchers.index', ['period' => 'all']))->assertOk()->assertSee('RV-001')->assertSee('CV-001');
         $this->assertSame(2, Voucher::count());
     }

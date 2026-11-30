@@ -171,6 +171,9 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::resource('ledger', \App\Http\Controllers\Accounts\LedgerController::class)->only(['index', 'store', 'show', 'update', 'destroy'])->parameters(['ledger' => 'account']);
         Route::get('cash', [\App\Http\Controllers\Accounts\CashController::class, 'index'])->name('cash.index');
         Route::post('cash/transfer', [\App\Http\Controllers\Accounts\CashController::class, 'transfer'])->name('cash.transfer');
+        Route::post('cash/transfers/{voucher}/reverse', [\App\Http\Controllers\Accounts\CashController::class, 'reverse'])->name('cash.reverse');
+        Route::delete('cash/transfers/{voucher}', [\App\Http\Controllers\Accounts\CashController::class, 'destroyDraft'])->name('cash.drafts.destroy');
+        Route::post('cash/reconcile', [\App\Http\Controllers\Accounts\CashController::class, 'reconcile'])->name('cash.reconcile');
         Route::get('receivables', [\App\Http\Controllers\Accounts\ReceivableController::class, 'index'])->name('receivables.index');
         Route::post('receivables', [\App\Http\Controllers\Accounts\ReceivableController::class, 'store'])->name('receivables.store');
         Route::post('receivables/payments/{payment}/reverse', [\App\Http\Controllers\Accounts\ReceivableController::class, 'reverse'])->name('receivables.reverse');

@@ -489,7 +489,8 @@ class Ledger
 
         VoucherEntry::with('voucher')->get()->each(function ($entry) use ($add, $money) {
             $voucher = $entry->voucher;
-            if (! $voucher) {
+            // A draft is written down, not posted.
+            if (! $voucher || $voucher->status === 'draft') {
                 return;
             }
             $group = match ($voucher->type) {

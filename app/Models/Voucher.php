@@ -26,12 +26,52 @@ class Voucher extends Model
         'contra' => ['Contra voucher', 'CV-', 'Money moved between cash and bank'],
     ];
 
-    protected $fillable = ['type', 'number', 'date', 'narration', 'amount', 'minute_id', 'created_by'];
+    /** posted: in the books; draft: written down, posts nothing; reversed: taken back by an opposite voucher. */
+    public const STATUSES = ['posted' => ['लागू', 'Posted'], 'draft' => ['मस्यौदा', 'Draft'], 'reversed' => ['उल्टाइएको', 'Reversed']];
+
+    protected $fillable = [
+        'type', 'status', 'number', 'date', 'narration', 'reference', 'attachment', 'attachment_name', 'amount', 'minute_id',
+        'reversal_of', 'reversal_reason', 'reversed_at', 'reversed_by', 'created_by',
+    ];
 
     protected $casts = [
         'date' => 'date',
         'amount' => 'float',
+        'reversed_at' => 'datetime',
     ];
+
+    protected $attributes = ['status' => 'posted'];
+
+    public function reverser()
+    {
+        return $this->belongsTo(User::class, 'reversed_by');
+    }
+
+    /** The voucher this one takes back, when it is a reversal. */
+    public function original()
+    {
+        return $this->belongsTo(self::class, 'reversal_of');
+    }
+
+    /**
+     * Takes a posted voucher back: an opposite voucher dated $date, and this
+     * one marked reversed with the reason. Both stay in the books, netting
+     * to nothing.
+     */
+    public function reverse($reason, $date = null)
+    {
+        $reversal = static::create([
+            'type' => $this->type, 'status' => 'posted', 'number' => static::nextNumber($this->type), 'date' => $date ?? today(),
+            'narration' => __('Reversal of :number', ['number' => $this->number]).' — '.$reason, 'amount' => $this->amount,
+            'reversal_of' => $this->id, 'created_by' => auth()->id(),
+        ]);
+        $reversal->entries()->createMany($this->entries->map(fn ($e) => [
+            'ledger_account_id' => $e->ledger_account_id, 'debit' => $e->credit, 'credit' => $e->debit,
+        ])->all());
+        $this->update(['status' => 'reversed', 'reversal_reason' => $reason, 'reversed_at' => now(), 'reversed_by' => auth()->id()]);
+
+        return $reversal;
+    }
 
     public function entries()
     {
