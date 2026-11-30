@@ -152,6 +152,8 @@ class RegistersTest extends TestCase
 
     public function test_irregularities_are_recovered_and_assets_held(): void
     {
+        // Without the assets & supplies module, assets are kept in this register.
+        $this->office->update(['modules' => array_values(array_diff($this->office->modules ?? array_keys(Office::MODULES), ['assets']))]);
         $this->post(route('accounts.registers.store'), [
             'kind' => 'irregularity', 'date' => $this->today(), 'title' => 'Unreceipted tea bill', 'amount' => 4500,
         ])->assertSessionHasNoErrors();

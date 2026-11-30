@@ -69,6 +69,7 @@ class OfficeRecord extends Model
             'number' => null,
             'fields' => [
                 'title' => ['काम / क्रियाकलाप', 'Task / activity', 'text', true],
+                'budget_program' => ['सम्बन्धित बजेट / कार्यक्रम — भए मात्र', 'Related budget / program — optional', 'program', false],
                 'responsible' => ['जिम्मेवार व्यक्ति / पद', 'Responsible person / post', 'text', false],
                 'start_date' => ['सुरु मिति', 'Start date', 'date', true],
                 'end_date' => ['सम्पन्न गर्नुपर्ने मिति', 'Due date', 'date', false],

@@ -33,6 +33,9 @@ class LedgerAccount extends Model
         'bank' => ['1002', 'Bank account', 'asset'],
         'digital' => ['1003', 'QR / digital wallet', 'asset'],
         'inventory' => ['1101', 'Inventory / stock', 'asset'],
+        'fixed_assets' => ['1301', 'Fixed assets', 'asset'],
+        'depreciation_acc' => ['1302', 'Accumulated depreciation', 'asset'],
+        'supplies' => ['1303', 'Office supplies', 'asset'],
         'receivable' => ['1201', 'Accounts receivable', 'asset'],
         'payable' => ['2001', 'Accounts payable', 'liability'],
         'tax' => ['2101', 'VAT / tax payable', 'liability'],
@@ -45,6 +48,9 @@ class LedgerAccount extends Model
         'expense' => ['5101', 'Operating expenses', 'expense'],
         'salary' => ['5102', 'Salary & wages', 'expense'],
         'stock_loss' => ['5103', 'Stock loss / damage', 'expense'],
+        'depreciation' => ['5104', 'Depreciation', 'expense'],
+        'supplies_used' => ['5105', 'Supplies used', 'expense'],
+        'disposal' => ['5106', 'Loss / (gain) on asset disposal', 'expense'],
     ];
 
     /** Money accounts: where cash, bank and QR payments land. */
@@ -54,7 +60,7 @@ class LedgerAccount extends Model
      * Kept by the bills themselves: a voucher on them would leave the bills
      * saying one thing and the ledger another.
      */
-    public const CONTROL = ['receivable', 'payable', 'inventory'];
+    public const CONTROL = ['receivable', 'payable', 'inventory', 'fixed_assets', 'depreciation_acc', 'supplies'];
 
     protected $fillable = ['code', 'name', 'type', 'system', 'opening_balance', 'status'];
 

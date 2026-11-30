@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Accounts;
 
 use App\Http\Controllers\Accounts\Concerns\GuardsAccounts;
 use App\Http\Controllers\Controller;
+use App\Models\Budget;
 use App\Models\InvoiceSetting;
+use App\Models\Office;
 use App\Models\OfficeRecord;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -54,6 +56,8 @@ class OfficeRecordController extends Controller
             'module' => $module,
             'config' => $config,
             'records' => $records->map(fn ($r) => $this->recordData($r))->values(),
+            'programs' => $this->programs(),
+            'budgetsUrl' => $module === 'plans' && Office::uses('budgets') && $user->can('budgets:view') ? route('accounts.budgets.index') : null,
             'can' => [
                 'create' => $user->can("{$module}:create"),
                 'edit' => $user->can("{$module}:edit"),
@@ -144,6 +148,7 @@ class OfficeRecordController extends Controller
                 'money' => [...$base, 'numeric', 'min:0'],
                 'percent' => [...$base, 'integer', 'min:0', 'max:100'],
                 'kind' => [...$base, Rule::in(array_keys($config['kinds'] ?? []))],
+                'program' => [...$base, Rule::in(array_keys($this->programs()))],
                 'textarea' => [...$base, 'string', 'max:20000'],
                 default => [...$base, 'string', 'max:255'],
             };
@@ -189,9 +194,16 @@ class OfficeRecordController extends Controller
         return $data;
     }
 
+    /** Programs of approved budgets a work-plan task can belong to. */
+    protected function programs()
+    {
+        return Office::uses('budgets') ? Budget::programOptions() : [];
+    }
+
     protected function recordData(OfficeRecord $r)
     {
         return [
+            'budget_program' => $r->data['budget_program'] ?? null,
             'id' => $r->id, 'number' => $r->number, 'kind' => $r->kind, 'date' => $r->date?->toDateString(), 'bs' => $r->date ? bs_date($r->date) : null,
             'title' => $r->title, 'party' => $r->party, 'second_party' => $r->second_party, 'reference' => $r->reference, 'responsible' => $r->responsible,
             'start_date' => $r->start_date?->toDateString(), 'end_date' => $r->end_date?->toDateString(),

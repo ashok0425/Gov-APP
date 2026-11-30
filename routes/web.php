@@ -88,6 +88,14 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::post('office-records/record/{record}/status', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'status'])->name('office-records.status');
         Route::delete('office-records/record/{record}', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'destroy'])->name('office-records.destroy');
         Route::get('office-records/record/{record}/print', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'print'])->name('office-records.print');
+        // Members & ID cards, the annual budget, assets & supplies (Nepal Connect design).
+        Route::post('members/card', [\App\Http\Controllers\Accounts\MemberController::class, 'card'])->name('members.card');
+        Route::resource('members', \App\Http\Controllers\Accounts\MemberController::class)->only(['index', 'store', 'update', 'destroy']);
+        Route::post('budgets/{budget}/approve', [\App\Http\Controllers\Accounts\BudgetController::class, 'approve'])->name('budgets.approve');
+        Route::get('budgets/{budget}/print', [\App\Http\Controllers\Accounts\BudgetController::class, 'print'])->name('budgets.print');
+        Route::resource('budgets', \App\Http\Controllers\Accounts\BudgetController::class)->only(['index', 'store', 'destroy']);
+        Route::post('assets/{asset}/{action}', [\App\Http\Controllers\Accounts\AssetController::class, 'act'])->whereIn('action', array_keys(\App\Models\AssetEvent::ACTIONS))->name('assets.act');
+        Route::resource('assets', \App\Http\Controllers\Accounts\AssetController::class)->only(['index', 'store', 'destroy']);
         // Sales and Purchases, one page each (Nepal Connect design); corrections need the owner's approval.
         Route::get('sales', [\App\Http\Controllers\Accounts\BillController::class, 'page'])->defaults('side', 'sales')->name('bills.sales');
         Route::get('purchases', [\App\Http\Controllers\Accounts\BillController::class, 'page'])->defaults('side', 'purchases')->name('bills.purchases');

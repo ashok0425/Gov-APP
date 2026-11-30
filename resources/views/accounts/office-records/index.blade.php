@@ -25,6 +25,9 @@
     </section>
 
     <div class="wrapb">
+        @if ($budgetsUrl)
+            @include('accounts.budgets.tabs', ['active' => 'plans', 'budgetsUrl' => $budgetsUrl, 'plansUrl' => route('accounts.plans.index')])
+        @endif
         <div class="metrics">
             <div class="metric"><label id="mAll"></label><strong id="mAllV"></strong><small id="mAllHint"></small></div>
             <div class="metric received"><label id="mOpen"></label><strong id="mOpenV"></strong><small id="mOpenHint"></small></div>
@@ -65,6 +68,12 @@
                                         <button type="button" class="date-clear" aria-label="Clear">×</button>
                                         <input type="hidden" name="{{ $field }}" class="dp-value">
                                     </div>
+                                    @break
+                                @case('program')
+                                    <select id="f_{{ $field }}" name="{{ $field }}">
+                                        <option value="" data-ne="— छान्नुहोस् —" data-en="— Select —"></option>
+                                        @foreach ($programs as $code => $label)<option value="{{ $code }}">{{ $label }}</option>@endforeach
+                                    </select>
                                     @break
                                 @case('textarea')
                                     <textarea id="f_{{ $field }}" name="{{ $field }}" rows="{{ $module === 'writing' ? 10 : 3 }}" @required($required)></textarea>
@@ -124,6 +133,7 @@ const DATA = {
     config: @json($config),
     records: @json($records),
     can: @json($can),
+    programs: @json((object) $programs),
     old: @json($oldInput ?: null),
     openNew: @json(request()->boolean('new')),
     store: @json(route('accounts.office-records.store', $module)),
@@ -222,7 +232,7 @@ function paintRecords() {
     const list = filtered();
     $('count').textContent = t('अभिलेख: ', 'Records: ') + list.length;
     $('results').innerHTML = list.map(r => {
-        const meta = [r.party, r.second_party, r.reference ? t('सन्दर्भ: ', 'Ref: ') + r.reference : '', r.responsible ? t('जिम्मेवार: ', 'By: ') + r.responsible : '', r.end_bs ? t('म्याद: ', 'Due: ') + r.end_bs : ''].filter(Boolean).join(' · ');
+        const meta = [r.budget_program && DATA.programs[r.budget_program] ? t('बजेट: ', 'Budget: ') + DATA.programs[r.budget_program] : '', r.party, r.second_party, r.reference ? t('सन्दर्भ: ', 'Ref: ') + r.reference : '', r.responsible ? t('जिम्मेवार: ', 'By: ') + r.responsible : '', r.end_bs ? t('म्याद: ', 'Due: ') + r.end_bs : ''].filter(Boolean).join(' · ');
         const next = statusCodes.filter(s => s !== r.status);
         return '<article class="archive-card"><header><strong>' + esc((r.number ? r.number + ' · ' : '') + (r.kind ? kindLabel(r.kind) : '')) + '</strong><small>' + esc((r.date || '') + (r.bs ? ' · ' + r.bs : '')) + '</small></header>'
             + '<h4>' + esc(r.title) + '</h4><small>' + esc(meta) + '</small>'

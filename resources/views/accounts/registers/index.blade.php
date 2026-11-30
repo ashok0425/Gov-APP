@@ -14,15 +14,22 @@
                     <small class="text-muted">{{ __('Irregularities to recover') }}</small>
                     <h4 class="mb-0 text-danger">{{ money($totals['irregularity']) }}</h4>
                 </div></div></div>
+                @if ($assetsMoved)
+                <div class="col-6"><div class="card shadow-sm border-0"><div class="card-body">
+                    <small class="text-muted">{{ __('Fixed assets') }}</small>
+                    <h4 class="mb-0"><a href="{{ route('accounts.assets.index') }}">{{ __('Assets & supplies') }} →</a></h4>
+                </div></div></div>
+                @else
                 <div class="col-6"><div class="card shadow-sm border-0"><div class="card-body">
                     <small class="text-muted">{{ __('Fixed assets') }}</small>
                     <h4 class="mb-0 text-primary">{{ money($totals['asset']) }}</h4>
                 </div></div></div>
+                @endif
             </div>
             <div class="card">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <h5 class="card-title mb-0">{{ __('Irregularities & assets') }}</h5>
-                    <form method="GET">
+                    <h5 class="card-title mb-0">{{ $assetsMoved ? __('Irregularities') : __('Irregularities & assets') }}</h5>
+                    <form method="GET" @if ($assetsMoved) hidden @endif>
                         <select name="kind" class="form-control form-control-sm" onchange="this.form.submit()">
                             <option value="">{{ __('All') }}</option>
                             @foreach (\App\Models\RegisterEntry::KINDS as $key => $label)
@@ -97,6 +104,7 @@
                             <label class="form-label">{{ __('Kind') }}</label>
                             <select name="kind" class="form-control">
                                 @foreach (\App\Models\RegisterEntry::KINDS as $key => $label)
+                                    @continue($assetsMoved && $key === 'asset')
                                     <option value="{{ $key }}" @selected(old('kind', $kind) === $key)>{{ __($label) }}</option>
                                 @endforeach
                             </select>

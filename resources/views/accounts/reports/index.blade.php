@@ -6,7 +6,7 @@
     $showsIncome = ! $show || $show === 'income';
     $showsOut = ! $show || $show !== 'income';
     $outKinds = $show && $show !== 'income' ? [$show] : \App\Models\Invoice::KINDS;
-    $kindTitles = ['expense' => __('Expenses'), 'purchase' => __('Purchases'), 'salary' => __('Staff salary')];
+    $kindTitles = ['expense' => __('Expenses'), 'purchase' => __('Purchases'), 'salary' => __('Staff salary'), 'asset' => __('Asset purchases')];
 @endphp
 @section('main-content')
 <div class="container-fluid p-0">

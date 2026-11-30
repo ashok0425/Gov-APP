@@ -23,7 +23,10 @@ class Invoice extends Model
     public const TYPES = ['income', 'expense'];
 
     /** What an expense-side entry was: kept apart in lists, forms and reports. */
-    public const KINDS = ['expense', 'purchase', 'salary'];
+    public const KINDS = ['expense', 'purchase', 'salary', 'asset'];
+
+    /** Kinds that buy something kept (an asset), not spent: out of the expense totals. */
+    public const CAPITAL_KINDS = ['asset'];
 
     /** The kinds entered on the income/expense form; salary comes from the staff screen. */
     public const FORM_KINDS = ['expense', 'purchase'];
@@ -209,6 +212,7 @@ class Invoice extends Model
             $type === 'income' => __('Sales'),
             $kind === 'purchase' => $plural ? __('Purchases') : __('Purchase'),
             $kind === 'salary' => __('Staff salary'),
+            $kind === 'asset' => $plural ? __('Asset purchases') : __('Asset purchase'),
             default => $plural ? __('Expenses') : __('Expense'),
         };
     }

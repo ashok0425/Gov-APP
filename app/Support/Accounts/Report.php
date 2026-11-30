@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  */
 class Report
 {
-    public const SHOW = ['income', 'expense', 'purchase', 'salary'];
+    public const SHOW = ['income', 'expense', 'purchase', 'salary', 'asset'];
 
     public function __construct(public Period $period, public array $filters = [])
     {
@@ -40,7 +40,7 @@ class Report
         $byKind = collect(Invoice::KINDS)->mapWithKeys(fn ($kind) => [
             $kind => round((float) $invoiced->where('type', 'expense')->where('kind', $kind)->sum('total'), 2),
         ])->all();
-        $expense = round((float) $invoiced->where('type', 'expense')->sum('total'), 2);
+        $expense = round((float) $invoiced->where('type', 'expense')->whereNotIn('kind', Invoice::CAPITAL_KINDS)->sum('total'), 2);
         $received = (float) ($moved['income'] ?? 0);
         $paidOut = (float) ($moved['expense'] ?? 0);
 
@@ -105,7 +105,9 @@ class Report
         foreach ($invoiced as $row) {
             $key = Period::bucketKey($row->date, $groupBy);
             if (isset($rows[$key])) {
-                $rows[$key][$row->type] += (float) $row->total;
+                if (! ($row->type === 'expense' && in_array($row->kind, Invoice::CAPITAL_KINDS, true))) {
+                    $rows[$key][$row->type] += (float) $row->total;
+                }
                 if ($row->type === 'expense') {
                     $rows[$key]['out_'.($row->kind ?: 'expense')] += (float) $row->total;
                 }

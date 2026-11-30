@@ -124,14 +124,17 @@
                 {{-- The office registers kept beside the books. --}}
                 @php
                     $registers = collect([
+                        'members' => ['members', 'fas fa-id-card', 'Members'],
                         'member_dues' => ['dues', 'fas fa-hand-holding-usd', 'Member dues'],
                         'labour' => ['labour', 'fas fa-user-tie', 'Staff & salary'],
                         'advances' => ['advances', 'fas fa-exchange-alt', 'Advances & deposits'],
-                        'registers' => ['registers', 'fas fa-clipboard-check', 'Irregularities & assets'],
+                        'registers' => ['registers', 'fas fa-clipboard-check', \App\Models\Office::uses('assets') ? 'Irregularities' : 'Irregularities & assets'],
+                        'assets' => ['assets', 'fas fa-boxes', 'Assets & supplies'],
                         'funds' => ['funds', 'fas fa-percentage', 'Fund split'],
                         'minutes' => ['minutes', 'fas fa-book', 'Minute book'],
                         'letters' => ['letters', 'fas fa-envelope-open-text', 'Letters register'],
                         'agreements' => ['agreements', 'fas fa-file-signature', 'Documents & agreements'],
+                        'budgets' => ['budgets', 'fas fa-coins', 'Annual budget'],
                         'plans' => ['plans', 'fas fa-tasks', 'Work plan'],
                         'writing' => ['writing', 'fas fa-pen-nib', 'Document writing / print'],
                     ])->filter(fn ($entry, $module) => $sees($module, $entry[0]));

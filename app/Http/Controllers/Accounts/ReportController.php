@@ -157,6 +157,7 @@ class ReportController extends Controller
             ['  '.__('Expenses'), $summary['by_kind']['expense']],
             ['  '.__('Purchases'), $summary['by_kind']['purchase']],
             ['  '.__('Staff salary'), $summary['by_kind']['salary']],
+            ['  '.__('Asset purchases'), $summary['by_kind']['asset']],
             [__('Net profit / loss'), $summary['net']],
             [__('Received'), $summary['received']],
             [__('Paid out'), $summary['paid_out']],

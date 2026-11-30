@@ -2,6 +2,8 @@
 
 namespace App\Support\Accounts;
 
+use App\Models\Asset;
+use App\Models\AssetEvent;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
 use App\Models\LedgerAccount;
@@ -28,6 +30,8 @@ use Illuminate\Support\Collection;
  *   Sales return    Dr Sales returns       Cr Receivable (goods back: Dr Inventory Cr COGS)
  *   Purchase return Dr Payable             Cr Inventory
  *   Stock lost      Dr Stock loss          Cr Inventory
+ *   Asset bought    Dr Fixed assets / Supplies          Cr Payable (a bill of kind asset)
+ *   Asset events    opening, depreciation, supplies used, disposal: see AssetEvent
  */
 class Ledger
 {
@@ -297,8 +301,49 @@ class Ledger
         $this->returns($pair);
         $this->stockMoves($pair);
         $this->vouchers($add);
+        $this->assets($add, $pair);
 
         return $out->sortBy(fn ($p) => $p['date']?->timestamp ?? 0)->values();
+    }
+
+    /** What happens to assets after they are bought (the bill and its payments post themselves). */
+    protected function assets(callable $add, callable $pair)
+    {
+        foreach (Asset::withTrashed()->with('events')->get() as $asset) {
+            $live = $asset->live();
+            if (! $live->firstWhere('action', 'acquire')) {
+                continue;
+            }
+            $holding = $asset->kind === 'supply' ? 'supplies' : 'fixed_assets';
+            $url = route('accounts.assets.index', ['asset' => $asset->id]);
+            $label = $asset->code.' — '.$asset->name;
+
+            foreach ($live as $e) {
+                switch ($e->action) {
+                    case 'acquire':
+                        if ($e->basis === 'opening') {
+                            $pair($e->date, $holding, 'opening', $asset->cost, $label, 'Assets', $url);
+                        }
+                        break;
+                    case 'depreciate':
+                        $pair($e->date, 'depreciation', 'depreciation_acc', $e->amount, $label.' · '.$e->period, 'Depreciation', $url);
+                        break;
+                    case 'issue':
+                        $pair($e->date, 'supplies_used', 'supplies', round($e->quantity * $asset->unitCost(), 2), $label, 'Supplies used', $url);
+                        break;
+                    case 'dispose':
+                        $money = LedgerAccount::keyForMethod($e->method);
+                        $carried = $asset->kind === 'supply' ? $asset->bookValue() : $asset->cost;
+                        $written = $asset->kind === 'supply' ? 0.0 : $asset->depreciated();
+                        $add($e->date, $money, $e->amount, 0, $label, 'Asset disposal', $url);
+                        $add($e->date, 'depreciation_acc', $written, 0, $label, 'Asset disposal', $url);
+                        $add($e->date, $holding, 0, $carried, $label, 'Asset disposal', $url);
+                        // Loss is a debit; a gain (got more than it stood at) the other way.
+                        $add($e->date, 'disposal', round($carried - $written - $e->amount, 2), 0, $label, 'Asset disposal', $url);
+                        break;
+                }
+            }
+        }
     }
 
     protected function openings(callable $pair)
@@ -324,8 +369,11 @@ class Ledger
     protected function invoices(callable $add, callable $pair)
     {
         $costs = $this->averageCosts();
+        // Bills that bought an asset: what they debit (fixed assets or supplies).
+        $assetBills = AssetEvent::where('action', 'acquire')->whereNotNull('invoice_id')->with('asset:id,kind')->get()
+            ->mapWithKeys(fn ($e) => [$e->invoice_id => $e->asset?->kind === 'supply' ? 'supplies' : 'fixed_assets'])->all();
 
-        Invoice::with(['party:id,name', 'lines.item:id,stock_product_id'])->orderBy('date')->chunk(200, function ($invoices) use ($add, $pair, $costs) {
+        Invoice::with(['party:id,name', 'lines.item:id,stock_product_id'])->orderBy('date')->chunk(200, function ($invoices) use ($add, $pair, $costs, $assetBills) {
             foreach ($invoices as $invoice) {
                 $url = route('accounts.invoices.show', $invoice);
                 $label = $invoice->number.($invoice->party ? ' — '.$invoice->party->name : '');
@@ -341,6 +389,14 @@ class Ledger
                     $cost = $invoice->lines->sum(fn ($line) => $line->item?->stock_product_id
                         ? $line->quantity * ($costs[$line->item->stock_product_id] ?? 0) : 0);
                     $pair($invoice->date, 'cogs', 'inventory', round($cost, 2), $label, 'Cost of goods', $url);
+
+                    continue;
+                }
+
+                if ($invoice->kind === 'asset') {
+                    $add($invoice->date, 'payable', 0, $invoice->total, $label, 'Assets', $url);
+                    $add($invoice->date, 'tax', $invoice->tax_amount, 0, $label, 'Assets', $url);
+                    $add($invoice->date, $assetBills[$invoice->id] ?? 'fixed_assets', $net, 0, $label, 'Assets', $url);
 
                     continue;
                 }

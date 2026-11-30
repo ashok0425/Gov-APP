@@ -211,7 +211,7 @@ class StaffAndReportTest extends TestCase
         $everything = $this->get(route('accounts.reports.index', ['period' => 'this_month']))->assertOk();
         $summary = $everything->viewData('summary');
         $this->assertSame(5000.0, $summary['income']);
-        $this->assertSame(['expense' => 500.0, 'purchase' => 2300.0, 'salary' => 9000.0], $summary['by_kind']);
+        $this->assertSame(['expense' => 500.0, 'purchase' => 2300.0, 'salary' => 9000.0, 'asset' => 0.0], $summary['by_kind']);
         $this->assertSame(11800.0, $summary['expense']);
         $this->assertSame(4, $everything->viewData('entries')->count());
         $everything->assertSee('Staff salary')->assertSee('Green Nursery');

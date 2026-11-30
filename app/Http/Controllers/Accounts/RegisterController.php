@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Accounts;
 
 use App\Http\Controllers\Accounts\Concerns\GuardsAccounts;
 use App\Http\Controllers\Controller;
+use App\Models\Office;
 use App\Models\RegisterEntry;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -29,7 +30,9 @@ class RegisterController extends Controller
     {
         $this->allow('view');
 
-        $kind = $this->pick($request->query('kind'), self::KINDS);
+        // With the assets & supplies module on, assets are kept there: this is the irregularities register.
+        $assetsMoved = Office::uses('assets');
+        $kind = $assetsMoved ? 'irregularity' : $this->pick($request->query('kind'), self::KINDS);
 
         $entries = RegisterEntry::with('minute')
             ->when($kind !== '', fn ($q) => $q->where('kind', $kind))
@@ -40,6 +43,7 @@ class RegisterController extends Controller
         return view('accounts.registers.index', [
             'entries' => $entries,
             'kind' => $kind,
+            'assetsMoved' => $assetsMoved,
             'totals' => [
                 'irregularity' => (float) RegisterEntry::open()->where('kind', 'irregularity')->sum('amount'),
                 'asset' => (float) RegisterEntry::open()->where('kind', 'asset')->sum('amount'),
@@ -52,7 +56,7 @@ class RegisterController extends Controller
         $this->allow('create');
 
         RegisterEntry::create($request->validate([
-            'kind' => ['required', Rule::in(array_keys(RegisterEntry::KINDS))],
+            'kind' => ['required', Rule::in(Office::uses('assets') ? ['irregularity'] : array_keys(RegisterEntry::KINDS))],
             'date' => 'required|date',
             'title' => 'required|string|max:255',
             'amount' => 'required|numeric|min:0',

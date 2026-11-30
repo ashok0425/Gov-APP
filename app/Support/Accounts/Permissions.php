@@ -35,6 +35,9 @@ class Permissions
         'agreements' => ['Documents & agreements', 'agreements', ['view', 'create', 'edit', 'delete']],
         'plans' => ['Work plan', 'plans', ['view', 'create', 'edit', 'delete']],
         'writing' => ['Document writing / print', 'writing', ['view', 'create', 'edit', 'delete']],
+        'members' => ['Members & ID cards', 'members', ['view', 'create', 'edit', 'delete', 'settings']],
+        'budgets' => ['Annual budget', 'budgets', ['view', 'create', 'edit', 'delete', 'approve']],
+        'assets' => ['Assets & supplies', 'assets', ['view', 'create', 'edit', 'delete']],
         'reports' => ['Reports', 'reports', ['view']],
         'settings' => ['Invoice & business settings', null, ['edit']],
     ];
