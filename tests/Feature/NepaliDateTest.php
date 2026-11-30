@@ -94,7 +94,7 @@ class NepaliDateTest extends TestCase
 
     public function test_forms_pick_bs_and_post_ad(): void
     {
-        $this->get(route('accounts.advances.index'))
+        $this->get(route('accounts.invoices.create', ['type' => 'expense', 'kind' => 'expense']))
             ->assertOk()
             ->assertSee('data-bs-date', false)
             ->assertSee('value="2083-07-15"', false)   // what people see

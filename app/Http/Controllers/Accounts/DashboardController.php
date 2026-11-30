@@ -87,8 +87,8 @@ class DashboardController extends Controller
         $watch = [];
 
         if (Office::uses('advances')) {
-            $watch['Advances outstanding'] = [(float) Advance::open()->where('kind', 'advance')->sum('amount'), 'warning', 'advances'];
-            $watch['Deposits held'] = [(float) Advance::open()->where('kind', 'deposit')->sum('amount'), 'primary', 'advances'];
+            $watch['Advances outstanding'] = [(float) Advance::open()->where('kind', 'given')->sum('amount'), 'warning', 'advances'];
+            $watch['Deposits held'] = [(float) Advance::open()->where('kind', 'deposit-held')->sum('amount'), 'primary', 'advances'];
         }
         if (Office::uses('labour')) {
             $watch['Wages due'] = [(float) Worker::unpaidTotals()->sum('amount'), 'danger', 'labour'];

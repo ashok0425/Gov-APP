@@ -16,9 +16,21 @@ class Minute extends Model
 
     use BelongsToOffice;
 
-    protected $fillable = ['number', 'date', 'title', 'summary'];
+    protected $fillable = ['number', 'date', 'title', 'summary', 'opening', 'attendees', 'agenda', 'status', 'files', 'signed', 'approved_at', 'approved_by'];
 
-    protected $casts = ['date' => 'date'];
+    protected $casts = [
+        'date' => 'date',
+        'attendees' => 'array',
+        'agenda' => 'array',
+        'files' => 'array',
+        'signed' => 'boolean',
+        'approved_at' => 'datetime',
+    ];
+
+    public function approver()
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
 
     public function invoices()
     {

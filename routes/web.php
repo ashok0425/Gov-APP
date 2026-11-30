@@ -126,6 +126,9 @@ Route::middleware(['auth', 'subscription'])->group(function () {
             ->only(['index', 'store', 'update', 'destroy'])->parameters(['money-accounts' => 'account'])->names('money-accounts');
 
         // The registers an office can switch on beside its cash book.
+        Route::post('minutes/{minute}/evidence', [\App\Http\Controllers\Accounts\MinuteController::class, 'evidence'])->name('minutes.evidence');
+        Route::post('minutes/{minute}/approve', [\App\Http\Controllers\Accounts\MinuteController::class, 'approve'])->name('minutes.approve');
+        Route::get('minutes/{minute}/print', [\App\Http\Controllers\Accounts\MinuteController::class, 'print'])->name('minutes.print');
         Route::resource('minutes', \App\Http\Controllers\Accounts\MinuteController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::get('dues', [\App\Http\Controllers\Accounts\DueController::class, 'index'])->name('dues.index');
         Route::post('dues', [\App\Http\Controllers\Accounts\DueController::class, 'store'])->name('dues.store');
@@ -145,9 +148,11 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::post('labour/leave', [\App\Http\Controllers\Accounts\LabourController::class, 'storeLeave'])->name('labour.leaves.store');
         Route::delete('labour/leave/{leave}', [\App\Http\Controllers\Accounts\LabourController::class, 'destroyLeave'])->name('labour.leaves.destroy');
         Route::post('advances/{advance}/settle', [\App\Http\Controllers\Accounts\AdvanceController::class, 'settle'])->name('advances.settle');
-        Route::resource('advances', \App\Http\Controllers\Accounts\AdvanceController::class)->only(['index', 'store', 'destroy']);
+        Route::post('advances/{advance}/evidence', [\App\Http\Controllers\Accounts\AdvanceController::class, 'evidence'])->name('advances.evidence');
+        Route::resource('advances', \App\Http\Controllers\Accounts\AdvanceController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::post('registers/{entry}/clear', [\App\Http\Controllers\Accounts\RegisterController::class, 'clear'])->name('registers.clear');
-        Route::resource('registers', \App\Http\Controllers\Accounts\RegisterController::class)->only(['index', 'store', 'destroy'])->parameters(['registers' => 'entry']);
+        Route::post('registers/{entry}/events', [\App\Http\Controllers\Accounts\RegisterController::class, 'event'])->name('registers.events');
+        Route::resource('registers', \App\Http\Controllers\Accounts\RegisterController::class)->only(['index', 'store', 'update', 'destroy'])->parameters(['registers' => 'entry']);
         Route::post('stock/adjust', [\App\Http\Controllers\Accounts\StockController::class, 'requestAdjustment'])->name('stock.adjust');
         Route::post('stock/adjustments/{adjustment}/approve', [\App\Http\Controllers\Accounts\StockController::class, 'approve'])->name('stock.adjustments.approve');
         Route::post('stock/adjustments/{adjustment}/reject', [\App\Http\Controllers\Accounts\StockController::class, 'reject'])->name('stock.adjustments.reject');

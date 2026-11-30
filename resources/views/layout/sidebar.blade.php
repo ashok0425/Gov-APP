@@ -127,7 +127,7 @@
                         'member_dues' => ['dues', 'fas fa-hand-holding-usd', 'Member dues'],
                         'labour' => ['labour', 'fas fa-user-tie', 'Staff & salary'],
                         'advances' => ['advances', 'fas fa-exchange-alt', 'Advances & deposits'],
-                        'registers' => ['registers', 'fas fa-clipboard-check', \App\Models\Office::uses('assets') ? 'Irregularities' : 'Irregularities & assets'],
+                        'registers' => ['registers', 'fas fa-clipboard-check', 'Audit / irregularities'],
                         'assets' => ['assets', 'fas fa-boxes', 'Assets & supplies'],
                         'funds' => ['funds', 'fas fa-percentage', 'Fund split'],
                         'minutes' => ['minutes', 'fas fa-book', 'Minute book'],

@@ -144,10 +144,10 @@ class RegistersTest extends TestCase
 
         $this->get(route('dashboard'))->assertOk()->assertSee('12,000.00')->assertSee('25,000.00');
 
-        $advance = Advance::where('kind', 'advance')->firstOrFail();
+        $advance = Advance::where('kind', 'given')->firstOrFail();
         $this->post(route('accounts.advances.settle', $advance), ['settle_note' => 'Tools bought'])->assertSessionHasNoErrors();
         $this->assertNotNull($advance->fresh()->settled_on);
-        $this->assertSame(0.0, (float) Advance::open()->where('kind', 'advance')->sum('amount'));
+        $this->assertSame(0.0, (float) Advance::open()->where('kind', 'given')->sum('amount'));
     }
 
     public function test_irregularities_are_recovered_and_assets_held(): void
