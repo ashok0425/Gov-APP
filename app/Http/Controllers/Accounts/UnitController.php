@@ -34,6 +34,11 @@ class UnitController extends Controller
     {
         $this->allow('view');
 
+        // With products, units are a tab of the items / categories / units page.
+        if (Office::uses('inventory')) {
+            return redirect()->route('accounts.products.index', ['tab' => 'units']);
+        }
+
         Unit::names();
         $products = StockProduct::groupBy('unit')->select('unit', DB::raw('count(*) as total'))->pluck('total', 'unit');
         $items = AccountItem::groupBy('unit')->select('unit', DB::raw('count(*) as total'))->pluck('total', 'unit');
@@ -50,8 +55,10 @@ class UnitController extends Controller
     {
         $this->allow('create');
 
-        $name = trim($this->validated($request)['unit_name']);
+        $data = $this->validated($request);
+        $name = trim($data['unit_name']);
         Unit::remember($name);
+        Unit::where('name', $name)->update(['active' => $request->has('active_sent') ? $request->boolean('active') : true, 'description' => $data['description'] ?? null]);
 
         return back()->with(['alert-type' => 'success', 'message' => __(':name added', ['name' => $name])]);
     }
@@ -60,12 +67,13 @@ class UnitController extends Controller
     {
         $this->allow('edit');
 
-        $name = trim($this->validated($request, $unit)['unit_name']);
+        $data = $this->validated($request, $unit);
+        $name = trim($data['unit_name']);
 
-        DB::transaction(function () use ($unit, $name) {
+        DB::transaction(function () use ($unit, $name, $data, $request) {
             StockProduct::where('unit', $unit->name)->update(['unit' => $name]);
             AccountItem::where('unit', $unit->name)->update(['unit' => $name]);
-            $unit->update(['name' => $name]);
+            $unit->update(['name' => $name, 'active' => $request->has('active_sent') ? $request->boolean('active') : $unit->active, 'description' => $data['description'] ?? $unit->description]);
         });
 
         return back()->with(['alert-type' => 'success', 'message' => __(':name saved', ['name' => $name])]);
@@ -90,6 +98,7 @@ class UnitController extends Controller
                 'required', 'string', 'max:30',
                 Rule::unique('units', 'name')->where('office_id', Office::currentId())->whereNull('deleted_at')->ignore($unit?->id),
             ],
+            'description' => 'nullable|string|max:255',
         ]);
     }
 }

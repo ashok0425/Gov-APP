@@ -17,7 +17,9 @@ class Unit extends Model
     /** What a new office starts with. */
     public const DEFAULTS = ['pcs', 'packet', 'kg', 'gram', 'litre', 'ml', 'bottle', 'carton', 'dozen', 'sack', 'box', 'metre'];
 
-    protected $fillable = ['name'];
+    protected $fillable = ['name', 'active', 'description'];
+
+    protected $casts = ['active' => 'boolean'];
 
     /** The current office's units by name; the usual ones when it has none yet. */
     public static function names()

@@ -621,12 +621,14 @@ class ShopAccountingTest extends TestCase
         $this->assertSame(2, \App\Models\AccountCategory::where('name', 'Beverages')->count()); // bought and sold
 
         $this->post(route('accounts.products.store'), ['name' => 'Cola 1L', 'unit' => 'bottle', 'category' => 'Beverages', 'cost' => 95, 'price' => 120])->assertSessionHasNoErrors();
-        $page = $this->get(route('accounts.products.index'))->assertOk()
-            ->assertSee('<option value="Beverages"', false)->assertSee('data-tags', false);
-        // A sales category for fees is not a product category.
+        $this->get(route('accounts.products.index'))->assertOk()->assertSee('"category":"Beverages"', false);
+        // A sales category for fees is not a product category; the old categories screen is the page's tab.
         \App\Models\AccountCategory::create(['type' => 'income', 'name' => 'Tuition Fees', 'status' => 1]);
-        $this->get(route('accounts.products.categories'))->assertOk()->assertSee('Beverages')->assertDontSee('Tuition Fees')
-            ->assertSee('<li class="sidebar-header">', false)->assertSee(route('accounts.products.categories'), false);
+        $this->get(route('accounts.products.categories'))->assertRedirect(route('accounts.products.index', ['tab' => 'categories']));
+        $this->get(route('accounts.products.index', ['tab' => 'categories']))->assertOk()->assertSee('"name":"Beverages"', false)->assertDontSee('Tuition Fees');
+        // A category can be switched off.
+        $this->put(route('accounts.products.categories.update'), ['old_name' => 'Beverages', 'category_name' => 'Beverages', 'active_sent' => 1])->assertSessionHasNoErrors();
+        $this->assertFalse((bool) \App\Models\AccountCategory::where('name', 'Beverages')->first()->status);
 
         // Renamed on both sides; an empty one can go, one in use cannot.
         $this->put(route('accounts.products.categories.update'), ['old_name' => 'Beverages', 'category_name' => 'Cold drinks'])->assertSessionHasNoErrors();
@@ -637,14 +639,14 @@ class ShopAccountingTest extends TestCase
 
         // A new name typed on the product form becomes a category.
         $this->post(route('accounts.products.store'), ['name' => 'Juice', 'unit' => 'bottle', 'category' => 'Drinks', 'price' => 80])->assertSessionHasNoErrors();
-        $this->get(route('accounts.products.index', ['category' => 'Drinks']))->assertOk()->assertSee('Juice')->assertDontSee('Cola 1L');
+        $this->get(route('accounts.products.index'))->assertOk()->assertSee('"name":"Juice"', false)->assertSee('"category":"Drinks"', false);
     }
 
     public function test_each_office_keeps_its_own_units(): void
     {
         // The usual list to start with, picked from a dropdown on the product form.
-        $this->get(route('accounts.units.index'))->assertOk()->assertSee('packet')->assertSee(route('accounts.units.index'), false);
-        $this->get(route('accounts.products.index'))->assertOk()->assertSee('<option value="kg"', false)->assertDontSee('list="productUnits"', false);
+        $this->get(route('accounts.units.index'))->assertRedirect(route('accounts.products.index', ['tab' => 'units']));
+        $this->get(route('accounts.products.index', ['tab' => 'units']))->assertOk()->assertSee('"name":"packet"', false)->assertSee('"kg"', false);
 
         $this->post(route('accounts.units.store'), ['unit_name' => 'Tray'])->assertSessionHasNoErrors();
         $this->post(route('accounts.units.store'), ['unit_name' => 'Tray'])->assertSessionHasErrors('unit_name');
@@ -663,7 +665,7 @@ class ShopAccountingTest extends TestCase
 
         // Another office has its own list.
         $other = Office::create(['name' => 'Other shop']);
-        $this->withSession(['office_id' => $other->id])->get(route('accounts.units.index'))->assertOk()
+        $this->withSession(['office_id' => $other->id])->get(route('accounts.products.index', ['tab' => 'units']))->assertOk()
             ->assertDontSee('Crate')->assertSee('metre');
     }
 

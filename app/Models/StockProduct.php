@@ -14,9 +14,26 @@ class StockProduct extends Model
 
     use Audited, BelongsToOffice;
 
-    protected $fillable = ['name', 'sku', 'unit', 'quantity', 'damaged', 'min_stock'];
+    protected $fillable = [
+        'name', 'sku', 'barcode', 'unit', 'quantity', 'damaged', 'min_stock',
+        'sellable', 'track_expiry', 'expiry_alert_days', 'opening_batch', 'opening_expiry', 'active', 'description',
+    ];
 
-    protected $casts = ['quantity' => 'float', 'damaged' => 'float', 'min_stock' => 'float'];
+    protected $casts = [
+        'quantity' => 'float', 'damaged' => 'float', 'min_stock' => 'float',
+        'sellable' => 'boolean', 'track_expiry' => 'boolean', 'active' => 'boolean', 'opening_expiry' => 'date',
+    ];
+
+    /** The next free SKU: ITM-0001. */
+    public static function nextSku()
+    {
+        $n = 1;
+        do {
+            $sku = 'ITM-'.str_pad($n++, 4, '0', STR_PAD_LEFT);
+        } while (static::withTrashed()->where('sku', $sku)->exists());
+
+        return $sku;
+    }
 
     /** The sales and purchase items counted here. */
     public function items()

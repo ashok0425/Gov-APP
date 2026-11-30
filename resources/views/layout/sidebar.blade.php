@@ -73,9 +73,8 @@
                     @include('layout.nav-link', ['on' => Request::is('accounts/purchases*') || ($onInvoices && $acctType === 'expense' && $acctKind === 'purchase'), 'href' => route('accounts.bills.purchases'), 'icon' => 'fas fa-arrow-down', 'label' => __('Purchases')])
                 @endif
                 @if ($sees('inventory', 'stock'))
-                    @include('layout.nav-link', ['on' => Request::is('accounts/products') || (Request::is('accounts/products/*') && ! Request::is('accounts/products/categories*')), 'href' => route('accounts.products.index'), 'icon' => 'fas fa-box', 'label' => __('Products')])
-                    @include('layout.nav-link', ['on' => Request::is('accounts/products/categories*'), 'href' => route('accounts.products.categories'), 'icon' => 'fas fa-tags', 'label' => __('Product categories')])
-                    @include('layout.nav-link', ['on' => Request::is('accounts/units*'), 'href' => route('accounts.units.index'), 'icon' => 'fas fa-balance-scale', 'label' => __('Units')])
+                    {{-- सामान / वर्ग / एकाइ: one page, three tabs. --}}
+                    @include('layout.nav-link', ['on' => Request::is('accounts/products*', 'accounts/units*'), 'href' => route('accounts.products.index'), 'icon' => 'fas fa-box', 'label' => __('Items / categories / units')])
                     @include('layout.nav-link', ['on' => Request::is('accounts/stock*'), 'href' => route('accounts.stock.index'), 'icon' => 'fas fa-warehouse', 'label' => __('Inventory / Stock')])
                 @endif
                 @php
