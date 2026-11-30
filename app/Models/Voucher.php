@@ -30,7 +30,7 @@ class Voucher extends Model
     public const STATUSES = ['posted' => ['लागू', 'Posted'], 'draft' => ['मस्यौदा', 'Draft'], 'reversed' => ['उल्टाइएको', 'Reversed']];
 
     protected $fillable = [
-        'type', 'status', 'number', 'date', 'narration', 'reference', 'attachment', 'attachment_name', 'amount', 'minute_id',
+        'type', 'party_id', 'status', 'number', 'date', 'narration', 'reference', 'attachment', 'attachment_name', 'files', 'amount', 'minute_id',
         'reversal_of', 'reversal_reason', 'reversed_at', 'reversed_by', 'created_by',
     ];
 
@@ -38,7 +38,13 @@ class Voucher extends Model
         'date' => 'date',
         'amount' => 'float',
         'reversed_at' => 'datetime',
+        'files' => 'array',
     ];
+
+    public function party()
+    {
+        return $this->belongsTo(Party::class);
+    }
 
     protected $attributes = ['status' => 'posted'];
 

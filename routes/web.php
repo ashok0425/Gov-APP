@@ -166,6 +166,7 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::resource('units', \App\Http\Controllers\Accounts\UnitController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::resource('products', \App\Http\Controllers\Accounts\ProductController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::resource('returns', \App\Http\Controllers\Accounts\ReturnController::class)->only(['index', 'store', 'destroy'])->parameters(['returns' => 'productReturn']);
+        Route::post('vouchers/{voucher}/reverse', [\App\Http\Controllers\Accounts\VoucherController::class, 'reverse'])->name('vouchers.reverse');
         Route::resource('vouchers', \App\Http\Controllers\Accounts\VoucherController::class)->only(['index', 'store', 'show', 'destroy']);
         Route::get('ledger/trial-balance', [\App\Http\Controllers\Accounts\LedgerController::class, 'trial'])->name('ledger.trial');
         Route::resource('ledger', \App\Http\Controllers\Accounts\LedgerController::class)->only(['index', 'store', 'show', 'update', 'destroy'])->parameters(['ledger' => 'account']);
