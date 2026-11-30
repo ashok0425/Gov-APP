@@ -95,13 +95,16 @@ class ProductReturn extends Model
         StockMove::where('return_id', $this->id)->forceDelete();
 
         $product = $this->item?->stock_product_id;
-        $moves = $this->type === 'purchase' || $this->restock;
+        // Damaged goods a customer brings back are kept apart, as damaged stock.
+        $damaged = $this->type === 'sales' && ! $this->restock && $this->condition === 'damaged';
+        $moves = $this->type === 'purchase' || $this->restock || $damaged;
 
         if ($product && $moves) {
             StockMove::create([
                 'stock_product_id' => $product,
                 'return_id' => $this->id,
                 'date' => $this->date,
+                'location' => $damaged ? 'damaged' : 'saleable',
                 'quantity' => ($this->type === 'purchase' ? -1 : 1) * $this->quantity,
                 'note' => $this->type_label.' '.$this->number,
                 'created_by' => $this->created_by,

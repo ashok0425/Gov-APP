@@ -14,7 +14,7 @@ class StockMove extends Model
 
     use Audited, BelongsToOffice;
 
-    protected $fillable = ['stock_product_id', 'invoice_id', 'return_id', 'date', 'quantity', 'note', 'minute_id', 'created_by'];
+    protected $fillable = ['stock_product_id', 'invoice_id', 'return_id', 'adjustment_id', 'date', 'quantity', 'location', 'note', 'minute_id', 'created_by'];
 
     protected $casts = [
         'date' => 'date',

@@ -21,7 +21,7 @@ class Permissions
         'labour' => ['Staff, attendance & salary', 'labour', ['view', 'create', 'edit', 'delete']],
         'advances' => ['Advances & deposits', 'advances', ['view', 'create', 'edit', 'delete']],
         'registers' => ['Irregularities & assets', 'registers', ['view', 'create', 'edit', 'delete']],
-        'stock' => ['Products & inventory', 'inventory', ['view', 'create', 'edit', 'delete']],
+        'stock' => ['Products & inventory', 'inventory', ['view', 'create', 'edit', 'delete', 'approve']],
         'pos' => ['POS / sales bill', 'pos', ['view', 'create']],
         'returns' => ['Sales & purchase returns', 'returns', ['view', 'create', 'edit', 'delete']],
         'cash' => ['Cash & bank', 'cash_bank', ['view', 'create', 'delete']],

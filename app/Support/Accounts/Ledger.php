@@ -466,13 +466,20 @@ class Ledger
     {
         $costs = $this->averageCosts();
 
-        foreach (StockMove::with('product:id,name')->whereNull('invoice_id')->whereNull('return_id')->get() as $move) {
+        // Damaged stock is already written off: its count moves nothing in the books.
+        foreach (StockMove::with('product:id,name')->whereNull('invoice_id')->whereNull('return_id')->where('location', '!=', 'damaged')->get() as $move) {
             $value = round(abs($move->quantity) * ($costs[$move->stock_product_id] ?? 0), 2);
             $label = ($move->product?->name ?? '').' — '.($move->note ?: __('Stock adjustment'));
 
             $move->quantity > 0
                 ? $pair($move->date, 'inventory', 'opening', $value, $label, 'Stock adjustment')
                 : $pair($move->date, 'stock_loss', 'inventory', $value, $label, 'Stock adjustment');
+        }
+
+        // What the stock is worth, corrected by an approved value adjustment.
+        foreach (\App\Models\StockAdjustment::with('product:id,name')->where('kind', 'value')->where('status', 'approved')->get() as $adjustment) {
+            $label = ($adjustment->product?->name ?? '').' — '.$adjustment->number.' '.$adjustment->reason;
+            $pair($adjustment->date, 'inventory', 'stock_loss', $adjustment->value_delta, $label, 'Stock adjustment');
         }
     }
 

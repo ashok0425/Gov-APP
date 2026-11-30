@@ -146,7 +146,9 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::resource('advances', \App\Http\Controllers\Accounts\AdvanceController::class)->only(['index', 'store', 'destroy']);
         Route::post('registers/{entry}/clear', [\App\Http\Controllers\Accounts\RegisterController::class, 'clear'])->name('registers.clear');
         Route::resource('registers', \App\Http\Controllers\Accounts\RegisterController::class)->only(['index', 'store', 'destroy'])->parameters(['registers' => 'entry']);
-        Route::post('stock/adjust', [\App\Http\Controllers\Accounts\StockController::class, 'adjust'])->name('stock.adjust');
+        Route::post('stock/adjust', [\App\Http\Controllers\Accounts\StockController::class, 'requestAdjustment'])->name('stock.adjust');
+        Route::post('stock/adjustments/{adjustment}/approve', [\App\Http\Controllers\Accounts\StockController::class, 'approve'])->name('stock.adjustments.approve');
+        Route::post('stock/adjustments/{adjustment}/reject', [\App\Http\Controllers\Accounts\StockController::class, 'reject'])->name('stock.adjustments.reject');
         Route::post('stock/{product}/move', [\App\Http\Controllers\Accounts\StockController::class, 'move'])->name('stock.move');
         Route::resource('stock', \App\Http\Controllers\Accounts\StockController::class)->only(['index', 'store', 'update'])->parameters(['stock' => 'product']);
         // A shop's books.

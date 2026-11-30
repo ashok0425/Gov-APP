@@ -14,9 +14,9 @@ class StockProduct extends Model
 
     use Audited, BelongsToOffice;
 
-    protected $fillable = ['name', 'sku', 'unit', 'quantity', 'min_stock'];
+    protected $fillable = ['name', 'sku', 'unit', 'quantity', 'damaged', 'min_stock'];
 
-    protected $casts = ['quantity' => 'float', 'min_stock' => 'float'];
+    protected $casts = ['quantity' => 'float', 'damaged' => 'float', 'min_stock' => 'float'];
 
     /** The sales and purchase items counted here. */
     public function items()
@@ -37,10 +37,11 @@ class StockProduct extends Model
         return $this->hasMany(StockMove::class)->orderByDesc('date')->orderByDesc('id');
     }
 
-    /** Re-adds the moves. */
+    /** Re-adds the moves: what can be sold, and apart from it what is damaged. */
     public function refreshQuantity()
     {
-        $this->quantity = round($this->moves()->sum('quantity'), 3);
+        $this->quantity = round($this->moves()->where('location', '!=', 'damaged')->sum('quantity'), 3);
+        $this->damaged = round($this->moves()->where('location', 'damaged')->sum('quantity'), 3);
         $this->save();
 
         return $this;

@@ -88,7 +88,7 @@ class StockAndPermissionsTest extends TestCase
 
         // The inventory screen shows the count and what it is worth at cost.
         $this->get(route('accounts.stock.index'))->assertOk()
-            ->assertSee('Rice bag')->assertSee('Stock value at cost');
+            ->assertSee('Rice bag')->assertSee('Estimated stock value');
     }
 
     public function test_stock_products_can_be_edited_and_adjustments_are_never_deleted(): void
@@ -154,13 +154,48 @@ class StockAndPermissionsTest extends TestCase
 
     public function test_every_part_of_the_books_has_view_add_edit_and_delete(): void
     {
-        foreach (['dues', 'labour', 'stock', 'minutes', 'customers', 'payees', 'items', 'advances', 'registers'] as $group) {
+        foreach (['dues', 'labour', 'minutes', 'customers', 'payees', 'items', 'advances', 'registers'] as $group) {
             $this->assertSame(['view', 'create', 'edit', 'delete'], Permissions::GROUPS[$group][2], $group);
         }
-        // Sales and purchases also have the owner's approval of corrections.
-        foreach (['income', 'expense'] as $group) {
+        // Sales and purchases also have the owner's approval of corrections, stock of adjustments.
+        foreach (['income', 'expense', 'stock'] as $group) {
             $this->assertSame(['view', 'create', 'edit', 'delete', 'approve'], Permissions::GROUPS[$group][2], $group);
         }
+    }
+
+    public function test_a_stock_adjustment_asked_by_staff_waits_for_approval(): void
+    {
+        foreach (Permissions::names() as $name) {
+            Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+        }
+        $this->post(route('accounts.stock.store'), ['name' => 'Cement', 'unit' => 'bag', 'opening' => 10]);
+        $cement = StockProduct::firstOrFail();
+        $admin = auth()->user();
+
+        $clerk = new User;
+        $clerk->forceFill(['name' => 'Clerk', 'email' => 'clerk@example.com', 'phone' => '9811111111', 'password' => bcrypt('x'), 'role' => 2, 'status' => 1, 'office_id' => $this->office->id])->save();
+        $clerk->givePermissionTo(['stock:view', 'stock:create']);
+        $this->flushSession();
+        $this->actingAs($clerk);
+        $this->post(route('accounts.stock.adjust'), ['product_id' => $cement->id, 'kind' => 'count', 'location' => 'saleable', 'actual' => 8, 'reason' => 'Two bags burst', 'date' => today()->toDateString()])
+            ->assertSessionHasNoErrors()->assertRedirect(route('accounts.stock.index', ['view' => 'adjustments']));
+        // Asked, not done.
+        $this->assertSame(10.0, $cement->fresh()->quantity);
+        $adjustment = \App\Models\StockAdjustment::withoutGlobalScopes()->firstOrFail();
+        $this->assertSame('pending', $adjustment->status);
+        $this->post(route('accounts.stock.adjustments.approve', $adjustment))->assertForbidden();
+
+        // The owner approves; the count stands at 8. A value correction posts the difference in worth.
+        $this->flushSession();
+        $this->actingAs($admin)->withSession(['office_id' => $this->office->id]);
+        $this->post(route('accounts.stock.adjustments.approve', $adjustment), ['note' => 'Seen'])->assertRedirect();
+        $this->assertSame(8.0, $cement->fresh()->quantity);
+        $this->assertSame('approved', $adjustment->fresh()->status);
+        $this->post(route('accounts.stock.adjust'), ['product_id' => $cement->id, 'kind' => 'value', 'location' => 'saleable', 'actual' => 50, 'reason' => 'Cost was missing', 'date' => today()->toDateString()])
+            ->assertSessionHasNoErrors();
+        $value = \App\Models\StockAdjustment::withoutGlobalScopes()->where('kind', 'value')->firstOrFail();
+        $this->assertEquals(400, $value->value_delta);
+        $this->get(route('accounts.stock.index', ['view' => 'adjustments']))->assertOk()->assertSee('Two bags burst')->assertSee('Cost was missing');
     }
 
     public function test_a_staff_login_with_only_the_new_permissions_can_use_them(): void

@@ -442,12 +442,22 @@ class ShopAccountingTest extends TestCase
     {
         [$product] = $this->product('Biscuit', 25, 30, 20);
 
+        // Counted 17 on the shelf: the owner may approve, so it applies at once.
         $this->post(route('accounts.stock.adjust'), [
-            'product_id' => $product->id, 'direction' => 'out', 'quantity' => 3, 'reason' => 'Damaged',
+            'product_id' => $product->id, 'kind' => 'count', 'location' => 'saleable', 'actual' => 17, 'reason' => 'Damaged',
             'note' => 'Wet', 'date' => today()->toDateString(),
         ])->assertSessionHasNoErrors();
         $this->assertSame(17.0, $product->fresh()->quantity);
-        $this->get(route('accounts.stock.index'))->assertOk()->assertSee('Damaged — Wet');
+        $this->get(route('accounts.stock.index'))->assertOk()->assertSee('ADJ-0001');
+        // The three wet packets kept apart as damaged stock.
+        $this->post(route('accounts.stock.adjust'), [
+            'product_id' => $product->id, 'kind' => 'count', 'location' => 'damaged', 'actual' => 3, 'reason' => 'Wet packets', 'date' => today()->toDateString(),
+        ])->assertSessionHasNoErrors();
+        $this->assertSame([17.0, 3.0], [$product->fresh()->quantity, $product->fresh()->damaged]);
+        // Nothing to change, nothing asked.
+        $this->post(route('accounts.stock.adjust'), [
+            'product_id' => $product->id, 'kind' => 'count', 'location' => 'saleable', 'actual' => 17, 'reason' => 'Same', 'date' => today()->toDateString(),
+        ])->assertSessionHasErrors('actual');
 
         // Renaming shows in the trail with what changed.
         $this->put(route('accounts.products.update', $product), [
