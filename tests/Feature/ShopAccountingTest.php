@@ -299,32 +299,74 @@ class ShopAccountingTest extends TestCase
         $sale = Invoice::where('type', 'income')->firstOrFail();
         $this->assertSame(16.0, $product->fresh()->quantity);
 
+        $saleLine = $sale->lines()->first();
+        $buyLine = $purchase->lines()->first();
+
         // Sales return: two back on the shelf, nothing paid back — off her balance.
         $this->post(route('accounts.returns.store'), [
-            'type' => 'sales', 'invoice_id' => $sale->id, 'account_item_id' => $sell->id,
-            'date' => today()->toDateString(), 'quantity' => 2, 'rate' => 45, 'restock' => 1, 'reason' => 'Torn',
+            'type' => 'sales', 'invoice_id' => $sale->id, 'date' => today()->toDateString(), 'lines' => [$saleLine->id => 2],
+            'reason' => 'Torn', 'handling' => 'balance', 'condition' => 'saleable',
         ])->assertSessionHasNoErrors();
         $this->assertSame(18.0, $product->fresh()->quantity);
         $this->assertSame(90.0, $customer->fresh()->balance);
 
-        // Not more than was sold.
+        // Not more than is still returnable on the bill.
         $this->post(route('accounts.returns.store'), [
-            'type' => 'sales', 'invoice_id' => $sale->id, 'account_item_id' => $sell->id,
-            'date' => today()->toDateString(), 'quantity' => 3, 'rate' => 45,
-        ])->assertSessionHasErrors('quantity');
-
-        // Purchase return: five go back to the supplier.
+            'type' => 'sales', 'invoice_id' => $sale->id, 'date' => today()->toDateString(), 'lines' => [$saleLine->id => 3],
+            'reason' => 'More', 'handling' => 'balance', 'condition' => 'saleable',
+        ])->assertSessionHasErrors('lines');
+        // Damaged goods come off the bill but not back on the shelf.
         $this->post(route('accounts.returns.store'), [
-            'type' => 'purchase', 'invoice_id' => $purchase->id, 'account_item_id' => $buy->id,
-            'date' => today()->toDateString(), 'quantity' => 5, 'rate' => 38,
+            'type' => 'sales', 'invoice_id' => $sale->id, 'date' => today()->toDateString(), 'lines' => [$saleLine->id => 1],
+            'reason' => 'Broken', 'handling' => 'balance', 'condition' => 'damaged',
         ])->assertSessionHasNoErrors();
+        $this->assertSame(18.0, $product->fresh()->quantity);
+        $this->assertSame(45.0, $customer->fresh()->balance);
+
+        // A refund needs the money to have changed hands, and a cheque its number.
+        $refund = ['type' => 'purchase', 'invoice_id' => $purchase->id, 'date' => today()->toDateString(), 'lines' => [$buyLine->id => 5],
+            'reason' => 'Expired', 'handling' => 'refund', 'condition' => 'saleable', 'refund_amount' => 100, 'refund_method' => 'cheque', 'refund_date' => today()->toDateString()];
+        $this->post(route('accounts.returns.store'), $refund)->assertSessionHasErrors('refund_amount');
+        $this->post(route('accounts.returns.store'), $refund + ['refund_reference' => 'CHQ-77'])->assertSessionHasErrors('refund_amount');
+
+        // Purchase return: five go back to the supplier, 100 of it paid back now.
+        $this->post(route('accounts.returns.store'), $refund + ['refund_reference' => 'CHQ-77', 'refund_confirmed' => 1])->assertSessionHasNoErrors();
         $this->assertSame(13.0, $product->fresh()->quantity);
-        $this->assertSame(760.0 - 190.0, $supplier->fresh()->balance);
+        $this->assertSame(760.0 - 190.0 + 100.0, $supplier->fresh()->balance);
+        $this->assertSame(1, ProductReturn::where('type', 'purchase')->distinct()->count('number'));
 
         // Deleting a return puts it all back.
         $this->delete(route('accounts.returns.destroy', ProductReturn::where('type', 'purchase')->first()));
         $this->assertSame(18.0, $product->fresh()->quantity);
-        $this->get(route('accounts.returns.index'))->assertOk()->assertSee('SR-001');
+        $this->get(route('accounts.returns.index'))->assertOk()->assertSee('SRN-0001')->assertSee('SRN-0002');
+    }
+
+    public function test_a_return_takes_back_its_share_of_the_bills_discount_and_tax(): void
+    {
+        [$product, $buy, $sell] = $this->product('Oil', 200, 250);
+        $this->purchase($buy, 10);
+        $this->post(route('accounts.invoices.store'), [
+            'type' => 'income', 'date' => today()->toDateString(), 'discount' => 50, 'tax_percent' => 13,
+            'lines' => [['account_item_id' => $sell->id, 'quantity' => 4, 'rate' => 250]],
+        ])->assertSessionHasNoErrors();
+        $sale = Invoice::where('type', 'income')->firstOrFail();
+
+        $this->post(route('accounts.returns.store'), [
+            'type' => 'sales', 'invoice_id' => $sale->id, 'date' => today()->toDateString(), 'lines' => [$sale->lines()->first()->id => 2],
+            'reason' => 'Leaking', 'handling' => 'balance', 'condition' => 'saleable',
+        ])->assertSessionHasNoErrors();
+
+        // Half the goods: half the discount and half the tax.
+        $return = ProductReturn::firstOrFail();
+        $this->assertEqualsWithDelta($sale->discount / 2, $return->discount_amount, 0.01);
+        $this->assertEqualsWithDelta($sale->tax_amount / 2, $return->tax_amount, 0.01);
+        $this->assertEqualsWithDelta($sale->total / 2, $return->amount, 0.01);
+        // A walk-in sale is paid back in full.
+        $this->assertEqualsWithDelta($return->amount, $return->refunded, 0.001);
+
+        $ledger = Office::within($this->office, fn () => new Ledger);
+        $tax = $ledger->balances()[$ledger->id('tax')]['closing'];
+        $this->assertEqualsWithDelta(-$sale->tax_amount / 2, $tax, 0.02);
     }
 
     public function test_the_ledger_balances_and_reports_add_up(): void

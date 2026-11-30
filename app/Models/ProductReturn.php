@@ -22,13 +22,31 @@ class ProductReturn extends Model
 
     public const TYPES = ['sales' => 'Sales return', 'purchase' => 'Purchase return'];
 
+    /** How the money is settled: off what they owe / we owe, kept as credit, or paid back now. */
+    public const HANDLING = [
+        'balance' => ['बाँकी हिसाबमा मिलाउने', 'Adjust outstanding balance'],
+        'credit' => ['अग्रिम / क्रेडिटमा राख्ने', 'Keep as advance / credit'],
+        'refund' => ['रकम फिर्ता', 'Refund'],
+    ];
+
+    /** The goods' condition: only usable goods go back on the shelf. */
+    public const CONDITIONS = [
+        'saleable' => ['सही / प्रयोगयोग्य', 'Good / usable'],
+        'damaged' => ['बिग्रेको / प्रयोग गर्न नमिल्ने', 'Damaged / unusable'],
+    ];
+
     protected $fillable = [
-        'type', 'number', 'invoice_id', 'party_id', 'account_item_id', 'date', 'description',
-        'quantity', 'rate', 'amount', 'refunded', 'refund_method', 'restock', 'reason', 'created_by',
+        'type', 'number', 'invoice_id', 'invoice_line_id', 'party_id', 'account_item_id', 'date', 'description', 'batch', 'expiry_date',
+        'quantity', 'rate', 'amount', 'discount_amount', 'tax_amount', 'refunded', 'refund_method', 'money_account_id', 'refund_date', 'refund_reference',
+        'restock', 'condition', 'handling', 'reason', 'details', 'created_by',
     ];
 
     protected $casts = [
         'date' => 'date',
+        'expiry_date' => 'date',
+        'refund_date' => 'date',
+        'discount_amount' => 'float',
+        'tax_amount' => 'float',
         'quantity' => 'float',
         'rate' => 'float',
         'amount' => 'float',
@@ -96,15 +114,31 @@ class ProductReturn extends Model
         return $this;
     }
 
+    public function line()
+    {
+        return $this->belongsTo(InvoiceLine::class, 'invoice_line_id');
+    }
+
+    /**
+     * The next return number: PRN-0001 for purchase returns, SRN-0001 for
+     * sales returns. One number for all the lines of one return.
+     */
     public static function nextNumber($type)
     {
-        $prefix = $type === 'purchase' ? 'PR-' : 'SR-';
-        $count = static::where('type', $type)->count() + 1;
+        $prefix = $type === 'purchase' ? 'PRN-' : 'SRN-';
+        $n = static::withTrashed()->where('number', 'like', $prefix.'%')->pluck('number')
+            ->map(fn ($number) => (int) substr($number, strlen($prefix)))->max() + 1;
 
         do {
-            $number = $prefix.str_pad($count++, 3, '0', STR_PAD_LEFT);
+            $number = $prefix.str_pad($n++, 4, '0', STR_PAD_LEFT);
         } while (static::withTrashed()->where('number', $number)->exists());
 
         return $number;
+    }
+
+    /** How much of a bill line has come back already. */
+    public static function returnedOn(InvoiceLine $line)
+    {
+        return (float) static::where('invoice_line_id', $line->id)->sum('quantity');
     }
 }

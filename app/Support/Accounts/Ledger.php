@@ -445,14 +445,18 @@ class Ledger
             $product = $return->item?->stock_product_id;
             $money = LedgerAccount::keyForMethod($return->refund_method);
 
+            // The bill's tax comes back with the goods.
+            $tax = (float) $return->tax_amount;
             if ($return->type === 'sales') {
-                $pair($return->date, 'sales_returns', 'receivable', $return->amount, $label, 'Returns');
+                $pair($return->date, 'sales_returns', 'receivable', $return->amount - $tax, $label, 'Returns');
+                $pair($return->date, 'tax', 'receivable', $tax, $label, 'Returns');
                 if ($product && $return->restock) {
                     $pair($return->date, 'inventory', 'cogs', round($return->quantity * ($costs[$product] ?? 0), 2), $label, 'Returns');
                 }
                 $pair($return->date, 'receivable', $money, $return->refunded, $label, 'Refunds paid');
             } else {
-                $pair($return->date, 'payable', $product ? 'inventory' : 'expense', $return->amount, $label, 'Returns');
+                $pair($return->date, 'payable', $product ? 'inventory' : 'expense', $return->amount - $tax, $label, 'Returns');
+                $pair($return->date, 'payable', 'tax', $tax, $label, 'Returns');
                 $pair($return->date, $money, 'payable', $return->refunded, $label, 'Refunds received');
             }
         }
