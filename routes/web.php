@@ -78,6 +78,8 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::post('items/quick', [\App\Http\Controllers\Accounts\ItemController::class, 'quick'])->name('items.quick');
         Route::resource('items', \App\Http\Controllers\Accounts\ItemController::class)->except(['show']);
         Route::get('parties/export', [\App\Http\Controllers\Accounts\PartyController::class, 'export'])->name('parties.export');
+        Route::post('parties/corrections/{correction}/approve', [\App\Http\Controllers\Accounts\PartyController::class, 'approveCorrection'])->name('parties.corrections.approve');
+        Route::post('parties/corrections/{correction}/reject', [\App\Http\Controllers\Accounts\PartyController::class, 'rejectCorrection'])->name('parties.corrections.reject');
         Route::resource('parties', \App\Http\Controllers\Accounts\PartyController::class);
         // The office registers of the Nepal Connect design: letters, documents & agreements, work plan, document writing.
         foreach (array_keys(\App\Models\OfficeRecord::MODULES) as $module) {

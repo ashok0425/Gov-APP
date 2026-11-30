@@ -90,7 +90,7 @@ class PurchasesTest extends TestCase
     {
         $this->postJson(route('accounts.parties.store'), ['type' => 'supplier', 'name' => 'Sita Traders', 'phone' => '9811111111', 'status' => '1'])
             ->assertCreated()
-            ->assertJson(['name' => 'Sita Traders', 'type' => 'supplier', 'label' => 'Sita Traders - 9811111111']);
+            ->assertJson(['name' => 'Sita Traders', 'type' => 'supplier', 'label' => 'Sita Traders (SUP-0001) - 9811111111']);
 
         $this->assertTrue(Party::where('name', 'Sita Traders')->firstOrFail()->status);
 

@@ -32,11 +32,13 @@ class Party extends Model
 
     protected $fillable = [
         'type', 'role', 'name', 'code', 'phone', 'email', 'address',
-        'tax_number', 'opening_balance', 'credit_limit', 'note', 'status',
+        'tax_number', 'opening_balance', 'opening_date', 'opening_due_date', 'credit_limit', 'note', 'status',
     ];
 
     protected $casts = [
         'opening_balance' => 'float',
+        'opening_date' => 'date',
+        'opening_due_date' => 'date',
         'credit_limit' => 'float',
         'status' => 'boolean',
     ];
@@ -64,6 +66,27 @@ class Party extends Model
     public function getRoleLabelAttribute()
     {
         return $this->role ? __(self::ROLES[$this->role] ?? ucfirst($this->role)) : null;
+    }
+
+    /** On a bill, a payment or a return, or carrying an opening balance: kept, not deleted. */
+    public function inUse()
+    {
+        return abs((float) $this->opening_balance) > 0.004
+            || $this->invoices()->exists()
+            || Payment::where('party_id', $this->id)->exists()
+            || ProductReturn::where('party_id', $this->id)->exists();
+    }
+
+    /** The next free ID: CUS-0001 for customers, SUP-0001 for suppliers. */
+    public static function nextCode($type)
+    {
+        $prefix = $type === 'supplier' ? 'SUP-' : 'CUS-';
+        $n = 1;
+        do {
+            $code = $prefix.str_pad($n++, 4, '0', STR_PAD_LEFT);
+        } while (static::withTrashed()->where('type', $type)->where('code', $code)->exists());
+
+        return $code;
     }
 
     /** The invoice type this party is billed on. */
