@@ -10,7 +10,7 @@
 
         <meta name="keywords" content="{{ cms('meta_keyword') }}" />
 
-        <link rel="shortcut icon" href="{{ cms('fevicon') ? getImage(cms('fevicon')) : asset('mobile/img/app-logo.png') }}" />
+        <link rel="shortcut icon" href="{{ cms('fevicon') ? getImage(cms('fevicon')) : asset('mobile/img/thumb-icon.png') }}" />
 
         <title>{{ cms('meta_title') }}</title>
 
@@ -31,6 +31,8 @@
         <link href="{{ asset('admin/css/mobile.css') }}?v=1" rel="stylesheet" />
         {{-- The Nepal Connect look for every admin screen. --}}
         <link href="{{ asset('admin/css/nc-skin.css') }}?v=2" rel="stylesheet" />
+        {{-- The reference's frame: dark drawer menu, top bar, copyright footer. --}}
+        <link href="{{ asset('admin/css/nc-shell.css') }}?v=4" rel="stylesheet" />
         {{-- Nepali (BS) date picker, @sajanm/nepali-date-picker; above Bootstrap modals --}}
         <link href="{{ asset('vendor/nepali-datepicker/nepali.datepicker.v5.0.6.min.css') }}" rel="stylesheet" />
         {{-- select2: every dropdown searchable (admin/js/searchable.js) --}}
@@ -173,6 +175,7 @@
                     <x-errormsg />
                     @yield('main-content')
                 </main>
+                <footer id="nc-copyright-footer" aria-label="Copyright"><span>&copy; {{ date('Y') }} Yald Moon Group Pvt.Ltd.</span><span>All Rights Reserved. | Nepal Connect</span></footer>
             </div>
         </div>
 
@@ -448,10 +451,25 @@
         if (backdrop) backdrop.addEventListener('click', close);
         if (sidebar) {
             sidebar.addEventListener('click', function (e) {
+                if (e.target.closest('#ncCloseMenu')) return close();
+                /* A group opens its entries and closes the others, as in the reference. */
+                var group = e.target.closest('.nc-group');
+                if (group) {
+                    var opening = group.getAttribute('aria-expanded') !== 'true';
+                    sidebar.querySelectorAll('.nc-group').forEach(function (g) {
+                        var on = g === group && opening;
+                        g.setAttribute('aria-expanded', on ? 'true' : 'false');
+                        document.getElementById(g.getAttribute('aria-controls')).hidden = !on;
+                    });
+                    return;
+                }
                 var link = e.target.closest('a[href]');
                 if (link && link.getAttribute('href') !== '#') close();
             });
         }
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') close();
+        });
 
         document.addEventListener('DOMContentLoaded', function () {
             document.querySelectorAll('main.content table').forEach(function (table) {

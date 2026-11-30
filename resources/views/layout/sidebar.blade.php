@@ -1,4 +1,14 @@
 @php
+    /*
+     * The menu of the Nepal Connect reference: a dark drawer with the app's
+     * name, then the groups — व्यापार व्यवस्थापन, दैनिक कारोबार, कार्यालय
+     * व्यवस्थापन, प्रतिवेदन (and, for those who have them, System and Website) —
+     * each a button with its name in both languages that opens its entries.
+     * One group is open at a time: the one holding this page.
+     */
+    $ne = str_starts_with(app()->getLocale(), 'ne');
+    $l = fn ($n, $e) => $ne ? $n : $e;
+
     // Which entry the page belongs to. The category create and edit screens
     // live under /categories whatever level they work on, so that highlight
     // follows the level rather than the URL.
@@ -32,208 +42,158 @@
     $itemsType = $acctItem instanceof \App\Models\AccountItem ? $acctItem->category?->type : request('type');
     $onItems = Request::is('accounts/items*', 'accounts/categories*');
 
+    $acctParty = request()->route('party');
+    $partyType = $acctParty instanceof \App\Models\Party ? $acctParty->type : request('type');
+    $onParties = Request::is('accounts/parties*');
+
     // The office whose books are open, and the parts of them it uses.
     $office = \App\Models\Office::current();
     $user = Auth::user();
     $uses = fn ($module) => (bool) $office?->hasModule($module);
     $sees = fn ($module, $group) => $uses($module) && $user->can("{$group}:view");
 
-    $brand = $office?->name ?? cms('meta_title');
+    // One entry: [lit, href, icon, ne, en], kept only when $show.
+    $groups = [];
+    $add = function ($group, $show, $on, $href, $icon, $neLabel, $enLabel) use (&$groups, $l) {
+        if ($show) {
+            $groups[$group]['items'][] = ['on' => (bool) $on, 'href' => $href, 'icon' => $icon, 'label' => $l($neLabel, $enLabel)];
+        }
+    };
+
+    if ($office) {
+        // व्यापार व्यवस्थापन / Business Operations
+        $add('business', $sees('pos', 'pos'), Request::is('accounts/pos*'), route('accounts.pos.index'), 'fas fa-cash-register', 'पीओएस', 'POS');
+        $add('business', $sees('income', 'income'), Request::is('accounts/sales*') || ($onInvoices && $acctType === 'income' && $acctKind !== 'other'), route('accounts.bills.sales'), 'fas fa-shopping-cart', 'बिक्री व्यवस्थापन', 'Sales Management');
+        $add('business', $sees('expense', 'expense'), Request::is('accounts/purchases*') || ($onInvoices && $acctType === 'expense' && $acctKind === 'purchase'), route('accounts.bills.purchases'), 'fas fa-shopping-bag', 'खरिद व्यवस्थापन', 'Purchase Management');
+        $add('business', $sees('returns', 'returns'), Request::is('accounts/returns*'), route('accounts.returns.index'), 'fas fa-undo-alt', 'खरिद / बिक्री फिर्ता', 'Purchase / Sales Returns');
+        $add('business', $sees('inventory', 'stock'), Request::is('accounts/stock*'), $sees('inventory', 'stock') ? route('accounts.stock.index') : '', 'fas fa-cube', 'स्टक व्यवस्थापन', 'Stock Management');
+        $add('business', $sees('inventory', 'stock'), Request::is('accounts/products*', 'accounts/units*'), $sees('inventory', 'stock') ? route('accounts.products.index') : '', 'fas fa-tag', 'सामान / वर्ग / एकाइ', 'Items / Categories / Units');
+        // Products make their own sales and purchase items: no items screens beside them.
+        $showItems = $sees('categories', 'items') && ! \App\Models\Office::usesProducts();
+        $add('business', $showItems && $uses('income'), $onItems && $itemsType !== 'expense', route('accounts.items.index', ['type' => 'income']), 'fas fa-tags', 'बिक्री सामान', 'Sales items');
+        $add('business', $showItems && $uses('expense'), $onItems && $itemsType === 'expense', route('accounts.items.index', ['type' => 'expense']), 'fas fa-boxes', 'खरिद सामान', 'Purchase items');
+        $add('business', $sees('customers', 'customers'), $onParties && $partyType !== 'supplier', route('accounts.parties.index', ['type' => 'customer']), 'fas fa-user-friends', 'ग्राहक व्यवस्थापन', 'Customer Management');
+        $add('business', $sees('payees', 'payees'), $onParties && $partyType === 'supplier', route('accounts.parties.index', ['type' => 'supplier']), 'fas fa-truck', 'आपूर्तिकर्ता व्यवस्थापन', 'Supplier Management');
+
+        // दैनिक कारोबार / Daily Transactions
+        $add('daily', $sees('other_income', 'income'), Request::is('accounts/income*') || ($onInvoices && $acctType === 'income' && $acctKind === 'other'), route('accounts.bills.income'), 'fas fa-wallet', 'आम्दानी', 'Income');
+        $add('daily', $sees('expense', 'expense'), Request::is('accounts/expenses*') || ($onInvoices && $acctType === 'expense' && $acctKind !== 'purchase'), route('accounts.bills.expenses'), 'fas fa-money-bill-wave', 'खर्चहरू', 'Expenses');
+        $add('daily', $sees('receivables', 'receivables') && $uses('income'), Request::is('accounts/receivables') && request('side') !== 'payable', route('accounts.receivables.index', ['side' => 'receivable']), 'fas fa-sign-in-alt', 'लिन बाँकी', 'Receivables');
+        $add('daily', $sees('receivables', 'receivables') && $uses('expense'), Request::is('accounts/receivables') && request('side') === 'payable', route('accounts.receivables.index', ['side' => 'payable']), 'fas fa-sign-out-alt', 'तिर्न बाँकी', 'Payables');
+        $add('daily', $sees('cash_bank', 'cash'), Request::is('accounts/cash*'), route('accounts.cash.index'), 'fas fa-university', 'नगद / बैंक', 'Cash / Bank');
+        $add('daily', $sees('vouchers', 'vouchers'), Request::is('accounts/vouchers*'), route('accounts.vouchers.index'), 'fas fa-file-invoice', 'भौचर', 'Vouchers');
+
+        // कार्यालय व्यवस्थापन / Office Management
+        foreach ([
+            'members' => ['members', 'fas fa-id-card', 'सदस्य व्यवस्थापन', 'Member Management'],
+            'member_dues' => ['dues', 'fas fa-hand-holding-usd', 'सदस्य शुल्क', 'Member Dues'],
+            'labour' => ['labour', 'fas fa-user-tie', 'कर्मचारी, हाजिरी / तलब', 'Staff, Attendance / Payroll'],
+            'minutes' => ['minutes', 'fas fa-book', 'बैठक / निर्णय', 'Meetings / Decisions'],
+            'letters' => ['letters', 'fas fa-envelope-open-text', 'दर्ता / चलानी', 'Correspondence'],
+            'agreements' => ['agreements', 'fas fa-file-signature', 'कागजात / सम्झौता', 'Documents / Agreements'],
+            'budgets' => ['budgets', 'fas fa-calculator', 'योजना तथा बजेट', 'Planning & Budget'],
+            'plans' => ['plans', 'fas fa-tasks', 'कार्ययोजना', 'Work Plan'],
+            'assets' => ['assets', 'fas fa-cubes', 'सम्पत्ति / जिन्सी', 'Assets / Inventory'],
+            'advances' => ['advances', 'fas fa-exchange-alt', 'पेश्की / धरौटी', 'Advances / Deposits'],
+            'registers' => ['registers', 'fas fa-clipboard-check', 'लेखापरीक्षण / बेरुजु', 'Audit / Observations'],
+            'funds' => ['funds', 'fas fa-percentage', 'कोष बाँडफाँट', 'Fund Split'],
+            'writing' => ['writing', 'fas fa-pen-nib', 'कागजात लेखन / प्रिन्ट', 'Document Writing / Print'],
+        ] as $module => [$path, $icon, $neLabel, $enLabel]) {
+            $add('office', $sees($module, $path), Request::is("accounts/{$path}*"), $sees($module, $path) ? route("accounts.{$path}.index") : '', $icon, $neLabel, $enLabel);
+        }
+
+        // प्रतिवेदन / Reports
+        $add('reports', $sees('reports', 'reports'), Request::is('accounts/reports*'), route('accounts.reports.hub'), 'fas fa-file-alt', 'प्रतिवेदन', 'Reports');
+        $add('reports', $sees('ledger', 'ledger'), Request::is('accounts/ledger*'), route('accounts.ledger.index'), 'fas fa-book-open', 'खाता विवरण', 'Ledger & Accounts');
+    }
+
+    // सेटिङ / System
+    $onBusinesses = Request::is('offices*', 'business-types*');
+    $add('system', $office && $user->can('settings:edit'), Request::is('accounts/settings*'), route('accounts.settings.edit'), 'fas fa-cog', 'संस्था सेटअप', 'Organization Setup');
+    $add('system', $office && $sees('audit', 'audit'), Request::is('accounts/audit*'), route('accounts.audit.index'), 'fas fa-history', 'परिवर्तन इतिहास', 'Audit Trail');
+    $add('system', $user->isSuperAdmin(), Request::is('backups*'), route('backups.index'), 'fas fa-database', 'डाटाबेस ब्याकअप', 'Database Backup');
+    $add('system', ! $user->office_id && $user->can('user:view'), Request::is('manage-access', 'manage-access/*'), route('access.index'), 'fas fa-users', 'कर्मचारी पहुँच', 'Employee');
+
+    // वेबसाइट / Website: the public site's menu tree, posts and pages.
+    $add('website', $user->can('organization:view'), Request::is('organizations', 'organizations/*'), route('organizations.index'), 'fas fa-building', __('Organization'), 'Organization');
+    $add('website', $user->can('category:view'), $menuLevel === 1, route('categories.index'), 'fas fa-sitemap', __('Category'), 'Category');
+    if ($user->can('subcategory:view')) {
+        $add('website', true, $menuLevel === 2, route('subcategories.index'), 'fas fa-stream', __('Subcategory'), 'Subcategory');
+        $add('website', true, $menuLevel === 3, route('childcategories.index'), 'fas fa-code-branch', __('Child Category'), 'Child Category');
+        $add('website', true, $menuLevel === 4, route('grandchildcategories.index'), 'fas fa-project-diagram', __('Grandchild Category'), 'Grandchild Category');
+    }
+    $add('website', $user->canany(['post:view', 'post:create', 'post:edit', 'post:delete']), Request::is('posts') || (Request::is('posts/*') && ! Request::is('posts/create')), route('blogs.index'), 'fas fa-photo-video', __('All Posts'), 'All Posts');
+    $add('website', $user->can('post:create'), Request::is('posts/create'), route('blogs.create'), 'fas fa-plus-circle', __('Add Post'), 'Add Post');
+    $add('website', $user->can('banners:view'), Request::is('banners', 'banners/*'), route('banners.index', ['type' => 1]), 'fas fa-images', __('Banners'), 'Banners');
+    $add('website', $user->can('attachment:view'), Request::is('attachments', 'attachments/*'), route('attachments.index'), 'fas fa-copy', __('Attachment'), 'Attachment');
+    $add('website', $user->can('notice:view'), Request::is('notices', 'notices/*'), route('notices.index'), 'fas fa-bell', __('Notification'), 'Notification');
+    $add('website', $user->can('page:view'), Request::is('pages', 'pages/*'), route('pages.index'), 'far fa-file-alt', __('Pages'), 'Pages');
+    $add('website', $user->can('cms:edit'), Request::is('cms', 'cms/*'), route('cms.edit', 1), 'fas fa-sliders-h', __('Site Settings'), 'Site Settings');
+
+    $titles = [
+        'business' => ['fas fa-store', 'व्यापार व्यवस्थापन', 'Business Operations'],
+        'daily' => ['fas fa-list-alt', 'दैनिक कारोबार', 'Daily Transactions'],
+        'office' => ['far fa-building', 'कार्यालय व्यवस्थापन', 'Office Management'],
+        'reports' => ['far fa-file-alt', 'प्रतिवेदन', 'Reports'],
+        'system' => ['fas fa-cog', 'सेटिङ', 'System'],
+        'website' => ['fas fa-globe', 'वेबसाइट', 'Website'],
+    ];
+    // The open group: the one holding this page, else the first.
+    $openGroup = $onBusinesses ? 'system'
+        : (collect($groups)->search(fn ($g) => collect($g['items'])->contains('on', true)) ?: array_key_first($groups));
+    $officeName = $office?->name;
 @endphp
 
-<nav id="sidebar" class="sidebar ledger-sidebar">
-    <div class="sidebar-content js-simplebar">
-        <a class="ledger-brand" href="{{ route('dashboard') }}">
-            <span class="ledger-brandmark">
-                @if (cms()->logo)
-                    <img src="{{ getImage(cms()->logo) }}" alt="">
-                @else
-                    {{ mb_strtoupper(mb_substr($brand ?: 'A', 0, 1)) }}
-                @endif
-            </span>
-            <span class="ledger-brandtext">
-                <strong>{{ $brand }}</strong>
-                <small>{{ __('Universal Business Ledger') }}</small>
-            </span>
-        </a>
+<nav id="sidebar" class="sidebar ledger-sidebar nc-drawer" aria-label="{{ $l('मुख्य मेनु', 'Main menu') }}">
+    <div class="sidebar-content">
+        <div class="nc-brand">
+            <a href="{{ route('dashboard') }}">
+                <img class="nc-logo" src="{{ asset('mobile/img/thumb-icon.png') }}" alt="Nepal Connect">
+                <span>
+                    <strong>{{ $l('नेपाल कनेक्ट', 'Nepal Connect') }}</strong>
+                    <small>{{ $officeName ?: $l('सबैलाई जोड्ने, एउटै डिजिटल प्लेटफर्म', 'One digital platform that connects all') }}</small>
+                </span>
+            </a>
+            <button type="button" class="nc-close" id="ncCloseMenu" aria-label="{{ $l('मेनु बन्द गर्नुहोस्', 'Close menu') }}">×</button>
+        </div>
 
-        <ul class="sidebar-nav">
-            @php ob_start(); @endphp
-            <li class="sidebar-header">{{ __('Main menu') }}</li>
-            @include('layout.nav-link', ['on' => Request::is('dashboard', 'accounts'), 'href' => route('dashboard'), 'icon' => 'fas fa-th-large', 'label' => __('Dashboard')])
+        <div class="nc-sections">
+            <a class="nc-navitem nc-home" href="{{ route('dashboard') }}" @if (Request::is('dashboard', 'accounts')) aria-current="page" @endif>
+                <i class="fas fa-th-large"></i><span>{{ $l('ड्यासबोर्ड', 'Dashboard') }}</span>
+            </a>
 
-            @if ($office)
-                @if ($sees('pos', 'pos'))
-                    @include('layout.nav-link', ['on' => Request::is('accounts/pos*'), 'href' => route('accounts.pos.index'), 'icon' => 'fas fa-cash-register', 'label' => __('POS / Sales bill')])
-                @endif
-                @if ($sees('income', 'income'))
-                    @include('layout.nav-link', ['on' => Request::is('accounts/sales*') || ($onInvoices && $acctType === 'income' && $acctKind !== 'other'), 'href' => route('accounts.bills.sales'), 'icon' => 'fas fa-arrow-up', 'label' => __('Sales')])
-                @endif
-                @if ($sees('expense', 'expense'))
-                    @include('layout.nav-link', ['on' => Request::is('accounts/purchases*') || ($onInvoices && $acctType === 'expense' && $acctKind === 'purchase'), 'href' => route('accounts.bills.purchases'), 'icon' => 'fas fa-arrow-down', 'label' => __('Purchases')])
-                @endif
-                @if ($sees('inventory', 'stock'))
-                    {{-- सामान / वर्ग / एकाइ: one page, three tabs. --}}
-                    @include('layout.nav-link', ['on' => Request::is('accounts/products*', 'accounts/units*'), 'href' => route('accounts.products.index'), 'icon' => 'fas fa-box', 'label' => __('Items / categories / units')])
-                    @include('layout.nav-link', ['on' => Request::is('accounts/stock*'), 'href' => route('accounts.stock.index'), 'icon' => 'fas fa-warehouse', 'label' => __('Inventory / Stock')])
-                @endif
-                @php
-                    $acctParty = request()->route('party');
-                    $partyType = $acctParty instanceof \App\Models\Party ? $acctParty->type : request('type');
-                    $onParties = Request::is('accounts/parties*');
-                @endphp
-                @if ($sees('customers', 'customers'))
-                    @include('layout.nav-link', ['on' => $onParties && $partyType !== 'supplier', 'href' => route('accounts.parties.index', ['type' => 'customer']), 'icon' => 'fas fa-user-friends', 'label' => \App\Models\Party::label('customer', true)])
-                @endif
-                @if ($sees('payees', 'payees'))
-                    @include('layout.nav-link', ['on' => $onParties && $partyType === 'supplier', 'href' => route('accounts.parties.index', ['type' => 'supplier']), 'icon' => 'fas fa-truck', 'label' => \App\Models\Party::label('supplier', true)])
-                @endif
-                @if ($sees('returns', 'returns'))
-                    @include('layout.nav-link', ['on' => Request::is('accounts/returns*'), 'href' => route('accounts.returns.index'), 'icon' => 'fas fa-undo-alt', 'label' => __('Returns')])
-                @endif
-
-                <li class="sidebar-header">{{ __('Accounting') }}</li>
-                @if ($sees('other_income', 'income'))
-                    @include('layout.nav-link', ['on' => Request::is('accounts/income*') || ($onInvoices && $acctType === 'income' && $acctKind === 'other'), 'href' => route('accounts.bills.income'), 'icon' => 'fas fa-plus', 'label' => __('Income')])
-                @endif
-                @if ($sees('expense', 'expense'))
-                    @include('layout.nav-link', ['on' => Request::is('accounts/expenses*') || ($onInvoices && $acctType === 'expense' && $acctKind !== 'purchase'), 'href' => route('accounts.bills.expenses'), 'icon' => 'fas fa-minus', 'label' => __('Expenses')])
-                @endif
-                @if ($sees('vouchers', 'vouchers'))
-                    @include('layout.nav-link', ['on' => Request::is('accounts/vouchers*'), 'href' => route('accounts.vouchers.index'), 'icon' => 'fas fa-file-invoice', 'label' => __('Vouchers')])
-                @endif
-                @if ($sees('ledger', 'ledger'))
-                    @include('layout.nav-link', ['on' => Request::is('accounts/ledger*'), 'href' => route('accounts.ledger.index'), 'icon' => 'fas fa-book-open', 'label' => __('Ledger & accounts')])
-                @endif
-                @if ($sees('cash_bank', 'cash'))
-                    @include('layout.nav-link', ['on' => Request::is('accounts/cash*'), 'href' => route('accounts.cash.index'), 'icon' => 'fas fa-university', 'label' => __('Cash & bank')])
-                @endif
-                @if ($sees('receivables', 'receivables'))
-                    @if ($uses('income'))
-                        @include('layout.nav-link', ['on' => Request::is('accounts/receivables') && request('side') !== 'payable', 'href' => route('accounts.receivables.index', ['side' => 'receivable']), 'icon' => 'fas fa-hand-holding-usd', 'label' => __('Receivables')])
+            @foreach ($titles as $key => [$icon, $neTitle, $enTitle])
+                @continue(empty($groups[$key]['items']) && ! ($key === 'system' && $user->isSuperAdmin()))
+                @php $open = $openGroup === $key; @endphp
+                <button type="button" class="nc-group" aria-expanded="{{ $open ? 'true' : 'false' }}" aria-controls="ncTabs-{{ $key }}">
+                    <span class="ic"><i class="{{ $icon }}"></i></span>
+                    <span class="tx"><span>{{ $ne ? $neTitle : $enTitle }}</span><small>{{ $ne ? $enTitle : $neTitle }}</small></span>
+                    <span class="chevron">›</span>
+                </button>
+                <nav class="nc-tabs" id="ncTabs-{{ $key }}" @unless ($open) hidden @endunless>
+                    @if ($key === 'system' && $user->isSuperAdmin())
+                        {{-- Businesses by type: Shop, Government... each opens its list. --}}
+                        @php
+                            $menuTypes = \App\Models\BusinessType::withCount('offices')->ordered()->get();
+                            $menuType = (string) request('type', '');
+                            $onList = Request::is('offices');
+                        @endphp
+                        @foreach ($menuTypes as $menuItem)
+                            <a class="nc-navitem" href="{{ route('offices.index', ['type' => $menuItem->id]) }}" @if ($onList && $menuType === (string) $menuItem->id) aria-current="page" @endif>
+                                <i class="{{ $menuItem->iconClass() }}"></i><span>{{ $menuItem->name }}</span><em class="nc-count">{{ $menuItem->offices_count }}</em>
+                            </a>
+                        @endforeach
+                        <a class="nc-navitem" href="{{ route('business-types.index') }}" @if (Request::is('business-types*')) aria-current="page" @endif>
+                            <i class="fas fa-layer-group"></i><span>{{ $l('व्यवसायका प्रकार', 'Business Types') }}</span>
+                        </a>
                     @endif
-                    @if ($uses('expense'))
-                        @include('layout.nav-link', ['on' => Request::is('accounts/receivables') && request('side') === 'payable', 'href' => route('accounts.receivables.index', ['side' => 'payable']), 'icon' => 'fas fa-file-invoice-dollar', 'label' => __('Payables')])
-                    @endif
-                @endif
-                @if ($sees('reports', 'reports'))
-                    @include('layout.nav-link', ['on' => Request::is('accounts/reports*'), 'href' => route('accounts.reports.hub'), 'icon' => 'fas fa-chart-bar', 'label' => __('Reports')])
-                @endif
-
-                {{-- The office registers kept beside the books. --}}
-                @php
-                    $registers = collect([
-                        'members' => ['members', 'fas fa-id-card', 'Members'],
-                        'member_dues' => ['dues', 'fas fa-hand-holding-usd', 'Member dues'],
-                        'labour' => ['labour', 'fas fa-user-tie', 'Staff & salary'],
-                        'advances' => ['advances', 'fas fa-exchange-alt', 'Advances & deposits'],
-                        'registers' => ['registers', 'fas fa-clipboard-check', 'Audit / irregularities'],
-                        'assets' => ['assets', 'fas fa-boxes', 'Assets & supplies'],
-                        'funds' => ['funds', 'fas fa-percentage', 'Fund split'],
-                        'minutes' => ['minutes', 'fas fa-book', 'Minute book'],
-                        'letters' => ['letters', 'fas fa-envelope-open-text', 'Letters register'],
-                        'agreements' => ['agreements', 'fas fa-file-signature', 'Documents & agreements'],
-                        'budgets' => ['budgets', 'fas fa-coins', 'Annual budget'],
-                        'plans' => ['plans', 'fas fa-tasks', 'Work plan'],
-                        'writing' => ['writing', 'fas fa-pen-nib', 'Document writing / print'],
-                    ])->filter(fn ($entry, $module) => $sees($module, $entry[0]));
-                    // Products make their own sales and purchase items: no items screens beside them.
-                    $showItems = $sees('categories', 'items') && ! \App\Models\Office::usesProducts();
-                @endphp
-                @if ($registers->isNotEmpty() || $showItems)
-                    <li class="sidebar-header">{{ __('Office registers') }}</li>
-                    @if ($showItems && $uses('income'))
-                        @include('layout.nav-link', ['on' => $onItems && $itemsType !== 'expense', 'href' => route('accounts.items.index', ['type' => 'income']), 'icon' => 'fas fa-tags', 'label' => __('Sales items')])
-                    @endif
-                    @if ($showItems && $uses('expense'))
-                        @include('layout.nav-link', ['on' => $onItems && $itemsType === 'expense', 'href' => route('accounts.items.index', ['type' => 'expense']), 'icon' => 'fas fa-boxes', 'label' => __('Purchase items')])
-                    @endif
-                    @foreach ($registers as $module => [$path, $icon, $label])
-                        @include('layout.nav-link', ['on' => Request::is("accounts/{$path}*"), 'href' => route("accounts.{$path}.index"), 'icon' => $icon, 'label' => __($label)])
+                    @foreach ($groups[$key]['items'] ?? [] as $item)
+                        <a class="nc-navitem" href="{{ $item['href'] }}" @if ($item['on']) aria-current="page" @endif>
+                            <i class="{{ $item['icon'] }}"></i><span>{{ $item['label'] }}</span>
+                        </a>
                     @endforeach
-                @endif
-            @endif
-
-            <li class="sidebar-header">{{ __('System') }}</li>
-            @if ($user->isSuperAdmin())
-                {{-- Businesses by type: Shop, Government... each opens its list. --}}
-                @php
-                    $menuTypes = \App\Models\BusinessType::withCount('offices')->ordered()->get();
-                    $menuType = (string) request('type', '');
-                    $onBusinesses = Request::is('offices*', 'business-types*');
-                    $onList = Request::is('offices');
-                @endphp
-                <li class="sidebar-item">
-                    <details class="ledger-group" @if ($onBusinesses) open @endif>
-                        <summary class="sidebar-link {{ $onBusinesses ? 'active text-light' : '' }}">
-                            <i class="fas fa-building"></i><span>{{ __('Businesses') }}</span><i class="fas fa-chevron-down ledger-caret"></i>
-                        </summary>
-                        <ul class="ledger-sub">
-                            @foreach ($menuTypes as $menuItem)
-                                <li><a class="sidebar-link {{ $onList && $menuType === (string) $menuItem->id ? 'active text-light' : '' }}" href="{{ route('offices.index', ['type' => $menuItem->id]) }}">
-                                    <i class="{{ $menuItem->iconClass() }}"></i><span>{{ $menuItem->name }}</span><em class="ledger-count">{{ $menuItem->offices_count }}</em>
-                                </a></li>
-                            @endforeach
-                            <li><a class="sidebar-link {{ Request::is('business-types*') ? 'active text-light' : '' }}" href="{{ route('business-types.index') }}">
-                                <i class="fas fa-layer-group"></i><span>{{ __('Business types') }}</span>
-                            </a></li>
-                        </ul>
-                    </details>
-                </li>
-            @endif
-            @if ($office && $user->can('settings:edit'))
-                @include('layout.nav-link', ['on' => Request::is('accounts/settings*'), 'href' => route('accounts.settings.edit'), 'icon' => 'fas fa-cog', 'label' => __('Organization setup')])
-            @endif
-            @if ($office && $sees('audit', 'audit'))
-                @include('layout.nav-link', ['on' => Request::is('accounts/audit*'), 'href' => route('accounts.audit.index'), 'icon' => 'fas fa-history', 'label' => __('Audit trail')])
-            @endif
-            @if ($user->isSuperAdmin())
-                @include('layout.nav-link', ['on' => Request::is('backups*'), 'href' => route('backups.index'), 'icon' => 'fas fa-database', 'label' => __('Database backup')])
-            @endif
-            @if (! $user->office_id && $user->can('user:view'))
-                @include('layout.nav-link', ['on' => Request::is('manage-access', 'manage-access/*'), 'href' => route('access.index'), 'icon' => 'fas fa-users', 'label' => __('Employee')])
-            @endif
-
-            {{-- The public site: its menu tree, posts and pages. --}}
-            @canany(['organization:view', 'category:view', 'subcategory:view', 'post:view', 'post:create', 'banners:view', 'attachment:view', 'notice:view', 'page:view', 'cms:edit'])
-                <li class="sidebar-header">{{ __('Website') }}</li>
-                @can('organization:view')
-                    @include('layout.nav-link', ['on' => Request::is('organizations', 'organizations/*'), 'href' => route('organizations.index'), 'icon' => 'fas fa-building', 'label' => __('Organization')])
-                @endcan
-                @can('category:view')
-                    @include('layout.nav-link', ['on' => $menuLevel === 1, 'href' => route('categories.index'), 'icon' => 'fas fa-sitemap', 'label' => __('Category')])
-                @endcan
-                @can('subcategory:view')
-                    @include('layout.nav-link', ['on' => $menuLevel === 2, 'href' => route('subcategories.index'), 'icon' => 'fas fa-stream', 'label' => __('Subcategory')])
-                    @include('layout.nav-link', ['on' => $menuLevel === 3, 'href' => route('childcategories.index'), 'icon' => 'fas fa-code-branch', 'label' => __('Child Category')])
-                    @include('layout.nav-link', ['on' => $menuLevel === 4, 'href' => route('grandchildcategories.index'), 'icon' => 'fas fa-project-diagram', 'label' => __('Grandchild Category')])
-                @endcan
-                @canany(['post:view', 'post:create', 'post:edit', 'post:delete'])
-                    @include('layout.nav-link', ['on' => Request::is('posts') || (Request::is('posts/*') && ! Request::is('posts/create')), 'href' => route('blogs.index'), 'icon' => 'fas fa-photo-video', 'label' => __('All Posts')])
-                @endcanany
-                @can('post:create')
-                    @include('layout.nav-link', ['on' => Request::is('posts/create'), 'href' => route('blogs.create'), 'icon' => 'fas fa-plus-circle', 'label' => __('Add Post')])
-                @endcan
-                @can('banners:view')
-                    @include('layout.nav-link', ['on' => Request::is('banners', 'banners/*'), 'href' => route('banners.index', ['type' => 1]), 'icon' => 'fas fa-images', 'label' => __('Banners')])
-                @endcan
-                @can('attachment:view')
-                    @include('layout.nav-link', ['on' => Request::is('attachments', 'attachments/*'), 'href' => route('attachments.index'), 'icon' => 'fas fa-copy', 'label' => __('Attachment')])
-                @endcan
-                @can('notice:view')
-                    @include('layout.nav-link', ['on' => Request::is('notices', 'notices/*'), 'href' => route('notices.index'), 'icon' => 'fas fa-bell', 'label' => __('Notification')])
-                @endcan
-                @can('page:view')
-                    @include('layout.nav-link', ['on' => Request::is('pages', 'pages/*'), 'href' => route('pages.index'), 'icon' => 'far fa-file-alt', 'label' => __('Pages')])
-                @endcan
-                @can('cms:edit')
-                    @include('layout.nav-link', ['on' => Request::is('cms', 'cms/*'), 'href' => route('cms.edit', 1), 'icon' => 'fas fa-sliders-h', 'label' => __('Site Settings')])
-                @endcan
-            @endcanany
-            @php
-                // A section with nothing this login may open shows no heading.
-                echo preg_replace('#<li class="sidebar-header">[^<]*</li>\s*(?=<li class="sidebar-header"|$)#', '', trim(ob_get_clean()));
-            @endphp
-        </ul>
+                </nav>
+            @endforeach
+        </div>
     </div>
 </nav>

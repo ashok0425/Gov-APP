@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Nepal Connect | Login</title>
-    <link rel="shortcut icon" href="{{ cms('fevicon') ? getImage(cms('fevicon')) : asset('mobile/img/app-logo.png') }}" />
+    <link rel="shortcut icon" href="{{ cms('fevicon') ? getImage(cms('fevicon')) : asset('mobile/img/thumb-icon.png') }}" />
     <style>
         @foreach ([400 => 'Regular', 600 => 'SemiBold', 700 => 'Bold', 800 => 'ExtraBold', 900 => 'Black'] as $weight => $file)
         @font-face{font-family:'Noto Sans Devanagari';font-style:normal;font-weight:{{ $weight }};font-display:swap;src:url({{ asset('admin/fonts/NotoSansDevanagari-'.$file.'.ttf') }}) format('truetype')}

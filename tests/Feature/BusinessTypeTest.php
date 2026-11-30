@@ -65,7 +65,7 @@ class BusinessTypeTest extends TestCase
             ->assertSee('Add Shop')->assertSee(route('offices.create', ['type' => $shop->id]), false);
 
         // Both types in the sidebar dropdown, with links to their lists.
-        $page->assertSee('ledger-group', false)->assertSee('Government')
+        $page->assertSee('ncTabs-system', false)->assertSee('Government')
             ->assertSee(route('offices.index', ['type' => $gov->id]), false)
             ->assertSee(route('business-types.index'), false);
     }

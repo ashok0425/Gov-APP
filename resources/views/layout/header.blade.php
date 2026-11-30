@@ -1,7 +1,9 @@
-<nav class="navbar navbar-expand navbar-light navbar-bg">
-    <a class="sidebar-toggle d-flex">
+<nav class="navbar navbar-expand navbar-light navbar-bg nc-topbar">
+    {{-- The reference's top bar: the menu button and the app's name. --}}
+    <button type="button" class="sidebar-toggle nc-menu-btn" aria-label="{{ __('Menu') }}" aria-controls="sidebar">
         <i class="hamburger align-self-center"></i>
-    </a>
+    </button>
+    <a class="nc-topbrand" href="{{ route('dashboard') }}"><img src="{{ asset('mobile/img/thumb-icon.png') }}" alt=""><span>{{ str_starts_with(app()->getLocale(), 'ne') ? 'नेपाल कनेक्ट' : 'Nepal Connect' }}</span></a>
 
   <div class="navbar-collapse collapse">
     {{-- The super admin inside an office's books: a way back to the admin side. --}}
@@ -31,23 +33,13 @@
     @endif
     <ul class="navbar-nav navbar-align">
 
-      {{-- Language: the session remembers it, SetLocale applies it. --}}
-      <li class="nav-item dropdown">
-                <a class="nav-link dropdown-toggle lang-toggle" href="#" data-toggle="dropdown" title="{{ __('Language') }}">
-                    <i class="fas fa-language"></i>
-                    <span class="text-dark d-none d-sm-inline">{{ config('app.admin_locales')[app()->getLocale()] ?? strtoupper(app()->getLocale()) }}</span>
-                </a>
-                <div class="dropdown-menu dropdown-menu-right">
-                    @foreach (config('app.admin_locales') as $code => $name)
-                        <a class="dropdown-item d-flex justify-content-between align-items-center {{ app()->getLocale() === $code ? 'active' : '' }}"
-                           href="{{ route('locale.switch', $code) }}">
-                            {{ $name }}
-                            @if (app()->getLocale() === $code)
-                                <i class="fas fa-check ml-3"></i>
-                            @endif
-                        </a>
-                    @endforeach
-                </div>
+      {{-- Language: the session remembers it, SetLocale applies it. A plain select, as in the reference. --}}
+      <li class="nav-item d-flex align-items-center">
+        <select class="nc-lang" aria-label="{{ __('Language') }}" data-no-search onchange="location.href = this.value">
+          @foreach (config('app.admin_locales') as $code => $name)
+            <option value="{{ route('locale.switch', $code) }}" @selected(app()->getLocale() === $code)>{{ $name }}</option>
+          @endforeach
+        </select>
       </li>
 
       <li class="nav-item dropdown">

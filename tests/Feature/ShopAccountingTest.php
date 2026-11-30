@@ -80,7 +80,7 @@ class ShopAccountingTest extends TestCase
         return Invoice::where('kind', 'purchase')->latest('id')->firstOrFail();
     }
 
-    public function test_every_new_screen_opens_and_the_sidebar_is_flat(): void
+    public function test_every_new_screen_opens_and_the_sidebar_has_the_reference_groups(): void
     {
         [$product, $buy] = $this->product();
         $this->purchase($buy, 10);
@@ -100,10 +100,10 @@ class ShopAccountingTest extends TestCase
             $this->get($url)->assertOk();
         }
 
-        // Section labels like the demo, and no dropdown groups.
+        // The groups of the Nepal Connect menu.
         $this->get(route('dashboard'))->assertOk()
-            ->assertSee('Business dashboard')->assertSee('Main menu')->assertSee('Accounting')->assertSee('System')
-            ->assertSee('POS / Sales bill')->assertDontSee('nav-group-toggle', false);
+            ->assertSee('Business dashboard')->assertSee('Business Operations')->assertSee('Daily Transactions')->assertSee('System')
+            ->assertSee('Purchase Management')->assertSee('nc-copyright-footer', false);
 
         // The old accounts address leads to the one dashboard.
         $this->get(route('accounts.dashboard'))->assertRedirect(route('dashboard'));
@@ -498,14 +498,14 @@ class ShopAccountingTest extends TestCase
 
         // Nothing to open: no empty headings either.
         $this->actingAs($writer->fresh())->get(route('dashboard'))->assertOk()
-            ->assertDontSee('<li class="sidebar-header">Accounting</li>', false)
-            ->assertDontSee('<li class="sidebar-header">System</li>', false)
+            ->assertDontSee('aria-controls="ncTabs-daily"', false)
+            ->assertDontSee('aria-controls="ncTabs-system"', false)
             ->assertDontSee('All Posts');
 
         $this->office->update(['modules' => ['income', 'expense', 'posts']]);
         $this->assertTrue($writer->fresh()->can('post:view'));
         $this->actingAs($writer->fresh())->get(route('dashboard'))->assertOk()
-            ->assertSee('<li class="sidebar-header">Website</li>', false)->assertSee('All Posts');
+            ->assertSee('aria-controls="ncTabs-website"', false)->assertSee('All Posts');
     }
 
     public function test_deletes_are_soft_and_drop_out_of_the_books(): void

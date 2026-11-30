@@ -243,7 +243,7 @@ class StockAndPermissionsTest extends TestCase
 
         // With products on, Inventory has its own menu entry.
         $this->office->update(['modules' => null]);
-        $this->assertMatchesRegularExpression('/sidebar-link[^>]*href="[^"]*accounts\/stock"/', $this->get(route('accounts.products.index'))->getContent());
+        $this->assertMatchesRegularExpression('/nc-navitem[^>]*href="[^"]*accounts\/stock"/', $this->get(route('accounts.products.index'))->getContent());
     }
 
     public function test_stock_comes_with_the_items_not_as_a_module_of_its_own(): void
