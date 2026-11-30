@@ -172,6 +172,9 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::get('cash', [\App\Http\Controllers\Accounts\CashController::class, 'index'])->name('cash.index');
         Route::post('cash/transfer', [\App\Http\Controllers\Accounts\CashController::class, 'transfer'])->name('cash.transfer');
         Route::get('receivables', [\App\Http\Controllers\Accounts\ReceivableController::class, 'index'])->name('receivables.index');
+        Route::post('receivables', [\App\Http\Controllers\Accounts\ReceivableController::class, 'store'])->name('receivables.store');
+        Route::post('receivables/payments/{payment}/reverse', [\App\Http\Controllers\Accounts\ReceivableController::class, 'reverse'])->name('receivables.reverse');
+        Route::delete('receivables/drafts/{draft}', [\App\Http\Controllers\Accounts\ReceivableController::class, 'destroyDraft'])->name('receivables.drafts.destroy');
         Route::get('reports/center', [\App\Http\Controllers\Accounts\ReportController::class, 'hub'])->name('reports.hub');
         Route::get('reports/profit-loss', [\App\Http\Controllers\Accounts\ReportController::class, 'profitLoss'])->name('reports.profit-loss');
         Route::get('reports/balance-sheet', [\App\Http\Controllers\Accounts\ReportController::class, 'balanceSheet'])->name('reports.balance-sheet');

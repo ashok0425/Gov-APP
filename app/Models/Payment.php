@@ -21,17 +21,23 @@ class Payment extends Model
     public const METHODS = ['cash', 'bank', 'cheque', 'online', 'other'];
 
     protected $fillable = [
-        'type', 'invoice_id', 'party_id', 'date', 'amount', 'method', 'money_account_id', 'reference', 'note', 'created_by',
+        'type', 'number', 'invoice_id', 'party_id', 'date', 'amount', 'method', 'money_account_id', 'reference', 'note',
+        'attachment', 'attachment_name', 'reversed_at', 'reversal_reason', 'reversed_by', 'created_by',
     ];
 
     protected $casts = [
         'date' => 'date',
         'amount' => 'float',
+        'reversed_at' => 'datetime',
     ];
 
     protected static function booted()
     {
-        static::creating(fn ($payment) => $payment->office_id ??= $payment->invoice?->office_id ?? $payment->party?->office_id);
+        static::creating(function ($payment) {
+            $payment->office_id ??= $payment->invoice?->office_id ?? $payment->party?->office_id;
+            // Each collection and payment numbered: RCV-00001, PAY-00001.
+            $payment->number ??= static::nextNumber($payment->type, $payment->office_id);
+        });
 
         // How it was spread over lines is worked out, not kept: it goes when the payment does.
         static::deleted(fn ($payment) => $payment->allocations()->delete());
@@ -62,6 +68,20 @@ class Payment extends Model
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public static function nextNumber($type, $officeId = null)
+    {
+        $prefix = $type === 'expense' ? 'PAY-' : 'RCV-';
+        $n = static::withoutGlobalScopes()->where('office_id', $officeId ?? Office::currentId())->where('number', 'like', $prefix.'%')->pluck('number')
+            ->map(fn ($number) => (int) substr($number, strlen($prefix)))->max() + 1;
+
+        return $prefix.str_pad($n, 5, '0', STR_PAD_LEFT);
+    }
+
+    public function reverser()
+    {
+        return $this->belongsTo(User::class, 'reversed_by');
     }
 
     public function scopeOfType($query, $type)
