@@ -45,6 +45,7 @@
 .count-figures div{background:#faf4f6;border-radius:8px;padding:8px 10px}
 .count-figures small{display:block;color:#7d6972}
 .count-figures .diff{grid-column:1/-1;font-weight:700}
+#countHistoryTitle{font-size:15px;color:#4b1d29;margin:18px 0 8px}
 .count-figures .diff.ok{color:#287650}.count-figures .diff.off{color:#962938}
 @media(max-width:760px){.cash-folds,.cash-summary .sum-grid,.count-figures{grid-template-columns:1fr}}
 </style>
@@ -228,7 +229,7 @@ let showBS = false;
 function paintTop() {
     const en = lang === 'en', bd = showBS ? bsOf(today()) : '', parts = new Intl.DateTimeFormat(en ? 'en-US' : 'ne-NP', {timeZone: 'Asia/Kathmandu', year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'}).formatToParts(new Date()), get = k => parts.find(x => x.type === k)?.value || '';
     $('pageTitle').textContent = t('नगद / बैंक', 'Cash & Bank');
-    $('pageHint').textContent = t('नगद, बैंक र QR को मौज्दात, आज आएको-गएको, खाताबीच रकम सार्ने र बैंक मिलान।', 'Cash, bank and QR balances, today\'s money in and out, transfers and bank reconciliation.');
+    $('pageHint').textContent = t('नगद र बैंकको मौज्दात, कारोबार तथा स्थानान्तरण एउटै ठाउँमा', 'Cash and bank balances, transactions and transfers in one place');
     $('todayChip').textContent = (en ? 'Today · ' : 'आज · ') + (bd || (get('year') + ' – ' + get('month') + ' – ' + get('day'))) + ' · ' + get('weekday');
     $('todayCalendar').textContent = bd ? (en ? 'BS' : 'वि.सं.') : (en ? 'AD' : 'ई.सं.');
     $('language').value = lang;
