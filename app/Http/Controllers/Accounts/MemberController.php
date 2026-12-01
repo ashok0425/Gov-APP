@@ -43,7 +43,7 @@ class MemberController extends Controller
             'card' => MemberCard::current()->design(),
             'can' => [
                 'create' => $user->can('members:create'), 'edit' => $user->can('members:edit'),
-                'delete' => $user->can('members:delete'), 'settings' => $user->can('members:settings'),
+                'delete' => $user->can('members:delete'), 'settings' => $user->isSuperAdmin() && $user->can('members:settings'),
             ],
         ]);
     }
@@ -77,6 +77,8 @@ class MemberController extends Controller
     public function card(Request $request)
     {
         $this->allow('settings');
+        // The ID card design is the super admin's, as the business and bill settings.
+        abort_unless(Auth::user()->isSuperAdmin(), 403);
         $data = $request->validate([
             'settings' => 'required|json|max:20000',
             'background' => 'nullable|image|max:4096',

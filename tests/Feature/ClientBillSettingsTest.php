@@ -45,5 +45,9 @@ class ClientBillSettingsTest extends TestCase
         $this->actingAs($admin)->get(route('accounts.settings.edit'))->assertForbidden();
         $this->get(route('dashboard'))->assertDontSee(route('accounts.settings.edit').'"', false)->assertSee(route('accounts.taxes.index'));
         $this->put(route('accounts.settings.update'), ['tab' => 'invoice', 'number_padding' => 3, 'income_prefix' => 'X-'])->assertForbidden();
+
+        // So is the members' ID card design.
+        $this->get(route('accounts.members.index'))->assertOk()->assertDontSee('id="superAdmin"', false);
+        $this->post(route('accounts.members.card'), ['settings' => '{}'])->assertForbidden();
     }
 }
