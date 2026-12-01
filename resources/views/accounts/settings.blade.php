@@ -22,6 +22,10 @@
             @csrf
             @method('PUT')
             <input type="hidden" name="tab" value="{{ $tab }}">
+            @unless ($canEdit)
+                <div class="alert alert-info py-2"><i class="fas fa-lock"></i> {{ __('The business and bill settings are set by the super admin. Ask them to change anything here.') }}</div>
+            @endunless
+            <fieldset @disabled(! $canEdit)>
 
             @if ($tab === 'business')
                 <h6 class="border-bottom pb-1 mb-3">{{ __('Business details') }}</h6>
@@ -145,11 +149,14 @@
                 <p class="text-muted small">{{ __('Business name, address, logo and tax come from the Business tab.') }}</p>
             @endif
 
+            </fieldset>
+            @if ($canEdit)
             <button type="submit" class="btn btn-primary">{{ __('Save') }}</button>
             {{-- Same form, posted to the preview page in a new tab; nothing is saved. --}}
             <button type="submit" formaction="{{ route('accounts.settings.preview') }}" formtarget="_blank" formnovalidate class="btn btn-secondary">
                 <i class="far fa-eye"></i> {{ __('Preview invoice') }}
             </button>
+            @endif
         </form>
     </div>
 </div>

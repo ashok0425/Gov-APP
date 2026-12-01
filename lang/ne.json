@@ -1466,5 +1466,9 @@
     "Assets & supplies": "सम्पत्ति / जिन्सी",
     "Document writing / print": "कागजात लेखन / प्रिन्ट",
     "Employee logins": "कर्मचारी लगइन",
-    "Add client": "क्लाइन्ट थप्नुहोस्"
+    "Add client": "क्लाइन्ट थप्नुहोस्",
+    "Bill settings": "बिल सेटिङ",
+    "The name, address, phone and email above are printed on the bills.": "माथिको नाम, ठेगाना, फोन र इमेल बिलमा छापिन्छ।",
+    "The business and bill settings are set by the super admin. Ask them to change anything here.": "व्यवसाय र बिल सेटिङ सुपर एडमिनले मिलाउनुहुन्छ। केही परिवर्तन गर्नुपरे उहाँलाई भन्नुहोस्।",
+    "The business and bill settings are set by the super admin.": "व्यवसाय र बिल सेटिङ सुपर एडमिनले मिलाउनुहुन्छ।"
 }

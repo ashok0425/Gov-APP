@@ -16,7 +16,7 @@
         <a href="{{ $backUrl }}" class="btn btn-info btn-sm">{{ __('Back') }}</a>
     </div>
     <div class="card-body">
-        <form method="POST" action="{{ $office->exists ? route('offices.update', $office) : route('offices.store') }}">
+        <form method="POST" action="{{ $office->exists ? route('offices.update', $office) : route('offices.store') }}" enctype="multipart/form-data">
             @csrf
             @if ($office->exists) @method('PUT') @endif
 
@@ -57,6 +57,8 @@
             </div>
 
             @include('offices.module-tiles', ['modules' => $modules, 'legend' => __('What this business uses')])
+
+            @include('offices.bill-settings', ['settings' => $settings])
 
             @unless ($office->exists)
                 <fieldset class="border rounded p-3 mb-3">

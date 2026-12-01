@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Accounts\SettingController;
 use App\Http\Controllers\Concerns\PinsCategories;
 use App\Models\BusinessType;
 use App\Models\Category;
 use App\Models\Invoice;
+use App\Models\InvoiceSetting;
 use App\Models\Office;
 use App\Models\OfficeSubscription;
 use App\Models\Party;
@@ -167,7 +169,7 @@ class OfficeController extends Controller
 
         $office = new Office(['status' => true, 'business_type_id' => BusinessType::find($request->query('type'))?->id]);
 
-        return view('offices.form', ['office' => $office, 'types' => BusinessType::ordered()->get()]);
+        return view('offices.form', ['office' => $office, 'types' => BusinessType::ordered()->get(), 'settings' => new InvoiceSetting]);
     }
 
     public function store(Request $request)
@@ -175,6 +177,7 @@ class OfficeController extends Controller
         $this->allow();
 
         $data = $this->validated($request);
+        $bill = $request->validate(SettingController::rulesForClient());
         $admin = $request->validate([
             'admin_name' => 'required|string|max:255',
             'admin_email' => 'required|email|max:255|unique:users,email',
@@ -187,7 +190,7 @@ class OfficeController extends Controller
             'sub_amount' => 'nullable|numeric|min:0',
         ]);
 
-        $office = DB::transaction(function () use ($data, $admin, $sub) {
+        $office = DB::transaction(function () use ($data, $admin, $sub, $bill, $request) {
             $office = Office::create($data);
 
             if (filled($sub['sub_months'] ?? null)) {
@@ -216,6 +219,8 @@ class OfficeController extends Controller
 
             $user->syncPermissions(Permission::whereIn('name', self::adminPermissions($office))->get());
 
+            $this->saveBillSettings($office, $bill, $request);
+
             return $office;
         });
 
@@ -234,6 +239,7 @@ class OfficeController extends Controller
             'admins' => self::officeAdmins($office),
             'types' => BusinessType::ordered()->get(),
             'subscriptions' => $office->subscriptions()->with('creator')->get(),
+            'settings' => Office::within($office, fn () => InvoiceSetting::current()),
         ]);
     }
 
@@ -361,7 +367,10 @@ class OfficeController extends Controller
         $this->allow();
 
         $before = self::adminPermissions($office);
-        $office->update($this->validated($request));
+        $data = $this->validated($request);
+        $bill = $request->validate(SettingController::rulesForClient());
+        $office->update($data);
+        $this->saveBillSettings($office, $bill, $request);
 
         // A part switched on now is the office admins' to run, as the parts
         // they got when the office was made: give them its permissions. Staff
@@ -579,6 +588,21 @@ class OfficeController extends Controller
     protected function allowStaff(Office $office, $action)
     {
         abort_unless(Auth::user()->isSuperAdmin(), 403);
+    }
+
+    /** The client's business details and bill settings, as the super admin confirmed them. */
+    protected function saveBillSettings(Office $office, array $bill, Request $request)
+    {
+        if (! $bill && ! $request->hasFile('logo') && ! $request->boolean('remove_logo')) {
+            return;
+        }
+        Office::within($office, function () use ($office, $bill, $request) {
+            $settings = InvoiceSetting::current();
+            $business = collect($bill)->only(array_keys(SettingController::RULES['business']))->all()
+                + ['business_name' => $office->name, 'address' => $office->address, 'phone' => $office->phone, 'email' => $office->email];
+            $invoice = collect($bill)->only(array_keys(SettingController::RULES['invoice']))->all();
+            SettingController::save($settings, $business, $invoice, $request);
+        });
     }
 
     protected function validated(Request $request)

@@ -9,6 +9,7 @@ use App\Models\InvoiceLine;
 use App\Models\InvoiceSetting;
 use App\Models\Party;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 
 class SettingController extends Controller
@@ -22,7 +23,7 @@ class SettingController extends Controller
      */
     public const TABS = ['business', 'invoice'];
 
-    protected const RULES = [
+    public const RULES = [
         'business' => [
             'business_name' => 'nullable|string|max:255',
             'owner_name' => 'nullable|string|max:255',
@@ -53,6 +54,8 @@ class SettingController extends Controller
         return view('accounts.settings', [
             'settings' => InvoiceSetting::current(),
             'tab' => $this->pick($request->query('tab'), self::TABS),
+            // The business and bill details are the super admin's to set and confirm.
+            'canEdit' => Auth::user()->isSuperAdmin(),
         ]);
     }
 
@@ -141,14 +144,39 @@ class SettingController extends Controller
     public function update(Request $request)
     {
         $this->allow('edit', 'settings');
+        abort_unless(Auth::user()->isSuperAdmin(), 403, __('The business and bill settings are set by the super admin.'));
 
         $tab = $this->pick($request->input('tab'), self::TABS);
-        $settings = InvoiceSetting::current();
         $data = $request->validate(self::RULES[$tab]);
+        self::save(InvoiceSetting::current(), $tab === 'business' ? $data : [], $tab === 'invoice' ? $data : [], $request);
 
-        if ($tab === 'business') {
-            unset($data['logo']);
-            $data['default_tax_percent'] = $data['default_tax_percent'] ?? 0;
+        return redirect()->route('accounts.settings.edit', ['tab' => $tab])->with([
+            'alert-type' => 'success',
+            'message' => __('Settings saved'),
+        ]);
+    }
+
+    /**
+     * The business and bill settings as the super admin's client form sends
+     * them: both groups together; the name, address, phone and email are the
+     * office's own.
+     */
+    public static function rulesForClient()
+    {
+        return collect(self::RULES['business'])->except(['business_name', 'address', 'phone', 'email'])
+            ->merge(self::RULES['invoice'])->put('show_signature', 'nullable|boolean')
+            // Sent with the client form; left out, the settings stay as they are.
+            ->map(fn ($rule) => str_replace('required|', 'sometimes|required|', $rule))->all();
+    }
+
+    /** Saves the business details and/or the bill settings given. */
+    public static function save(InvoiceSetting $settings, array $business, array $invoice, Request $request)
+    {
+        $data = [];
+        if ($business) {
+            unset($business['logo']);
+            $business['default_tax_percent'] = $business['default_tax_percent'] ?? 0;
+            $data += $business;
 
             if ($request->boolean('remove_logo') || $request->hasFile('logo')) {
                 if ($settings->logo && Storage::disk('public')->exists($settings->logo)) {
@@ -156,19 +184,16 @@ class SettingController extends Controller
                 }
                 $data['logo'] = $request->file('logo')?->store('uploads', 'public');
             }
-        } else {
-            $data['income_prefix'] = $data['income_prefix'] ?? '';
-            $data['expense_prefix'] = $data['expense_prefix'] ?? '';
-            $data['default_due_days'] = $data['default_due_days'] ?? 0;
-            $data['show_signature'] = $request->boolean('show_signature');
+        }
+        if ($invoice) {
+            $invoice['income_prefix'] = $invoice['income_prefix'] ?? '';
+            $invoice['expense_prefix'] = $invoice['expense_prefix'] ?? '';
+            $invoice['default_due_days'] = $invoice['default_due_days'] ?? 0;
+            $invoice['show_signature'] = $request->boolean('show_signature');
+            $data += $invoice;
         }
 
         $settings->update($data);
         InvoiceSetting::forget();
-
-        return redirect()->route('accounts.settings.edit', ['tab' => $tab])->with([
-            'alert-type' => 'success',
-            'message' => __('Settings saved'),
-        ]);
     }
 }
