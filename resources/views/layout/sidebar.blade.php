@@ -109,8 +109,8 @@
 
     // सेटिङ / System
     $onBusinesses = Request::is('offices*', 'business-types*');
-    $add('system', $office && $user->can('settings:edit'), Request::is('accounts/settings*'), route('accounts.settings.edit'), 'fas fa-cog', 'संस्था सेटअप', 'Organization Setup');
-    $add('system', $office && $sees('audit', 'audit'), Request::is('accounts/audit*'), route('accounts.audit.index'), 'fas fa-history', 'परिवर्तन इतिहास', 'Audit Trail');
+    $add('acct_settings', $office && $user->can('settings:edit'), Request::is('accounts/settings*'), route('accounts.settings.edit'), 'fas fa-cog', 'संस्था सेटअप', 'Organization Setup');
+    $add('acct_settings', $office && $sees('audit', 'audit'), Request::is('accounts/audit*'), route('accounts.audit.index'), 'fas fa-history', 'परिवर्तन इतिहास', 'Audit Trail');
     $add('system', $user->isSuperAdmin(), Request::is('backups*'), route('backups.index'), 'fas fa-database', 'डाटाबेस ब्याकअप', 'Database Backup');
 
     // वेबसाइट / Website: the public site's menu tree, posts and pages.
@@ -136,12 +136,13 @@
         'daily' => ['fas fa-list-alt', 'दैनिक कारोबार', 'Daily Transactions'],
         'office' => ['far fa-building', 'कार्यालय व्यवस्थापन', 'Office Management'],
         'reports' => ['far fa-file-alt', 'प्रतिवेदन', 'Reports'],
+        'acct_settings' => ['fas fa-sliders-h', 'लेखा सेटिङ', 'Accounting Settings'],
         'system' => ['fas fa-cog', 'सेटिङ', 'System'],
     ];
     // As in the sketch: the dashboard, the digital system (the website), the
     // accounting system with its groups, then the settings.
     $titles = ['website' => ['fas fa-globe', 'डिजिटल प्रणाली', 'Digital System']] + $titles;
-    $accounting = ['business', 'daily', 'office', 'reports'];
+    $accounting = ['business', 'daily', 'office', 'reports', 'acct_settings'];
     $firstAccounting = collect($accounting)->first(fn ($k) => ! empty($groups[$k]['items']));
     // The open group: the one holding this page, else the first.
     $openGroup = $onBusinesses ? 'system'
@@ -172,6 +173,10 @@
                 @php $open = $openGroup === $key; @endphp
                 @if ($key === $firstAccounting)
                     <div class="nc-system">{{ $l('लेखा प्रणाली', 'Accounting System') }}</div>
+                @endif
+                @if ($key === 'system')
+                    {{-- The super admin's own settings: not part of the books. --}}
+                    <div class="nc-system">{{ $l('सुपर एडमिन', 'Super Admin') }}</div>
                 @endif
                 <button type="button" class="nc-group" aria-expanded="{{ $open ? 'true' : 'false' }}" aria-controls="ncTabs-{{ $key }}">
                     <span class="ic"><i class="{{ $icon }}"></i></span>
