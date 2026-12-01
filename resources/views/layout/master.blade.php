@@ -448,6 +448,17 @@
             if (sidebar && mobile.matches) sidebar.classList.remove('collapsed');
         }
 
+        /* The menu button. The theme's app.js only wires it when the sidebar
+           carries js-simplebar, which the Nepal Connect drawer does not. */
+        document.querySelectorAll('.sidebar-toggle').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                if (!sidebar) return;
+                var open = sidebar.classList.toggle('collapsed');
+                btn.setAttribute('aria-expanded', mobile.matches ? String(open) : String(!open));
+                window.dispatchEvent(new Event('resize'));
+            });
+        });
+
         if (backdrop) backdrop.addEventListener('click', close);
         if (sidebar) {
             sidebar.addEventListener('click', function (e) {
