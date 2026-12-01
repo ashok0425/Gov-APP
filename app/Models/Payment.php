@@ -20,6 +20,13 @@ class Payment extends Model
 
     public const METHODS = ['cash', 'bank', 'cheque', 'online', 'other'];
 
+    /**
+     * Not money: tax deducted at source that settles part of a bill. On
+     * income, tds is advance tax we claim back and tds_final is tax borne;
+     * on an expense, tds is tax we deducted and now owe the tax office.
+     */
+    public const TAX_METHODS = ['tds', 'tds_final'];
+
     protected $fillable = [
         'type', 'number', 'invoice_id', 'party_id', 'date', 'amount', 'method', 'money_account_id', 'reference', 'note',
         'attachment', 'attachment_name', 'reversed_at', 'reversal_reason', 'reversed_by', 'created_by',

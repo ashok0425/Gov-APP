@@ -144,3 +144,10 @@
 .cheque-box input[type=date]{height:34px;border:1px solid var(--line,#eadde3);border-radius:8px;padding:0 8px}
 .cheque-box button{height:34px;border-radius:8px;border:1px solid var(--line,#eadde3);background:#fff;color:#741128;font-weight:700;padding:0 10px}
 .cheque-box button[value=cleared]{background:#287650;border-color:#287650;color:#fff}
+
+/* Income and Expenses: source, amount and tax, then what changed hands (reference). */
+.simple-amount .fields select,.simple-amount .fields input{width:100%}
+.simple-summary{margin-top:12px;background:#fbf6f8;border-radius:10px;padding:8px 14px}
+.simple-summary .sumrow{padding:6px 0;border-bottom:1px dashed #ead7de}
+.simple-summary .sumrow:last-child{border-bottom:0}
+.simple-summary .sumrow b{color:#741128}

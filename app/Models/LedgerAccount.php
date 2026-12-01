@@ -37,8 +37,12 @@ class LedgerAccount extends Model
         'depreciation_acc' => ['1302', 'Accumulated depreciation', 'asset'],
         'supplies' => ['1303', 'Office supplies', 'asset'],
         'receivable' => ['1201', 'Accounts receivable', 'asset'],
+        // Tax a payer deducted from our income (TDS): claimed back against our own tax.
+        'advance_tax' => ['1202', 'Advance tax (TDS) receivable', 'asset'],
         'payable' => ['2001', 'Accounts payable', 'liability'],
         'tax' => ['2101', 'VAT / tax payable', 'liability'],
+        // Tax we deducted from what we paid others (TDS): to deposit with the tax office.
+        'tds_payable' => ['2102', 'TDS payable', 'liability'],
         'capital' => ['3001', 'Owner capital', 'equity'],
         'opening' => ['3002', 'Opening balance equity', 'equity'],
         'sales' => ['4001', 'Sales revenue', 'income'],
@@ -51,6 +55,7 @@ class LedgerAccount extends Model
         'depreciation' => ['5104', 'Depreciation', 'expense'],
         'supplies_used' => ['5105', 'Supplies used', 'expense'],
         'disposal' => ['5106', 'Loss / (gain) on asset disposal', 'expense'],
+        'income_tax' => ['5107', 'Income tax', 'expense'],
     ];
 
     /** Money accounts: where cash, bank and QR payments land. */

@@ -8,11 +8,13 @@
 @php
     $sales = $side === 'sales';
     $withPhoto = in_array($side, ['purchases', 'expenses'], true);
+    // Income and Expenses: one source and amount with its tax, as in the reference (BillController::simple).
+    $free = in_array($side, ['income', 'expenses'], true);
     $oldInput = session()->getOldInput();
 @endphp
 @section('main-content')
 <link href="{{ asset('admin/css/pos.css') }}?v=4" rel="stylesheet" />
-<link href="{{ asset('admin/css/bills.css') }}?v=4" rel="stylesheet" />
+<link href="{{ asset('admin/css/bills.css') }}?v=5" rel="stylesheet" />
 
 <div class="ncpos ncbill" id="ncbill">
     <section class="pos-intro">
@@ -108,7 +110,46 @@
                 </div>
             </section>
 
-            <section class="bcard sale-section">
+            @if ($free)
+            <input type="hidden" name="simple" value="1">
+            <section class="bcard sale-section simple-amount">
+                <div class="section-identity"><h2 id="amountTitle"></h2><p id="amountSub"></p></div>
+                <div class="fields">
+                    <div>
+                        <label for="sSource" id="sSourceLabel"></label>
+                        <select id="sSource" name="source" data-no-search></select>
+                        @if ($can['items'])<button type="button" class="link-btn" id="sNewSource"></button>@endif
+                        <p class="field-hint" id="sSourceHint"></p>
+                    </div>
+                    <div>
+                        <label for="sAmount" id="sAmountLabel"></label>
+                        <input id="sAmount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal">
+                        <p class="field-hint" id="sAmountHint"></p>
+                    </div>
+                </div>
+                <div class="fields" style="margin-top:14px">
+                    <div>
+                        <label for="sTaxMode" id="sTaxModeLabel"></label>
+                        <select id="sTaxMode" name="tax_mode" data-no-search></select>
+                    </div>
+                    <div id="sRateWrap" hidden>
+                        <label for="sRate" id="sRateLabel"></label>
+                        <input id="sRate" name="tax_rate" type="number" min="0" max="100" step="0.001" inputmode="decimal" value="0">
+                        <p class="field-hint" id="sRateHint"></p>
+                    </div>
+                </div>
+                <p class="field-hint" id="sTaxHint"></p>
+                <details id="sWithholding" class="fold" hidden>
+                    <summary id="sWithholdingTitle"></summary>
+                    <div class="fields" style="margin-top:10px">
+                        <div><label for="sWhType" id="sWhTypeLabel"></label><select id="sWhType" name="withholding_type" data-no-search></select></div>
+                        <div><label for="sWhRef" id="sWhRefLabel"></label><input id="sWhRef" name="withholding_reference" maxlength="100"></div>
+                    </div>
+                    <p class="field-hint" id="sWhHint"></p>
+                </details>
+            </section>
+            @endif
+            <section class="bcard sale-section" @if ($free) hidden @endif id="linesSection">
                 <div class="section-identity"><h2 id="linesTitle"></h2><p id="linesSub"></p></div>
                 <div style="overflow-x:auto">
                     <table class="lines-table">
@@ -132,6 +173,17 @@
 
             <aside class="bcard summary-section">
                 <div class="section-identity"><h2 id="sumTitle"></h2><p id="sumSub"></p></div>
+                @if ($free)
+                <div class="fields">
+                    <div>
+                        <label for="sState" id="sStateLabel"></label>
+                        <select id="sState" name="receipt_state" data-no-search></select>
+                    </div>
+                </div>
+                <input type="hidden" name="received" id="sReceived">
+                <div class="simple-summary" id="sSummary"></div>
+                @endif
+                <div id="classicTotals" @if ($free) hidden @endif>
                 <div class="sumrow"><span id="subtotalLabel"></span><b id="subtotal">0.00</b></div>
                 <label for="discountInput" id="discountLabel"></label>
                 <div class="inline">
@@ -148,6 +200,7 @@
                 <input type="hidden" name="tax_percent" id="taxPercent" value="0">
                 <div class="sumrow"><span id="taxAmountLabel"></span><span id="taxAmount">0.00</span></div>
                 <div class="sumrow total"><span id="totalLabel"></span><span id="total">रु. 0.00</span></div>
+                </div>
 
                 <div id="paySection">
                     <label for="paidNow" id="paidLabel" style="margin-top:14px"></label>
@@ -344,6 +397,117 @@ const SALES = DATA.side === 'sales';
 // Other income and running expenses: lines are a typed description (or a picked heading), no batches.
 const FREE = DATA.side === 'income' || DATA.side === 'expenses';
 const INCOMING = DATA.side === 'sales' || DATA.side === 'income';
+
+/* ---------- Income / Expenses: the reference's form ----------
+   1. details (payer, date, documents) · 2. source, amount and tax · 3. what changed hands.
+   The server (BillController::simple) works the same figures out again and keeps them. */
+/* Headings only: goods kept in stock belong on Sales / Purchases. */
+function simpleSources() { return DATA.items.filter(i => i.stock === null); }
+function simpleTotals() {
+    const net = round(Number($('sAmount').value || 0)), mode = $('sTaxMode').value, rate = mode === 'none' ? 0 : Number($('sRate').value || 0),
+        calc = round(net * rate / 100), tax = mode === 'collected' ? calc : 0, gross = round(net + tax), state = $('sState').value,
+        withheld = mode === 'withheld' && state !== 'due' ? calc : 0, payable = round(gross - withheld),
+        paid = state === 'due' || !state ? 0 : state === 'received' ? payable : round(Number($('paidNow').value || 0));
+    return {net, rate, calc, tax, gross, withheld, payable, paid, selfTax: mode === 'self' ? calc : 0, total: gross, subtotal: net, discount: 0, taxAmount: tax, balance: round(payable - paid)};
+}
+function paintSimple(v) {
+    const mode = $('sTaxMode').value;
+    $('sRateWrap').hidden = mode === 'none'; $('sRate').disabled = mode === 'none';
+    $('sWithholding').hidden = mode !== 'withheld';
+    $('sTaxHint').textContent = {
+        withheld: INCOMING ? t('कर काट्ने व्यक्ति/संस्थाले नै दाखिला गर्छ। यहाँ तपाईंको नाममा काटिएको करको हिसाब राख्ने हो; फेरि तिर्ने होइन।', 'The payer deposits the tax. This records tax withheld in your name; it is not a second payment.')
+            : t('तपाईंले काटेको कर कर कार्यालयमा दाखिला गर्नुपर्छ; त्यो रकम तिर्न बाँकी करमा रहन्छ।', 'Tax you deducted must be deposited with the tax office; it stays as tax payable.'),
+        self: INCOMING ? t('यो आम्दानीबाट तपाईं आफैँ कर बुझाउनुहुन्छ। प्राप्त रकम बदलिँदैन; कर बुझाउँदा छुट्टै भुक्तानी हुन्छ।', 'You pay this tax from your income. The receipt is unchanged; remittance is a separate payment.')
+            : t('यो खर्चसँग सम्बन्धित कर तपाईं आफैँ बुझाउनुहुन्छ। कर बुझाउँदा छुट्टै भुक्तानी हुन्छ।', 'You pay the tax on this expense yourself; remittance is a separate payment.'),
+        collected: INCOMING ? t('करको रकम आम्दानीमा थपेर लिनुभएको हो। त्यो रकम आम्दानी नभई बुझाउनुपर्ने करमा रहन्छ।', 'The tax collected on top is a liability to remit, not additional income.')
+            : t('करको रकम खर्चमा थपेर तिरिएको हो।', 'The tax is paid on top of the expense.'),
+    }[mode] || '';
+    const rows = [[INCOMING ? t('जम्मा आम्दानी', 'Total income') : t('जम्मा खर्च', 'Total expense'), v.net]];
+    if (v.tax) rows.push([t('थपिएको कर', 'Tax added'), v.tax]);
+    if (v.withheld) rows.push([INCOMING ? t('भुक्तानी दिनेले काटेको कर', 'Tax withheld by the payer') : t('काटेको कर (TDS)', 'Tax deducted (TDS)'), v.withheld]);
+    if (v.selfTax) rows.push([t('आफैँ बुझाउने कर', 'Tax to pay yourself'), v.selfTax]);
+    rows.push([INCOMING ? t('अहिले प्राप्त रकम', 'Received now') : t('अहिले भुक्तानी रकम', 'Paid now'), v.paid]);
+    rows.push([INCOMING ? t('प्राप्त हुन बाँकी', 'Still to receive') : t('तिर्न बाँकी', 'Still to pay'), v.balance]);
+    $('sSummary').innerHTML = '<div class="sumrow"><strong>' + t('हिसाबको सारांश', 'Summary') + '</strong></div>' + rows.map(([l, n]) => '<div class="sumrow"><span>' + esc(l) + '</span><b>' + money(n) + '</b></div>').join('');
+}
+function paintSimpleLabels() {
+    const inc = INCOMING;
+    $('partySectionTitle').textContent = inc ? t('१. आम्दानीको विवरण', '1. What earned this income?') : t('१. खर्चको विवरण', '1. What was this expense?');
+    $('amountTitle').textContent = inc ? t('२. रकम र करको हिसाब', '2. Amount and tax') : t('२. रकम र करको हिसाब', '2. Amount and tax');
+    $('amountSub').textContent = t('कर नघटाई जम्मा रकम लेख्नुहोस्; कर लागू भए मात्र छान्नुहोस्।', 'Enter the total before tax; choose tax only if it applies.');
+    $('sumTitle').textContent = inc ? t('३. प्राप्तिको विवरण', '3. Has the money come in?') : t('३. रकम भुक्तानीको विवरण', '3. Has the money been paid?');
+    $('sumSub').textContent = '';
+    $('sSourceLabel').textContent = inc ? t('आम्दानीको स्रोत *', 'Income source *') : t('खर्चको शीर्षक *', 'Expense heading *');
+    $('sSourceHint').textContent = inc ? t('उदाहरण: भाडाका लागि “भाडा आम्दानी” र कमिसनका लागि “कमिसन आम्दानी” छान्नुहोस्।', 'For rent choose Rental income; for dealer commission choose Commission income.')
+        : t('उदाहरण: बिजुली, भाडा, मर्मत, इन्धन।', 'For example: electricity, rent, repairs, fuel.');
+    if ($('sNewSource')) $('sNewSource').textContent = inc ? t('＋ नयाँ स्रोत', '＋ New source') : t('＋ नयाँ शीर्षक', '＋ New heading');
+    const keep = $('sSource').value;
+    $('sSource').innerHTML = '<option value="">' + (inc ? t('स्रोत छान्नुहोस्', 'Choose a source') : t('शीर्षक छान्नुहोस्', 'Choose a heading')) + '</option>' + simpleSources().map(i => '<option value="' + i.id + '">' + esc(i.name) + (i.categoryName ? ' — ' + esc(i.categoryName) : '') + '</option>').join('');
+    $('sSource').value = keep;
+    $('sAmountLabel').textContent = inc ? t('जम्मा आम्दानी रकम (रु.) *', 'Total income amount (Rs.) *') : t('जम्मा खर्च रकम (रु.) *', 'Total expense amount (Rs.) *');
+    $('sAmount').placeholder = inc ? t('कर नघटाई जम्मा आम्दानी लेख्नुहोस्', 'Enter total income before withholding') : t('कर नघटाई जम्मा खर्च लेख्नुहोस्', 'Enter total expense before withholding');
+    $('sAmountHint').textContent = t('कर कट्टी गर्नुअघि वा कर थप्नुअघिको रकम राख्नुहोस्।', 'Enter the amount before tax is deducted or added.');
+    $('sTaxModeLabel').textContent = t('करको अवस्था', 'Tax handling');
+    const mode = $('sTaxMode').value || 'none';
+    $('sTaxMode').innerHTML = [['none', t('अहिले कर राख्नु पर्दैन', 'No tax to record now')],
+        ['withheld', inc ? t('भुक्तानी दिनेले कर काटेको छ', 'The payer withheld tax') : t('भुक्तानी गर्दा मैले कर काटेको छु', 'I withheld tax when paying')],
+        ['self', inc ? t('कर म आफैँ बुझाउँछु — आम्दानीबाट', 'I will pay tax from this income') : t('कर म आफैँ बुझाउँछु — खर्चबाट', 'I will pay tax from this expense')],
+        ['collected', inc ? t('करको रकम पनि थपेर प्राप्त हुन्छ', 'Tax is collected in addition') : t('करको रकम पनि थपेर भुक्तानी हुन्छ', 'Tax is paid in addition')]]
+        .map(([v, l]) => '<option value="' + v + '">' + esc(l) + '</option>').join('');
+    $('sTaxMode').value = mode;
+    $('sRateLabel').textContent = t('करको दर (%) *', 'Tax rate (%) *');
+    $('sRateHint').textContent = t('लागू दर लेख्नुहोस्। करको रकम जम्मा रकमबाट स्वतः गणना हुन्छ।', 'Enter the applicable rate. Tax is calculated from the total.');
+    $('sWithholdingTitle').textContent = t('करको प्रकार तथा प्रमाण', 'Tax classification and evidence');
+    $('sWhTypeLabel').textContent = t('करको प्रकार', 'Tax classification');
+    const wt = $('sWhType').value || 'advance';
+    $('sWhType').innerHTML = '<option value="advance">' + t('अग्रिम कर कट्टी — मिलानयोग्य', 'Advance withholding — creditable') + '</option>' + (inc ? '<option value="final">' + t('अन्तिम कर कट्टी', 'Final withholding') + '</option>' : '');
+    $('sWhType').value = inc ? wt : 'advance';
+    $('sWhRefLabel').textContent = t('कर कट्टी प्रमाणपत्र / e-TDS सन्दर्भ', 'Withholding certificate / e-TDS reference');
+    $('sWhRef').placeholder = t('उपलब्ध भएपछि राख्न सकिन्छ', 'May be added when available');
+    $('sWhHint').textContent = t('प्रमाणको फोटो तल “कागजात” मा राख्नुहोस्।', 'Add the certificate photo under documents below.');
+    $('sStateLabel').textContent = inc ? t('प्राप्तिको अवस्था', 'Money received?') : t('भुक्तानीको अवस्था', 'Money paid?');
+    const st = $('sState').value;
+    $('sState').innerHTML = '<option value="">' + (inc ? t('प्राप्तिको अवस्था छान्नुहोस्', 'Select receipt status') : t('भुक्तानीको अवस्था छान्नुहोस्', 'Select payment status')) + '</option>'
+        + [['received', inc ? t('पूर्ण रकम प्राप्त भयो', 'Received in full') : t('पूर्ण रकम भुक्तानी भयो', 'Paid in full')],
+           ['partial', inc ? t('आंशिक रकम प्राप्त भयो', 'Part received, part still due') : t('आंशिक रकम भुक्तानी भयो', 'Part paid, part still due')],
+           ['due', inc ? t('रकम प्राप्त हुन बाँकी', 'Earned, not yet received') : t('रकम तिर्न बाँकी', 'Expense incurred, but not yet paid')]]
+            .map(([v, l]) => '<option value="' + v + '">' + esc(l) + '</option>').join('');
+    $('sState').value = st;
+    $('paidLabel').textContent = inc ? t('अहिले प्राप्त रकम (रु.) *', 'Amount received now (Rs.) *') : t('अहिले भुक्तानी रकम (रु.) *', 'Amount paid now (Rs.) *');
+}
+function resetSimple() {
+    $('sSource').value = ''; $('sAmount').value = ''; $('sTaxMode').value = 'none'; $('sRate').value = 0;
+    $('sWhType').value = 'advance'; $('sWhRef').value = ''; $('sState').value = ''; $('paidNow').value = '';
+    paintTotals();
+}
+function fillSimple(bill) {
+    paintSimpleLabels();
+    $('sSource').value = bill.lines[0]?.account_item_id || '';
+    $('sAmount').value = bill.subtotal;
+    $('sTaxMode').value = bill.taxMode || (Number(bill.tax_percent) > 0 ? 'collected' : 'none');
+    $('sRate').value = bill.taxMode ? bill.taxRate : bill.tax_percent;
+    $('sWhType').value = bill.withholdingType || 'advance'; $('sWhRef').value = bill.withholdingRef || '';
+    $('sState').value = bill.receiptState || (bill.due <= 0 ? 'received' : bill.paid > 0 ? 'partial' : 'due');
+    paintTotals();
+}
+function restoreSimple(o) {
+    paintSimpleLabels();
+    $('sSource').value = o.source || ''; $('sAmount').value = o.amount || ''; $('sTaxMode').value = o.tax_mode || 'none'; $('sRate').value = o.tax_rate || 0;
+    $('sWhType').value = o.withholding_type || 'advance'; $('sWhRef').value = o.withholding_reference || '';
+    $('sState').value = o.receipt_state || ''; $('paidNow').value = o.received || o.paid_now || ''; $('method').value = o.method || ''; $('payRef').value = o.payment_reference || '';
+    paintTotals();
+}
+function simpleProblems() {
+    const v = simpleTotals(), out = [];
+    if (!$('sSource').value) out.push(INCOMING ? t('आम्दानीको स्रोत छान्नुहोस्।', 'Choose the income source.') : t('खर्चको शीर्षक छान्नुहोस्।', 'Choose the expense heading.'));
+    if (!(v.net > 0)) out.push(t('जम्मा रकम लेख्नुहोस्।', 'Enter the amount.'));
+    if ($('sTaxMode').value !== 'none' && !(Number($('sRate').value) > 0)) out.push(t('करको दर लेख्नुहोस्।', 'Enter the tax rate.'));
+    if (!editing && !$('sState').value) out.push(INCOMING ? t('प्राप्तिको अवस्था छान्नुहोस्।', 'Select the receipt status.') : t('भुक्तानीको अवस्था छान्नुहोस्।', 'Select the payment status.'));
+    if (!editing && $('sState').value === 'partial' && !(v.paid > 0 && v.paid < v.payable)) out.push(t('आंशिक रकम शून्यभन्दा बढी र जम्मा रकमभन्दा कम हुनुपर्छ।', 'A part payment is more than nothing and less than the total.'));
+    if (!editing && v.paid > 0 && !$('method').value) out.push(INCOMING ? t('प्राप्ति माध्यम छान्नुहोस्।', 'Pick how it was received.') : t('भुक्तानी माध्यम छान्नुहोस्।', 'Pick how it was paid.'));
+    return out;
+}
+
 const NCSearch = window.NCSearch;
 const $ = id => document.getElementById(id);
 let lang = DATA.lang, period = 'today', rows = [], editing = null, refDecision = '', page = 0;
@@ -528,6 +692,7 @@ $('addLine').onclick = () => { rows.push(blankRow()); paintLines(); $('lines').l
 
 /* ---------- totals and payment ---------- */
 function totals() {
+    if (FREE) return simpleTotals();
     const subtotal = round(rows.reduce((n, r) => n + lineAmount(r), 0)),
         input = Number($('discountInput').value || 0),
         discount = $('discountType').value === 'percent' ? round(subtotal * input / 100) : round(input),
@@ -540,6 +705,7 @@ function totals() {
 }
 function paintTotals() {
     const v = totals();
+    if (FREE) paintSimple(v);
     $('subtotal').textContent = money(v.subtotal);
     $('discountAmount').textContent = money(v.discount);
     $('discount').value = v.discount;
@@ -549,6 +715,7 @@ function paintTotals() {
     $('balance').textContent = 'रु. ' + money(v.balance);
     $('balanceBox').classList.toggle('clear', v.balance <= 0);
     $('dueWrap').hidden = v.balance <= 0;
+    if (FREE) { $('balanceBox').hidden = true; $('fullPay').hidden = true; $('paidNow').closest('.inline').hidden = $('sState').value !== 'partial'; $('paidLabel').hidden = $('sState').value !== 'partial'; $('methodWrap').hidden = $('sState').value === 'due' || !$('sState').value; }
     const m = $('method').value, need = ['bank', 'wallet', 'cheque'].includes(m) && v.paid > 0;
     $('accountWrap').hidden = !need;
     if (need) {
@@ -607,6 +774,7 @@ function resetForm() {
     $('tax').value = ''; $('paidNow').value = ''; $('method').value = ''; $('payRef').value = '';
     $('refNote').value = ''; refDecision = '';
     rows = [blankRow()];
+    if (FREE) resetSimple();
     $('paySection').hidden = false; $('docsSection').hidden = false;
     paintRefs(); paintLines(); paintLabels();
 }
@@ -622,6 +790,7 @@ function startCorrection(bill) {
     $('tax').value = tax ? String(tax.id) : '';
     $('refNote').value = bill.referenceNote || ''; refDecision = bill.minute_id ? String(bill.minute_id) : '';
     rows = bill.lines.map(l => ({id: l.id, item: l.account_item_id || '', name: l.name, qty: l.qty, rate: l.rate, batch: l.batch || '', expiry: l.expiry || '', unit: l.unit || ''}));
+    if (FREE) fillSimple(bill);
     // Money already taken is recorded separately; a correction changes the bill only.
     $('paySection').hidden = true; $('paidNow').value = ''; $('docsSection').hidden = true;
     paintRefs(); paintLines(); paintLabels();
@@ -633,6 +802,14 @@ $('saveNew').onclick = () => { $('after').value = 'new'; };
 $('save').onclick = () => { $('after').value = ''; };
 $('billForm').addEventListener('submit', e => {
     if (e.submitter && e.submitter.id === 'preview') return;
+    if (FREE) {
+        const problems = simpleProblems();
+        if (editing && !$('reason').value.trim()) problems.push(t('सच्याउनुको कारण लेख्नुहोस्।', 'Write why the bill is being corrected.'));
+        if (problems.length) { e.preventDefault(); showErrors(problems); return; }
+        $('lines').querySelectorAll('input,select').forEach(x => x.disabled = true);
+        $('sReceived').value = $('sState').value === 'partial' ? $('paidNow').value : '';
+        return;
+    }
     const filled = rows.filter(r => r.item || r.name);
     if (!filled.length) { e.preventDefault(); showErrors([t('कम्तीमा एउटा सामान थप्नुहोस्।', 'Add at least one item.')]); return; }
     if (editing && !$('reason').value.trim()) { e.preventDefault(); showErrors([t('सच्याउनुको कारण लेख्नुहोस्।', 'Write why the bill is being corrected.')]); $('reason').focus(); return; }
@@ -886,13 +1063,28 @@ function paintCorrections() {
 }
 
 /* ---------- language ---------- */
-function render() { document.documentElement.lang = lang; paintTop(); paintLabels(); paintLines(); paintRecords(); paintCorrections(); }
+function render() { document.documentElement.lang = lang; paintTop(); paintLabels(); if (FREE) paintSimpleLabels(); paintLines(); if (FREE) paintTotals(); paintRecords(); paintCorrections(); }
 $('language').onchange = () => { lang = $('language').value; render(); fetch(DATA.localeUrl + '/' + lang, {credentials: 'same-origin', redirect: 'manual'}); };
 
+/* Income / Expenses: the simple form's own fields. */
+if (FREE) {
+    for (const id of ['sAmount', 'sRate']) $(id).addEventListener('input', paintTotals);
+    for (const id of ['sTaxMode', 'sState', 'sWhType']) $(id).addEventListener('change', paintTotals);
+    if ($('sNewSource')) $('sNewSource').onclick = () => $('newItem')?.click();
+}
 /* ---------- start ---------- */
 resetForm();
 const old = DATA.old;
-if (old && old.lines) {
+if (FREE && old && old.simple) {
+    const bill = old.correcting ? DATA.bills.find(b => String(b.id) === String(old.correcting)) : null;
+    if (bill) { startCorrection(bill); $('reason').value = old.reason || ''; }
+    setParty(old.party_id || ''); datepairs.date.set(old.date || today()); datepairs.due.set(old.due_date || '');
+    $('billNumber').value = old.bill_number || ''; $('note').value = old.note || ''; $('refNote').value = old.reference_note || '';
+    restoreSimple(old);
+    if (old.money_account_id) $('account').value = old.money_account_id;
+    openForm(true);
+    $('formErrors').scrollIntoView({block: 'center'});
+} else if (old && old.lines) {
     // The form came back with an error: put it back as it was (on the bill being corrected, if any).
     const bill = old.correcting ? DATA.bills.find(b => String(b.id) === String(old.correcting)) : null;
     if (bill) { startCorrection(bill); $('reason').value = old.reason || ''; }

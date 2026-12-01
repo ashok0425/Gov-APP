@@ -202,6 +202,63 @@ class BillsPageTest extends TestCase
             ->assertSee('admin/css/bills.css', false)->assertSee('id="staffForm"', false)->assertSee('Ward 4, Gulariya');
     }
 
+    public function test_income_and_expenses_take_one_amount_with_its_tax_as_in_the_reference(): void
+    {
+        $rentHead = \App\Models\AccountCategory::create(['type' => 'income', 'name' => 'Rent', 'status' => 1]);
+        $rent = AccountItem::create(['account_category_id' => $rentHead->id, 'name' => 'Shop rent', 'rate' => 0, 'status' => 1]);
+        $powerHead = \App\Models\AccountCategory::create(['type' => 'expense', 'name' => 'Utilities', 'status' => 1]);
+        $power = AccountItem::create(['account_category_id' => $powerHead->id, 'name' => 'Electricity', 'rate' => 0, 'status' => 1]);
+        $tenant = Party::create(['type' => 'customer', 'name' => 'Tenant Co', 'status' => 1]);
+        $this->get(route('accounts.bills.income'))->assertOk()->assertSee('name="simple"', false)->assertSee('id="sTaxMode"', false);
+
+        $base = ['type' => 'income', 'simple' => 1, 'date' => today()->toDateString(), 'party_id' => $tenant->id, 'source' => $rent->id, 'amount' => 10000];
+
+        // The payer deducted 10% advance tax: 9,000 in cash settles the rest; the 1,000 is advance tax.
+        $this->post(route('accounts.bills.store', 'income'), $base + ['tax_mode' => 'withheld', 'tax_rate' => 10, 'withholding_type' => 'advance', 'withholding_reference' => 'eTDS-1',
+            'receipt_state' => 'received', 'method' => 'cash'])->assertSessionHasNoErrors();
+        $a = Invoice::latest('id')->first();
+        $this->assertSame([10000.0, 10000.0, 0.0], [$a->total, $a->paid, $a->due]);
+        $this->assertSame([9000.0, 1000.0], [(float) $a->payments()->where('method', 'cash')->sum('amount'), (float) $a->payments()->where('method', 'tds')->sum('amount')]);
+        $this->assertSame(['withheld', 'eTDS-1', 'Shop rent'], [$a->pos['tax_mode'], $a->pos['withholding_reference'], $a->lines->first()->description]);
+
+        // Tax collected on top: on the bill; part received.
+        $this->post(route('accounts.bills.store', 'income'), $base + ['tax_mode' => 'collected', 'tax_rate' => 13, 'receipt_state' => 'partial', 'received' => 5000, 'method' => 'cash'])->assertSessionHasNoErrors();
+        $b = Invoice::latest('id')->first();
+        $this->assertSame([11300.0, 1300.0, 5000.0, 6300.0], [$b->total, $b->tax_amount, $b->paid, $b->due]);
+        // A part payment is less than what is owed.
+        $this->post(route('accounts.bills.store', 'income'), $base + ['tax_mode' => 'none', 'receipt_state' => 'partial', 'received' => 10000, 'method' => 'cash'])->assertSessionHasErrors('received');
+
+        // Tax we pay ourselves: income unchanged, tax expense and tax payable; nothing received yet.
+        $this->post(route('accounts.bills.store', 'income'), $base + ['tax_mode' => 'self', 'tax_rate' => 5, 'receipt_state' => 'due'])->assertSessionHasNoErrors();
+        $c = Invoice::latest('id')->first();
+        $this->assertSame([10000.0, 0.0, 500.0], [$c->total, $c->paid, (float) $c->pos['self_tax']]);
+
+        // An expense where we deducted 1.5%: owed to the tax office.
+        $this->post(route('accounts.bills.store', 'expenses'), ['type' => 'expense', 'simple' => 1, 'date' => today()->toDateString(), 'source' => $power->id, 'amount' => 2000,
+            'tax_mode' => 'withheld', 'tax_rate' => 1.5, 'receipt_state' => 'received', 'method' => 'cash'])->assertSessionHasNoErrors();
+        $d = Invoice::latest('id')->first();
+        $this->assertSame([2000.0, 2000.0, 30.0], [$d->total, $d->paid, (float) $d->payments()->where('method', 'tds')->sum('amount')]);
+        // An income heading on the expenses page is refused.
+        $this->post(route('accounts.bills.store', 'expenses'), ['type' => 'expense', 'simple' => 1, 'date' => today()->toDateString(), 'source' => $rent->id, 'amount' => 10,
+            'tax_mode' => 'none', 'receipt_state' => 'due'])->assertSessionHasErrors('source');
+
+        // The books: cash is only what moved; the tax sits where it belongs.
+        $ledger = new \App\Support\Accounts\Ledger;
+        $closing = fn ($key) => (float) ($ledger->balances()->get($ledger->id($key))['closing'] ?? 0);
+        $this->assertSame(9000.0 + 5000.0 - 1970.0, $closing('cash'));
+        $this->assertSame(1000.0, $closing('advance_tax'));
+        $this->assertSame(500.0, $closing('income_tax'));
+        $this->assertSame(-30.0, $closing('tds_payable'));
+        $this->assertSame(-(1300.0 + 500.0), $closing('tax'));
+        $this->assertSame(-30000.0, $closing('other_income'));
+
+        // A correction follows the new amount: the tax deducted is worked out again.
+        $this->post(route('accounts.bills.correct', $a), array_merge($base, ['tax_mode' => 'withheld', 'tax_rate' => 10, 'withholding_type' => 'advance', 'receipt_state' => 'received',
+            'amount' => 12000, 'reason' => 'Rent was 12,000']))->assertSessionHasNoErrors();
+        $a->refresh();
+        $this->assertSame([12000.0, 1200.0, 10200.0], [$a->total, (float) $a->payments()->where('method', 'tds')->sum('amount'), $a->paid]);
+    }
+
     public function test_income_and_expenses_take_typed_lines_and_corrections_need_approval(): void
     {
         $this->get(route('accounts.bills.income'))->assertOk()->assertSee('id="billForm"', false)->assertSee('side: "income"', false);

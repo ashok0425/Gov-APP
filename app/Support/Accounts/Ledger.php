@@ -389,6 +389,8 @@ class Ledger
                     $cost = $invoice->lines->sum(fn ($line) => $line->item?->stock_product_id
                         ? $line->quantity * ($costs[$line->item->stock_product_id] ?? 0) : 0);
                     $pair($invoice->date, 'cogs', 'inventory', round($cost, 2), $label, 'Cost of goods', $url);
+                    // Tax we pay ourselves on this income.
+                    $pair($invoice->date, 'income_tax', 'tax', (float) ($invoice->pos['self_tax'] ?? 0), $label, $group, $url);
 
                     continue;
                 }
@@ -417,6 +419,8 @@ class Ledger
                 }
                 $add($invoice->date, 'inventory', $stocked, 0, $label, $group, $url);
                 $add($invoice->date, $invoice->kind === 'salary' ? 'salary' : 'expense', $net - $stocked, 0, $label, $group, $url);
+                // Tax on this expense that we pay ourselves.
+                $pair($invoice->date, 'expense', 'tax', (float) ($invoice->pos['self_tax'] ?? 0), $label, $group, $url);
             }
         });
     }
@@ -428,6 +432,15 @@ class Ledger
                 $money = LedgerAccount::keyForMethod($payment->method);
                 $label = ($payment->invoice?->number ?? __('Payment')).($payment->party ? ' — '.$payment->party->name : '');
                 $url = $payment->invoice_id ? route('accounts.invoices.show', $payment->invoice_id) : null;
+
+                // Tax deducted at source settles the bill without any money moving.
+                if (in_array($payment->method, Payment::TAX_METHODS, true)) {
+                    $payment->type === 'income'
+                        ? $pair($payment->date, $payment->method === 'tds_final' ? 'income_tax' : 'advance_tax', 'receivable', $payment->amount, $label, 'Tax deducted at source', $url)
+                        : $pair($payment->date, 'payable', 'tds_payable', $payment->amount, $label, 'Tax deducted at source', $url);
+
+                    continue;
+                }
 
                 $payment->type === 'income'
                     ? $pair($payment->date, $money, 'receivable', $payment->amount, $label, 'Received from customers', $url)

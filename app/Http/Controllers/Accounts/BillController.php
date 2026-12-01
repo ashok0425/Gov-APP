@@ -11,6 +11,7 @@ use App\Models\Minute;
 use App\Models\MoneyAccount;
 use App\Models\Office;
 use App\Models\Party;
+use App\Models\Payment;
 use App\Models\TaxRate;
 use App\Support\Accounts\Period;
 use App\Support\Accounts\Stock;
@@ -142,14 +143,19 @@ class BillController extends InvoiceController
         [$type, $kind] = self::SIDES[$side];
         $this->allow('create');
 
+        $simple = $this->simple($request, $side);
         $meta = $this->prepare($request, $side);
+        if ($simple) {
+            $request->merge(['tax_percent' => $simple['tax_percent']]);
+            $meta['pos'] = $simple['pos'] + $meta['pos'];
+        }
         $data = $this->validated($request, $type);
         $this->checkAccount($meta, (float) ($data['paid_now'] ?? 0));
         if ($side === 'sales') {
             $data['lines'] = $this->allocateLines($data['lines']);
         }
 
-        $invoice = DB::transaction(function () use ($data, $type, $kind, $request, $meta) {
+        $invoice = DB::transaction(function () use ($data, $type, $kind, $request, $meta, $simple) {
             [$sequence, $number] = Invoice::nextNumber($type);
 
             $invoice = new Invoice([
@@ -175,6 +181,9 @@ class BillController extends InvoiceController
                     'reference' => $data['payment_reference'] ?? null,
                     'created_by' => Auth::id(),
                 ]);
+            }
+            if ($simple) {
+                $this->syncWithheld($invoice, $simple);
             }
             $invoice->refreshPaid();
             $this->attach($invoice, $request, $data);
@@ -206,9 +215,16 @@ class BillController extends InvoiceController
             throw ValidationException::withMessages(['reason' => __('A correction of :number is already waiting for approval.', ['number' => $invoice->number])]);
         }
 
+        $simple = $this->simple($request, $side, true);
         $meta = $this->prepare($request, $side);
+        if ($simple) {
+            $request->merge(['tax_percent' => $simple['tax_percent']]);
+        }
         $data = $this->validated($request, $invoice->type, $invoice);
         $data['reference_note'] = $meta['pos']['reference_note'];
+        if ($simple) {
+            $data['simple'] = $simple;
+        }
 
         $correction = BillCorrection::create([
             'invoice_id' => $invoice->id,
@@ -334,16 +350,27 @@ class BillController extends InvoiceController
         $subtotal = collect($data['lines'])->sum(fn ($l) => round($l['quantity'] * $l['rate'], 2));
         $discount = min((float) ($data['discount'] ?? 0), $subtotal);
         $total = round(($subtotal - $discount) * (1 + ($data['tax_percent'] ?? 0) / 100), 2);
-        if ($total + 0.001 < $invoice->paid) {
+        // Tax deducted at source follows the corrected amount; money paid does not.
+        $paid = $invoice->paid;
+        if (! empty($data['simple'])) {
+            $paid = round($paid - $invoice->payments()->whereIn('method', Payment::TAX_METHODS)->sum('amount') + $data['simple']['withheld'], 2);
+        }
+        if ($total + 0.001 < $paid) {
             throw ValidationException::withMessages(['reason' => __('The total cannot be less than the :paid already paid. Remove a payment first.', ['paid' => money($invoice->paid)])]);
         }
 
         DB::transaction(function () use ($invoice, $data, $correction, $note) {
             $pos = $invoice->pos ?? [];
             $pos['reference_note'] = $data['reference_note'] ?? ($pos['reference_note'] ?? '');
+            if (! empty($data['simple'])) {
+                $pos = $data['simple']['pos'] + $pos;
+            }
             $invoice->pos = $pos;
-            $this->fill($invoice, $data);
+            $this->fill($invoice, collect($data)->except('simple')->all());
             $invoice->syncStock();
+            if (! empty($data['simple'])) {
+                $this->syncWithheld($invoice, $data['simple']);
+            }
             $invoice->payments()->update(['party_id' => $invoice->party_id]);
             $invoice->refreshPaid();
 
@@ -423,6 +450,118 @@ class BillController extends InvoiceController
                 'reference_note' => trim((string) $request->input('reference_note')),
             ], fn ($v) => $v !== null),
         ];
+    }
+
+    /**
+     * Income and Expenses as the reference has them: one source (or
+     * heading), one amount, how tax is handled, and how much has been
+     * received / paid. Turned into the one-line bill the books keep.
+     *
+     *   none       no tax recorded now
+     *   withheld   the payer deducted tax (TDS) — it settles part of the
+     *              bill without money moving; on income it is advance tax
+     *              we claim back, or final tax borne; on an expense, tax we
+     *              now owe the tax office
+     *   self       we pay the tax ourselves from this amount: tax expense
+     *              and tax payable; what changed hands is unchanged
+     *   collected  tax charged on top (VAT and the like): it goes on the bill
+     *
+     * Returns what store / correct keep besides, or null for a bill with lines.
+     */
+    protected function simple(Request $request, $side, $correcting = false)
+    {
+        if (! in_array($side, ['income', 'expenses'], true) || ! $request->boolean('simple')) {
+            return null;
+        }
+        [$type] = self::SIDES[$side];
+
+        $data = $request->validate([
+            'source' => ['required', $this->ours('account_items')],
+            'description' => 'nullable|string|max:255',
+            'amount' => 'required|numeric|min:0.01',
+            'tax_mode' => 'required|in:none,withheld,self,collected',
+            'tax_rate' => 'nullable|required_unless:tax_mode,none|numeric|min:0|max:100',
+            'withholding_type' => 'nullable|in:advance,final',
+            'withholding_reference' => 'nullable|string|max:100',
+            'receipt_state' => 'required|in:received,partial,due',
+            'received' => 'nullable|numeric|min:0',
+        ], [
+            'source.required' => $type === 'income' ? __('Pick where the income came from.') : __('Pick what the money was spent on.'),
+            'receipt_state.required' => __('Say whether the money has changed hands.'),
+            'tax_rate.required_unless' => __('Enter the tax rate.'),
+        ]);
+
+        $source = AccountItem::with('category')->find($data['source']);
+        if (! $source || $source->category?->type !== $type) {
+            throw ValidationException::withMessages(['source' => __('That heading is not for this page.')]);
+        }
+
+        $net = round((float) $data['amount'], 2);
+        $mode = $data['tax_mode'];
+        $rate = $mode === 'none' ? 0.0 : (float) $data['tax_rate'];
+        $calculated = round($net * $rate / 100, 2);
+        $tax = $mode === 'collected' ? $calculated : 0.0;
+        $gross = round($net + $tax, 2);
+        $state = $data['receipt_state'];
+        $withheld = $mode === 'withheld' && $state !== 'due' ? $calculated : 0.0;
+        $payable = round($gross - $withheld, 2);
+        $received = match ($state) {
+            'due' => 0.0,
+            'received' => $payable,
+            default => round((float) ($data['received'] ?? 0), 2),
+        };
+        // A correction changes the bill only: money already taken stays as it is.
+        if ($correcting) {
+            $received = 0.0;
+        } elseif ($state === 'partial' && ($received <= 0 || $received >= $payable)) {
+            throw ValidationException::withMessages(['received' => __('A part payment is more than nothing and less than :amount.', ['amount' => money($payable)])]);
+        }
+
+        $request->merge([
+            'lines' => [['account_item_id' => $source->id, 'description' => trim((string) ($data['description'] ?? '')) ?: $source->name, 'quantity' => 1, 'rate' => $net]],
+            'discount' => 0,
+            'discount_type' => 'amount',
+            'tax_rate_id' => null,
+            'paid_now' => $received,
+        ]);
+        if ($received <= 0) {
+            $request->merge(['method' => null]);
+        }
+
+        return [
+            'tax_percent' => $mode === 'collected' ? $rate : 0,
+            'withheld' => $withheld,
+            'withholding_type' => $data['withholding_type'] ?? 'advance',
+            'pos' => [
+                'tax_mode' => $mode,
+                'tax_rate' => $rate,
+                'withheld' => $withheld,
+                'withholding_type' => $withheld > 0 ? ($data['withholding_type'] ?? 'advance') : null,
+                'withholding_reference' => $withheld > 0 ? (trim((string) ($data['withholding_reference'] ?? '')) ?: null) : null,
+                'self_tax' => $mode === 'self' ? $calculated : 0,
+                'receipt_state' => $state,
+            ],
+        ];
+    }
+
+    /** The tax deducted at source on a bill, as the part-settlement it is (one per bill). */
+    protected function syncWithheld(Invoice $invoice, array $simple)
+    {
+        $method = $invoice->type === 'income' && $simple['withholding_type'] === 'final' ? 'tds_final' : 'tds';
+        $existing = $invoice->payments()->whereIn('method', Payment::TAX_METHODS)->first();
+
+        if ($simple['withheld'] <= 0) {
+            $existing?->delete();
+
+            return;
+        }
+
+        $values = [
+            'type' => $invoice->type, 'party_id' => $invoice->party_id, 'date' => $invoice->date,
+            'amount' => $simple['withheld'], 'method' => $method,
+            'reference' => $simple['pos']['withholding_reference'] ?? null, 'note' => __('Tax deducted at source'),
+        ];
+        $existing ? $existing->update($values) : $invoice->payments()->create($values + ['created_by' => Auth::id()]);
     }
 
     /** Bank, wallet and cheque name the office's own account the money went to. */
@@ -554,6 +693,9 @@ class BillController extends InvoiceController
             'reference' => $pos['reference'] ?? $payment?->reference,
             'referenceNote' => $pos['reference_note'] ?? '',
             'taxName' => $pos['tax'] ?? null,
+            'taxMode' => $pos['tax_mode'] ?? null, 'taxRate' => (float) ($pos['tax_rate'] ?? 0),
+            'withheld' => (float) ($pos['withheld'] ?? 0), 'withholdingType' => $pos['withholding_type'] ?? null, 'withholdingRef' => $pos['withholding_reference'] ?? null,
+            'selfTax' => (float) ($pos['self_tax'] ?? 0), 'receiptState' => $pos['receipt_state'] ?? null,
             'lines' => $bill->lines->map(fn ($l) => [
                 'id' => $l->id, 'account_item_id' => $l->account_item_id, 'name' => $l->description,
                 'qty' => (float) $l->quantity, 'unit' => $l->item?->unit ?: $l->item?->stockProduct?->unit, 'rate' => (float) $l->rate,

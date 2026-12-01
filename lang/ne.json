@@ -1428,5 +1428,15 @@
     ":number rejected": ":number अस्वीकृत भयो",
     "Refund": "रकम फिर्ता",
     "Return refund": "फिर्ता रकम",
-    "Return request": "फिर्ता अनुरोध"
+    "Return request": "फिर्ता अनुरोध",
+    "Pick where the income came from.": "आम्दानीको स्रोत छान्नुहोस्।",
+    "Pick what the money was spent on.": "खर्चको शीर्षक छान्नुहोस्।",
+    "Say whether the money has changed hands.": "रकम प्राप्त / भुक्तानी भयो कि भएन छान्नुहोस्।",
+    "Enter the tax rate.": "करको दर लेख्नुहोस्।",
+    "That heading is not for this page.": "यो शीर्षक यस पृष्ठको लागि होइन।",
+    "A part payment is more than nothing and less than :amount.": "आंशिक रकम शून्यभन्दा बढी र :amount भन्दा कम हुनुपर्छ।",
+    "Tax deducted at source": "स्रोतमा कर कट्टी",
+    "Advance tax (TDS) receivable": "अग्रिम कर (TDS) पाउनुपर्ने",
+    "TDS payable": "TDS तिर्न बाँकी",
+    "Income tax": "आयकर"
 }
