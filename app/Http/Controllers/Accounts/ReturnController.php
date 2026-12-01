@@ -8,6 +8,8 @@ use App\Models\Invoice;
 use App\Models\MoneyAccount;
 use App\Models\Payment;
 use App\Models\ProductReturn;
+use App\Models\ReturnRefund;
+use App\Models\ReturnRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -45,10 +47,17 @@ class ReturnController extends Controller
 
         return view('accounts.returns.index', [
             'records' => $returns,
+            'requests' => ReturnRequest::with(['creator:id,name', 'decider:id,name'])->latest('id')->limit(300)->get()->map(fn ($r) => [
+                'id' => $r->id, 'number' => $r->number, 'type' => $r->type, 'date' => $r->date->toDateString(), 'bs' => bs_date($r->date),
+                'party' => $r->party_name, 'items' => $r->items, 'total' => $r->total, 'reason' => $r->reason, 'evidence' => $r->evidence,
+                'status' => $r->status, 'by' => $r->creator?->name, 'decider' => $r->decider?->name, 'note' => $r->decision_note,
+                'decide' => route('accounts.returns.requests.decide', $r),
+            ])->values(),
+            'parties' => \App\Models\Party::active()->orderBy('name')->get(['id', 'name', 'type'])->map(fn ($p) => [$p->id, $p->name, $p->type])->values(),
             'bills' => ['purchase' => $this->bills('purchase'), 'sales' => $this->bills('sales')],
             'moneyAccounts' => MoneyAccount::active()->orderBy('name')->get()->map(fn ($a) => [$a->id, $a->label, $a->kind]),
             'from' => $request->integer('bill') && in_array($request->query('side'), ['sales', 'purchase'], true) ? ['bill' => $request->integer('bill'), 'side' => $request->query('side')] : null,
-            'can' => ['create' => $request->user()->can('returns:create'), 'delete' => $request->user()->can('returns:delete')],
+            'can' => ['create' => $request->user()->can('returns:create'), 'edit' => $request->user()->can('returns:edit'), 'delete' => $request->user()->can('returns:delete'), 'approve' => $request->user()->can('returns:approve')],
         ]);
     }
 
@@ -172,6 +181,122 @@ class ReturnController extends Controller
         return redirect()->route('accounts.returns.index', ['side' => $type])->with(['alert-type' => 'success', 'message' => __(':number saved', ['number' => $number])]);
     }
 
+    /**
+     * Money paid back on a return after its day (sales), or received back
+     * from the supplier (purchase): its own date, method and account. Never
+     * more than is left of the return, nor more than the party is in credit.
+     */
+    public function refund(Request $request, $type, $number)
+    {
+        $this->allow('edit');
+        abort_unless(array_key_exists($type, ProductReturn::TYPES), 404);
+        $rows = ProductReturn::where('type', $type)->where('number', $number)->get();
+        abort_if($rows->isEmpty(), 404);
+        $first = $rows->first();
+
+        $data = $request->validate([
+            'amount' => 'required|numeric|min:0.01',
+            'method' => ['required', Rule::in(Payment::METHODS)],
+            'money_account_id' => ['nullable', $this->ours('money_accounts')],
+            'date' => 'required|date|before_or_equal:today',
+            'reference' => 'nullable|string|max:100',
+            'note' => 'nullable|string|max:300',
+            'confirmed' => 'accepted',
+        ], ['confirmed.accepted' => __('Confirm the money was actually paid / received.')]);
+
+        $left = $this->stillToRefund($rows);
+        $problem = match (true) {
+            ! $first->party_id => __('A walk-in return was paid back in full on the day.'),
+            $data['date'] < $first->date->toDateString() => __('The refund date cannot be before the return date.'),
+            $data['method'] === 'cheque' && blank($data['reference'] ?? null) => __('Enter the cheque number.'),
+            in_array($data['method'], ['bank', 'cheque', 'online'], true) && empty($data['money_account_id']) => __('Pick the account the money went through.'),
+            $data['amount'] > $left + 0.001 => __('Only :amount is left to refund on :number.', ['amount' => money($left), 'number' => $number]),
+            default => null,
+        };
+        if ($problem) {
+            throw ValidationException::withMessages(['amount' => $problem]);
+        }
+
+        ReturnRefund::create([
+            'type' => $type, 'return_number' => $number, 'party_id' => $first->party_id, 'date' => $data['date'],
+            'amount' => round($data['amount'], 2), 'method' => $data['method'], 'money_account_id' => $data['money_account_id'] ?? null,
+            'reference' => $data['reference'] ?? null, 'note' => $data['note'] ?? null, 'created_by' => Auth::id(),
+        ]);
+
+        return redirect()->route('accounts.returns.index', ['side' => $type])->with(['alert-type' => 'success', 'message' => __('Refund on :number saved', ['number' => $number])]);
+    }
+
+    /**
+     * Goods brought back when the original bill cannot be found: kept as a
+     * request with the reason and evidence. It is never guessed onto a bill
+     * and moves no stock and no money.
+     */
+    public function storeRequest(Request $request)
+    {
+        $this->allow('create');
+        $data = $request->validate([
+            'type' => ['required', Rule::in(array_keys(ProductReturn::TYPES))],
+            'party_id' => ['nullable', $this->ours('parties')],
+            'party_name' => 'nullable|string|max:150',
+            'date' => 'required|date|before_or_equal:today',
+            'items' => 'required|array|min:1',
+            'items.*.name' => 'required|string|max:150',
+            'items.*.qty' => 'required|numeric|min:0.001',
+            'items.*.unit' => 'nullable|string|max:30',
+            'items.*.rate' => 'nullable|numeric|min:0',
+            'reason' => 'required|string|max:1000',
+            'evidence' => 'nullable|string|max:1000',
+        ], [
+            'items.required' => __('Keep at least one item.'),
+            'reason.required' => __('Enter a return reason.'),
+        ]);
+
+        $items = collect($data['items'])->map(fn ($i) => [
+            'name' => trim($i['name']), 'qty' => round((float) $i['qty'], 3), 'unit' => $i['unit'] ?? null,
+            'rate' => round((float) ($i['rate'] ?? 0), 2), 'amount' => round((float) $i['qty'] * (float) ($i['rate'] ?? 0), 2),
+        ])->values()->all();
+
+        $requestRow = ReturnRequest::create([
+            'type' => $data['type'], 'number' => ReturnRequest::nextNumber($data['type']),
+            'party_id' => $data['party_id'] ?? null, 'party_name' => $data['party_name'] ?? null, 'date' => $data['date'],
+            'items' => $items, 'total' => round(collect($items)->sum('amount'), 2),
+            'reason' => $data['reason'], 'evidence' => $data['evidence'] ?? null, 'created_by' => Auth::id(),
+        ]);
+
+        return redirect()->route('accounts.returns.index', ['side' => $data['type']])->with(['alert-type' => 'success', 'message' => __(':number sent for approval', ['number' => $requestRow->number])]);
+    }
+
+    /** The owner's review of a request: accepted or turned down, with a note. Still nothing is posted. */
+    public function decideRequest(Request $request, ReturnRequest $returnRequest)
+    {
+        $this->allow('approve');
+        abort_unless($returnRequest->status === 'pending', 404);
+        $data = $request->validate(['status' => 'required|in:approved,rejected', 'note' => 'nullable|string|max:300']);
+        if ($data['status'] === 'rejected' && blank($data['note'] ?? null)) {
+            throw ValidationException::withMessages(['note' => __('Write why it is rejected.')]);
+        }
+
+        $returnRequest->update(['status' => $data['status'], 'decided_by' => Auth::id(), 'decided_at' => now(), 'decision_note' => $data['note'] ?? null]);
+
+        return redirect()->route('accounts.returns.index', ['side' => $returnRequest->type])->with(['alert-type' => 'success', 'message' => $data['status'] === 'approved'
+            ? __(':number approved', ['number' => $returnRequest->number])
+            : __(':number rejected', ['number' => $returnRequest->number])]);
+    }
+
+    /** What can still be paid back on a return: what is left of it, and no more than the party is in credit. */
+    protected function stillToRefund($rows)
+    {
+        $first = $rows->first();
+        if (! $first->party_id || $first->handling === 'balance') {
+            return 0.0;
+        }
+        $later = ReturnRefund::where('type', $first->type)->where('return_number', $first->number)->sum('amount');
+        $left = round($rows->sum('amount') - $rows->sum('refunded') - $later, 2);
+        $credit = max(0, -(float) $first->party?->balance);
+
+        return max(0, round(min($left, $credit), 2));
+    }
+
     /** Takes back a whole return: every line of its number. */
     public function destroy(ProductReturn $productReturn)
     {
@@ -218,6 +343,10 @@ class ReturnController extends Controller
             'total' => round($rows->sum('amount'), 2), 'refunded' => round($rows->sum('refunded'), 2), 'method' => $first->refund_method, 'reference' => $first->refund_reference,
             'items' => $rows->map(fn ($r) => ['name' => $r->description, 'qty' => $r->quantity + 0, 'rate' => $r->rate, 'amount' => round($r->quantity * $r->rate, 2), 'batch' => $r->batch, 'expiry' => $r->expiry_date?->toDateString(), 'restock' => $r->restock])->values(),
             'destroy' => route('accounts.returns.destroy', $first),
+            'later' => ReturnRefund::where('type', $first->type)->where('return_number', $first->number)->orderBy('date')->get()
+                ->map(fn ($f) => ['date' => $f->date->toDateString(), 'bs' => bs_date($f->date), 'amount' => $f->amount, 'method' => $f->method, 'reference' => $f->reference, 'note' => $f->note])->values(),
+            'left' => $this->stillToRefund($rows),
+            'refund' => route('accounts.returns.refund', [$first->type, $first->number]),
         ];
     }
 }

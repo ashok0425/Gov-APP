@@ -23,7 +23,7 @@ class Permissions
         'registers' => ['Irregularities & assets', 'registers', ['view', 'create', 'edit', 'delete']],
         'stock' => ['Products & inventory', 'inventory', ['view', 'create', 'edit', 'delete', 'approve']],
         'pos' => ['POS / sales bill', 'pos', ['view', 'create']],
-        'returns' => ['Sales & purchase returns', 'returns', ['view', 'create', 'edit', 'delete']],
+        'returns' => ['Sales & purchase returns', 'returns', ['view', 'create', 'edit', 'delete', 'approve']],
         'cash' => ['Cash & bank', 'cash_bank', ['view', 'create', 'delete']],
         'receivables' => ['Receivables & payables', 'receivables', ['view']],
         'vouchers' => ['Vouchers', 'vouchers', ['view', 'create', 'edit', 'delete']],

@@ -171,6 +171,9 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::delete('products/categories', [\App\Http\Controllers\Accounts\ProductController::class, 'destroyCategory'])->name('products.categories.destroy');
         Route::resource('units', \App\Http\Controllers\Accounts\UnitController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::resource('products', \App\Http\Controllers\Accounts\ProductController::class)->only(['index', 'store', 'update', 'destroy']);
+        Route::post('returns/{type}/{number}/refund', [\App\Http\Controllers\Accounts\ReturnController::class, 'refund'])->whereIn('type', ['sales', 'purchase'])->name('returns.refund');
+        Route::post('return-requests', [\App\Http\Controllers\Accounts\ReturnController::class, 'storeRequest'])->name('returns.requests.store');
+        Route::post('return-requests/{returnRequest}/decide', [\App\Http\Controllers\Accounts\ReturnController::class, 'decideRequest'])->name('returns.requests.decide');
         Route::resource('returns', \App\Http\Controllers\Accounts\ReturnController::class)->only(['index', 'store', 'destroy'])->parameters(['returns' => 'productReturn']);
         Route::post('vouchers/{voucher}/reverse', [\App\Http\Controllers\Accounts\VoucherController::class, 'reverse'])->name('vouchers.reverse');
         Route::resource('vouchers', \App\Http\Controllers\Accounts\VoucherController::class)->only(['index', 'store', 'show', 'destroy']);

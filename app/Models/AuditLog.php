@@ -26,6 +26,8 @@ class AuditLog extends Model
         'StockProduct' => 'Product',
         'StockMove' => 'Stock adjustment',
         'ProductReturn' => 'Return',
+        'ReturnRefund' => 'Return refund',
+        'ReturnRequest' => 'Return request',
         'Voucher' => 'Voucher',
         'LedgerAccount' => 'Ledger account',
         'InvoiceSetting' => 'Organization setup',

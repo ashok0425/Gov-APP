@@ -33,6 +33,22 @@
 .ncret-dlg .rline label{margin-top:6px}
 .ncret-dlg .summary{background:#f7eff2;border-radius:10px;padding:10px 14px;line-height:1.9;font-size:15px}
 .ncret-dlg .summary b{color:#741128}
+.ncret-dlg .summary .sum-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border-bottom:1px dashed #e4cfd7;padding:3px 0}
+.ncret-dlg .summary .sum-row>*{display:inline;margin:0}
+.ncret-dlg .summary .sum-row strong{color:#741128}
+.ncret-dlg textarea{width:100%}
+.ncret .requests>div,.ncret .requests>.req-new{margin-left:4px}
+.ncret-dlg .summary .movement{margin:6px 0 0;color:#8a7981;font-size:13px}
+.ncret .requests{margin-top:14px}
+.ncret .requests>summary{cursor:pointer;font-weight:700;color:#741128;padding:14px 18px;background:#fff;border:1px solid #eadde3;border-radius:12px}
+.ncret .requests article{background:#fff;border:1px solid #eadde3;border-radius:12px;padding:12px 16px;margin-top:8px}
+.ncret .requests article p{margin:4px 0;color:#5c4a52}
+.ncret .requests form{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ncret .requests form input{flex:1;min-width:180px}
+.ncret .req-new{margin-top:8px}
+.ncret-dlg .req-line{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:6px;margin-bottom:6px}
+.ncret-dlg .history p{margin:2px 0;font-size:14px}
+@media(max-width:640px){.ncret-dlg .req-line{grid-template-columns:1fr 1fr}}
 .ncret-dlg .refund{border:1px dashed #d9b9c4;border-radius:10px;padding:10px 12px}
 .ncret-dlg .check{display:flex;gap:8px;align-items:flex-start;font-weight:400}
 .ncret-dlg .check input{width:auto;min-height:0;margin-top:5px}
@@ -80,6 +96,10 @@
             <div class="archive-count" id="count"></div>
             <div class="archive-results" id="results"></div>
         </section>
+        {{-- Goods brought back when the original bill cannot be found: a request for the owner, never a guessed bill. --}}
+        <details class="requests" id="requests"><summary id="requestsTitle"></summary><div id="requestList"></div>
+            @if ($can['create'])<button type="button" class="req-new" id="requestNew"></button>@endif
+        </details>
     </div>
 </div>
 
@@ -128,6 +148,49 @@
     </form>
 </dialog>
 @endif
+@if ($can['edit'])
+<dialog id="refundDlg" class="ncpos-dlg ncret-dlg">
+    <form id="refundForm" method="POST">
+        @csrf
+        <h2 id="rfTitle"></h2>
+        <p class="field-hint" id="rfLeft"></p>
+        <div class="grid">
+            <div><label for="rfAmount" id="rfAmountLabel"></label><input type="number" min="0.01" step="0.01" id="rfAmount" name="amount" inputmode="decimal" required></div>
+            <div><label for="rfMethod" id="rfMethodLabel"></label><select id="rfMethod" name="method" data-no-search></select></div>
+            <div id="rfAccountWrap"><label for="rfAccount" id="rfAccountLabel"></label><select id="rfAccount" name="money_account_id" data-no-search></select></div>
+            <div><label for="rfDate" id="rfDateLabel"></label><input type="date" id="rfDate" name="date" required></div>
+            <div class="full"><label for="rfRef" id="rfRefLabel"></label><input id="rfRef" name="reference" maxlength="100"></div>
+            <div class="full"><label for="rfNote" id="rfNoteLabel"></label><input id="rfNote" name="note" maxlength="300"></div>
+            <label class="check full"><input type="checkbox" name="confirmed" value="1" id="rfConfirmed" required><span id="rfConfirmText"></span></label>
+        </div>
+        <div class="dialog-actions"><button type="button" id="rfCancel"></button><button type="submit" class="primary" id="rfSave"></button></div>
+    </form>
+</dialog>
+@endif
+@if ($can['create'])
+<dialog id="requestDlg" class="ncpos-dlg ncret-dlg">
+    <form id="requestForm" method="POST" action="{{ route('accounts.returns.requests.store') }}">
+        @csrf
+        <input type="hidden" name="type" id="rqType">
+        <h2 id="rqTitle"></h2>
+        <p class="field-hint" id="rqHelp"></p>
+        <div class="grid">
+            <div><label for="rqParty" id="rqPartyLabel"></label><select id="rqParty" name="party_id" data-no-search></select></div>
+            <div><label for="rqPartyName" id="rqPartyNameLabel"></label><input id="rqPartyName" name="party_name" maxlength="150"></div>
+            <div><label for="rqDate" id="rqDateLabel"></label><input type="date" id="rqDate" name="date" required></div>
+        </div>
+        <h3 id="rqItemsTitle"></h3>
+        <div id="rqLines"></div>
+        <button type="button" id="rqAdd"></button>
+        <div class="grid" style="margin-top:10px">
+            <div class="full"><label for="rqReason" id="rqReasonLabel"></label><textarea id="rqReason" name="reason" maxlength="1000" rows="2" required></textarea></div>
+            <div class="full"><label for="rqEvidence" id="rqEvidenceLabel"></label><textarea id="rqEvidence" name="evidence" maxlength="1000" rows="2"></textarea></div>
+        </div>
+        <div class="form-errors" id="rqError" role="alert"></div>
+        <div class="dialog-actions"><button type="button" id="rqCancel"></button><button type="submit" class="primary" id="rqSave"></button></div>
+    </form>
+</dialog>
+@endif
 <dialog id="report" class="ncpos-dlg ncret-dlg">
     <div id="reportContent"></div>
     <div class="dialog-actions"><button type="button" id="printReport"></button><button type="button" id="closeReport"></button></div>
@@ -141,6 +204,8 @@
 'use strict';
 const DATA = {
     records: @json($records),
+    requests: @json($requests),
+    parties: @json($parties),
     bills: @json($bills),
     moneyAccounts: @json($moneyAccounts),
     can: @json($can),
@@ -201,12 +266,92 @@ function paintRecords() {
     $('count').textContent = t('अभिलेख: ', 'Records: ') + list.length;
     $('results').innerHTML = list.map(r => '<article class="archive-card"><header><strong>' + esc(r.number) + '</strong><small>' + esc(r.bs) + '</small></header>'
         + '<h4>' + esc(r.party || t('नगद कारोबार', 'Cash transaction')) + '</h4><small>' + t('मूल बिल: ', 'Source invoice: ') + esc(r.invoice || '—') + ' · ' + esc(r.reason || '') + '</small>'
-        + '<div class="archive-metrics"><div><small>' + t('सामान', 'Items') + '</small><strong>' + r.items.length + '</strong></div><div><small>' + t('फिर्ता रकम', 'Return amount') + '</small><strong>' + money(r.total) + '</strong></div><div><small>' + (mode === 'purchase' ? t('फिर्ता पाएको', 'Refund received') : t('फिर्ता दिएको', 'Refunded')) + '</small><strong>' + money(r.refunded) + '</strong></div></div>'
+        + '<div class="archive-metrics"><div><small>' + t('सामान', 'Items') + '</small><strong>' + r.items.length + '</strong></div><div><small>' + t('फिर्ता रकम', 'Return amount') + '</small><strong>' + money(r.total) + '</strong></div><div><small>' + (mode === 'purchase' ? t('फिर्ता पाएको', 'Refund received') : t('फिर्ता दिएको', 'Refunded')) + '</small><strong>' + money(r.refunded + laterSum(r)) + '</strong></div></div>'
+        + (r.left > 0 ? '<p class="field-hint">' + (mode === 'purchase' ? t('अझै लिन बाँकी: रु. ', 'Refund receivable: Rs. ') : t('अझै दिन बाँकी: रु. ', 'Refund payable: Rs. ')) + money(r.left) + '</p>' : '')
         + '<footer><span class="badge-pos paid">' + esc(status(r)) + '</span><div><button type="button" data-view="' + esc(r.number) + '">' + t('हेर्नुहोस्', 'View') + '</button> '
+        + (DATA.can.edit && r.left > 0 ? '<button type="button" data-refund="' + esc(r.number) + '">' + (mode === 'purchase' ? t('रकम फिर्ता लिनुहोस्', 'Receive refund') : t('रकम फिर्ता दिनुहोस्', 'Pay refund')) + '</button> ' : '')
         + (DATA.can.delete ? '<form method="POST" action="' + esc(r.destroy) + '" style="display:inline" onsubmit="return confirm(' + esc(JSON.stringify(t('यो फिर्ता हटाउने? स्टक र हिसाब फर्किन्छ।', 'Delete this return? Stock and balances go back.'))) + ')"><input type="hidden" name="_token" value="' + esc(DATA.csrf) + '"><input type="hidden" name="_method" value="DELETE"><button>×</button></form>' : '')
         + '</div></footer></article>').join('') || '<p>' + t('फिर्ता अभिलेख छैन।', 'No return records.') + '</p>';
 }
-$('results').onclick = e => { const b = e.target.closest('[data-view]'); if (b) report([DATA.records.find(r => r.number === b.dataset.view)]); };
+$('results').onclick = e => {
+    const b = e.target.closest('[data-view]'); if (b) report([DATA.records.find(r => r.number === b.dataset.view && r.type === mode)]);
+    const f = e.target.closest('[data-refund]'); if (f) openRefund(DATA.records.find(r => r.number === f.dataset.refund && r.type === mode));
+};
+function laterSum(r) { return (r.later || []).reduce((n, x) => n + Number(x.amount), 0); }
+
+/* Money paid / received back on a return after its day. */
+function openRefund(r) {
+    if (!r || !$('refundDlg')) return;
+    $('refundForm').action = r.refund; $('refundForm').reset();
+    $('rfTitle').textContent = r.number + ' · ' + (mode === 'purchase' ? t('रकम फिर्ता लिनुहोस्', 'Receive refund') : t('रकम फिर्ता दिनुहोस्', 'Pay refund'));
+    $('rfLeft').textContent = (mode === 'purchase' ? t('अझै लिन बाँकी: रु. ', 'Refund receivable: Rs. ') : t('अझै दिन बाँकी: रु. ', 'Refund payable: Rs. ')) + money(r.left) + (r.party ? ' · ' + r.party : '');
+    $('rfAmount').max = r.left; $('rfAmount').value = r.left; $('rfDate').value = today(); $('rfDate').max = today(); $('rfDate').min = r.date;
+    $('rfAmountLabel').textContent = mode === 'purchase' ? t('अहिले प्राप्त गर्ने फिर्ता रकम', 'Refund received now') : t('अहिले ग्राहकलाई दिने रकम', 'Refund paid now');
+    $('rfMethodLabel').textContent = t('माध्यम', 'Method'); $('rfAccountLabel').textContent = t('खाता', 'Account'); $('rfDateLabel').textContent = t('रकमको मिति', 'Refund date');
+    $('rfRefLabel').textContent = t('कारोबार / चेक नम्बर', 'Transaction / cheque no.'); $('rfNoteLabel').textContent = t('कैफियत — ऐच्छिक', 'Note — optional');
+    $('rfConfirmText').textContent = t('यो रकम वास्तवमै दिइएको / प्राप्त भएको हो।', 'This money was actually paid / received.');
+    $('rfCancel').textContent = t('रद्द', 'Cancel'); $('rfSave').textContent = t('सुरक्षित गर्नुहोस्', 'Save');
+    $('rfMethod').innerHTML = Object.entries(METHODS).map(([k, v]) => '<option value="' + k + '">' + t(v[0], v[1]) + '</option>').join('');
+    const accounts = () => {
+        const m = $('rfMethod').value, kind = m === 'online' ? 'wallet' : 'bank';
+        $('rfAccountWrap').hidden = m === 'cash';
+        $('rfAccount').innerHTML = '<option value="">' + t('छान्नुहोस्', 'Select') + '</option>' + DATA.moneyAccounts.filter(a => m !== 'cash' && a[2] === kind).map(a => '<option value="' + a[0] + '">' + esc(a[1]) + '</option>').join('');
+    };
+    $('rfMethod').onchange = accounts; accounts();
+    $('refundDlg').showModal();
+}
+if ($('rfCancel')) $('rfCancel').onclick = () => $('refundDlg').close();
+if ($('refundForm')) $('refundForm').onsubmit = e => {
+    const m = $('rfMethod').value, problems = [];
+    if (Number($('rfAmount').value) > Number($('rfAmount').max) + 0.001) problems.push(t('बाँकीभन्दा बढी फिर्ता हुन मिल्दैन।', 'Cannot refund more than is left.'));
+    if (m === 'cheque' && !$('rfRef').value.trim()) problems.push(t('चेक नम्बर राख्नुहोस्।', 'Enter the cheque number.'));
+    if (m !== 'cash' && !$('rfAccount').value) problems.push(t('खाता छान्नुहोस्।', 'Pick the account.'));
+    if (problems.length) { e.preventDefault(); alert(problems.join('\n')); }
+};
+
+/* Returns whose original bill cannot be found: requests the owner reviews. Nothing moves until then — or after. */
+function paintRequests() {
+    const rows = DATA.requests.filter(r => r.type === mode),
+        state = {pending: t('आधिकारिक व्यक्तिको स्वीकृति बाँकी', 'Authorized person approval pending'), approved: t('स्वीकृत', 'Approved'), rejected: t('अस्वीकृत', 'Rejected')};
+    $('requestsTitle').textContent = t('मूल बिल नभेटिएका फिर्ता अनुरोध', 'Unidentified-source return requests') + ' · ' + rows.length;
+    if ($('requestNew')) $('requestNew').textContent = '+ ' + t('मूल बिल नभेटिएको फिर्ता अनुरोध', 'Return request without a source bill');
+    $('requestList').innerHTML = rows.map(r => '<article><strong>' + esc(r.number) + ' · ' + esc(r.bs) + '</strong>'
+        + '<p>' + esc(r.party || t('नाम नभएको नगद कारोबार', 'Unnamed cash transaction')) + ' · रु. ' + money(r.total) + ' · <span class="badge-state ' + (r.status === 'pending' ? '' : r.status) + '">' + esc(state[r.status]) + '</span></p>'
+        + '<p>' + esc(r.items.map(i => i.name + ' ' + i.qty + (i.unit ? ' ' + i.unit : '')).join(' · ')) + '</p>'
+        + '<p>' + esc(r.reason) + (r.evidence ? ' · ' + esc(r.evidence) : '') + '</p>'
+        + (r.status !== 'pending' ? '<p class="field-hint">' + esc(r.decider || '') + (r.note ? ' · ' + esc(r.note) : '') + '</p>' : '')
+        + (r.status === 'pending' && DATA.can.approve ? '<form method="POST" action="' + esc(r.decide) + '"><input type="hidden" name="_token" value="' + esc(DATA.csrf) + '"><input name="note" maxlength="300" placeholder="' + esc(t('टिप्पणी — अस्वीकृत गर्दा अनिवार्य', 'Note — required to reject')) + '"><button name="status" value="approved">' + t('स्वीकृत गर्नुहोस्', 'Approve') + '</button><button name="status" value="rejected">' + t('अस्वीकृत गर्नुहोस्', 'Reject') + '</button></form>' : '')
+        + '</article>').join('') || '<p class="field-hint" style="padding:8px 4px">' + t('अनुरोध छैन।', 'No requests.') + '</p>';
+}
+let requestRows = 0;
+function requestLine() {
+    const i = requestRows++, d = document.createElement('div'); d.className = 'req-line';
+    d.innerHTML = '<input name="items[' + i + '][name]" required maxlength="150" placeholder="' + esc(t('सामान', 'Item')) + '">'
+        + '<input name="items[' + i + '][qty]" type="number" min="0.001" step="0.001" required placeholder="' + esc(t('परिमाण', 'Qty')) + '">'
+        + '<input name="items[' + i + '][unit]" maxlength="30" placeholder="' + esc(t('एकाइ', 'Unit')) + '">'
+        + '<input name="items[' + i + '][rate]" type="number" min="0" step="0.01" placeholder="' + esc(t('दर', 'Rate')) + '">'
+        + '<button type="button" aria-label="Remove">×</button>';
+    d.querySelector('button').onclick = () => { if ($('rqLines').children.length > 1) d.remove(); };
+    $('rqLines').append(d);
+}
+function openRequest() {
+    $('requestForm').reset(); $('rqType').value = mode; $('rqLines').innerHTML = ''; requestLine(); $('rqError').textContent = '';
+    $('rqTitle').textContent = t('मूल बिल नभेटिएको फिर्ता अनुरोध', 'Return request without a source bill');
+    $('rqHelp').textContent = t('मूल बिल नभेटिए अनुमान नगर्नुहोस्। यो अनुरोधले स्टक, नगद वा पुरानो बिल बदल्दैन; आधिकारिक व्यक्तिले प्रमाण हेरेर निर्णय गर्नुहुन्छ।', 'Do not guess the bill. This request changes no stock, cash or old bill; an authorized person reviews the evidence and decides.');
+    $('rqPartyLabel').textContent = mode === 'purchase' ? t('आपूर्तिकर्ता — ऐच्छिक', 'Supplier — optional') : t('ग्राहक — ऐच्छिक', 'Customer — optional');
+    $('rqParty').innerHTML = '<option value="">' + t('नाम नभएको नगद कारोबार', 'Unnamed cash transaction') + '</option>' + DATA.parties.filter(p => p[2] === (mode === 'purchase' ? 'supplier' : 'customer')).map(p => '<option value="' + p[0] + '">' + esc(p[1]) + '</option>').join('');
+    $('rqParty').onchange = () => { const p = DATA.parties.find(x => String(x[0]) === $('rqParty').value); $('rqPartyName').value = p ? p[1] : ''; };
+    $('rqPartyNameLabel').textContent = t('नाम (थाहा भए)', 'Name (if known)'); $('rqDateLabel').textContent = t('मिति', 'Date');
+    $('rqDate').value = today(); $('rqDate').max = today();
+    $('rqItemsTitle').textContent = t('फिर्ता आएको सामान', 'Items brought back'); $('rqAdd').textContent = '+ ' + t('सामान थप्नुहोस्', 'Add item');
+    $('rqReasonLabel').textContent = t('कारण *', 'Reason *'); $('rqEvidenceLabel').textContent = t('प्रमाण / विवरण', 'Evidence / details');
+    $('rqCancel').textContent = t('रद्द', 'Cancel'); $('rqSave').textContent = t('स्वीकृतिका लागि पठाउनुहोस्', 'Send for approval');
+    $('requestDlg').showModal();
+}
+if ($('requestNew')) $('requestNew').onclick = openRequest;
+if ($('rqAdd')) $('rqAdd').onclick = () => requestLine();
+if ($('rqCancel')) $('rqCancel').onclick = () => $('requestDlg').close();
+
 $('recordsToggle').onclick = () => { $('records').hidden = !$('records').hidden; $('recordsToggle').querySelector('.nc-fold-arrow').textContent = $('records').hidden ? '👇' : '👆'; };
 $('filtersToggle').onclick = () => { $('filters').hidden = !$('filters').hidden; if (!$('filters').hidden) $('fq').focus(); };
 $('fq').oninput = () => { F.q = $('fq').value; paintRecords(); };
@@ -229,6 +374,7 @@ function report(rows) {
         + r.items.map(i => '<tr><td>' + esc(i.name) + (i.batch ? ' · ' + esc(i.batch) : '') + (i.expiry ? ' · ' + esc(i.expiry) : '') + (i.restock === false ? ' · ' + t('बिग्रेको', 'Damaged') : '') + '</td><td class="n">' + i.qty + '</td><td class="n">' + money(i.rate) + '</td><td class="n">' + money(i.amount) + '</td></tr>').join('') + '</tbody></table>'
         + '<p>' + t('छुट: ', 'Discount: ') + money(r.discount) + ' · ' + t('कर: ', 'Tax: ') + money(r.tax) + '</p><strong>' + t('कुल: रु. ', 'Total: Rs. ') + money(r.total) + '</strong>'
         + '<p>' + esc(handlingLabel(r.handling)) + (r.refunded ? ' · ' + t('रकम: ', 'Money: ') + money(r.refunded) + (r.method && METHODS[r.method] ? ' · ' + t(METHODS[r.method][0], METHODS[r.method][1]) : '') + (r.reference ? ' · ' + esc(r.reference) : '') : '') + '</p>'
+        + ((r.later || []).length ? '<details class="history" open><summary>' + t('कार्य इतिहास र रकम फिर्ता', 'Action history and refunds') + '</summary>' + r.later.map(x => '<p>' + esc(x.bs || x.date) + ' · ' + esc(METHODS[x.method] ? t(METHODS[x.method][0], METHODS[x.method][1]) : x.method) + ' · ' + money(x.amount) + (x.reference ? ' · ' + esc(x.reference) : '') + (x.note ? ' · ' + esc(x.note) : '') + '</p>').join('') + '</details>' : '')
         + (r.number ? '' : '<p class="field-hint">' + t('प्रिभ्यु — स्टक र रकम बदलिएको छैन।', 'Preview — stock and money unchanged.') + '</p>') + '</section>').join('');
     $('printReport').textContent = t('प्रिन्ट', 'Print'); $('closeReport').textContent = t('बन्द गर्नुहोस्', 'Close');
     $('report').showModal();
@@ -309,7 +455,13 @@ if (DATA.can.create) {
     function total() {
         const r = capture() || {subtotal: 0, discount: 0, tax: 0, total: 0};
         const offset = bill && $('handling').value === 'balance' ? Math.min(Number(bill.due || 0), r.total) : 0;
-        $('summary').innerHTML = t('फिर्ता सामानको रकम: ', 'Returned goods: ') + '<b>' + money(r.subtotal) + '</b> · ' + t('छुट: ', 'Discount: ') + '<b>' + money(r.discount) + '</b> · ' + t('कर: ', 'Tax: ') + '<b>' + money(r.tax) + '</b><br>'
+        const h = $('handling').value, paid = h === 'refund' ? Number($('refundAmount').value || 0) : 0, cheque = $('refundMethod').value === 'cheque', credit = round(Math.max(0, r.total - offset)), walkIn = bill && !bill.party;
+        const rows = [[t('कुल फिर्ता', 'Total return'), r.total], [t('बाँकीमा मिल्ने', 'Balance offset'), offset],
+            [h === 'credit' ? (mode === 'purchase' ? t('आपूर्तिकर्तासँग हाम्रो अग्रिम', 'Our supplier advance') : t('ग्राहकको अग्रिम', 'Customer advance')) : cheque ? t('साटिन बाँकी चेक', 'Cheque pending') : mode === 'purchase' ? t('अहिले प्राप्त', 'Received now') : t('अहिले दिएको', 'Paid now'), h === 'credit' ? credit : (walkIn ? r.total : paid)],
+            [h === 'refund' ? (mode === 'purchase' ? t('अझै लिन बाँकी', 'Refund receivable') : t('अझै दिन बाँकी', 'Refund payable')) : t('बाँकी क्रेडिट', 'Remaining credit'), h === 'refund' ? (walkIn ? 0 : Math.max(0, credit - paid)) : (h === 'credit' ? credit : 0)]];
+        $('summary').innerHTML = rows.map(([l, v]) => '<div class="sum-row"><span>' + esc(l) + '</span><strong>' + money(v) + '</strong></div>').join('')
+            + (h === 'refund' && !walkIn && paid === 0 && bill ? '<p class="movement">' + t('अहिले पैसा फिर्ता भएको छैन।', 'No money has been refunded yet.') + '</p>' : '')
+            + '<p class="movement">' + t('फिर्ता सामानको रकम: ', 'Returned goods: ') + '<b>' + money(r.subtotal) + '</b> · ' + t('छुट: ', 'Discount: ') + '<b>' + money(r.discount) + '</b> · ' + t('कर: ', 'Tax: ') + '<b>' + money(r.tax) + '</b><br>'
             + t('फिर्ता रकम: रु. ', 'Return amount: Rs. ') + '<b>' + money(r.total) + '</b>'
             + (bill && bill.party ? '<br>' + t('मूल बिलको बाँकीमा मिलाउने: ', 'Offset against the bill\'s balance: ') + '<b>' + money(offset) + '</b> · ' + t('अग्रिम / क्रेडिट: ', 'Advance / credit: ') + '<b>' + money(Math.max(0, r.total - offset - (r.refunded || 0))) + '</b>' : (bill ? '<br>' + t('नगद कारोबार: पूरा रकम फिर्ता हुन्छ।', 'Cash sale: the whole amount is paid back.') : ''));
     }
@@ -345,7 +497,7 @@ if (DATA.can.create) {
     $('begin').onclick = () => window.openReturn(null);
 }
 
-function render() { document.documentElement.lang = lang; paintTop(); paintRecords(); }
+function render() { document.documentElement.lang = lang; paintTop(); paintRecords(); paintRequests(); }
 $('language').onchange = () => { lang = $('language').value; render(); fetch(DATA.localeUrl + '/' + lang, {credentials: 'same-origin', redirect: 'manual'}); };
 render();
 

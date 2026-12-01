@@ -104,7 +104,8 @@ class Party extends Model
         return $query->select('parties.*')
             ->selectSub(Invoice::selectRaw('COALESCE(SUM(total), 0)')->whereColumn('party_id', 'parties.id'), 'billed')
             ->selectSub(Payment::selectRaw('COALESCE(SUM(amount), 0)')->whereColumn('party_id', 'parties.id'), 'settled')
-            ->selectSub(ProductReturn::selectRaw('COALESCE(SUM(amount - refunded), 0)')->whereColumn('party_id', 'parties.id'), 'returned');
+            ->selectSub(ProductReturn::selectRaw('COALESCE(SUM(amount - refunded), 0)')->whereColumn('party_id', 'parties.id'), 'returned')
+            ->selectSub(ReturnRefund::selectRaw('COALESCE(SUM(amount), 0)')->whereColumn('party_id', 'parties.id'), 'refunded_later');
     }
 
     /** Still owed, opening balance included: by them, or for a supplier to them. */
@@ -115,7 +116,10 @@ class Party extends Model
         // Goods sent back, less money paid back for them, come off the balance.
         $returned = $this->returned ?? ProductReturn::where('party_id', $this->id)->selectRaw('COALESCE(SUM(amount - refunded), 0) as r')->value('r');
 
-        return round($this->opening_balance + $billed - $settled - (float) $returned, 2);
+        // Money paid back on a return later puts that much back on the balance.
+        $later = $this->refunded_later ?? ReturnRefund::where('party_id', $this->id)->sum('amount');
+
+        return round($this->opening_balance + $billed - $settled - (float) $returned + (float) $later, 2);
     }
 
     /** Customer or Supplier, the same in every office. */

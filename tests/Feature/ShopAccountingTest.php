@@ -341,6 +341,57 @@ class ShopAccountingTest extends TestCase
         $this->get(route('accounts.returns.index'))->assertOk()->assertSee('SRN-0001')->assertSee('SRN-0002');
     }
 
+    public function test_a_return_is_refunded_later_and_a_return_without_its_bill_is_a_request(): void
+    {
+        [$product, $buy, $sell] = $this->product('Soap', 38, 45);
+        $customer = Party::create(['type' => 'customer', 'name' => 'Sita', 'status' => 1]);
+        $this->purchase($buy, 20);
+        $this->post(route('accounts.invoices.store'), [
+            'type' => 'income', 'date' => today()->toDateString(), 'party_id' => $customer->id,
+            'lines' => [['account_item_id' => $sell->id, 'quantity' => 4, 'rate' => 45]],
+            'paid_now' => 180, 'payment_method' => 'cash',
+        ])->assertSessionHasNoErrors();
+        $sale = Invoice::where('type', 'income')->firstOrFail();
+        $this->assertSame(0.0, $customer->fresh()->balance);
+
+        // Two come back, to be paid back — nothing paid yet, so the shop owes her 90.
+        $this->post(route('accounts.returns.store'), [
+            'type' => 'sales', 'invoice_id' => $sale->id, 'date' => today()->toDateString(), 'lines' => [$sale->lines()->first()->id => 2],
+            'reason' => 'Torn', 'handling' => 'refund', 'condition' => 'saleable',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(-90.0, $customer->fresh()->balance);
+        $number = ProductReturn::where('type', 'sales')->value('number');
+
+        // Paid back later, in part: it must be confirmed, and never more than is left.
+        $refund = ['amount' => 50, 'method' => 'cash', 'date' => today()->toDateString()];
+        $this->post(route('accounts.returns.refund', ['sales', $number]), $refund)->assertSessionHasErrors('confirmed');
+        $this->post(route('accounts.returns.refund', ['sales', $number]), $refund + ['confirmed' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(-40.0, $customer->fresh()->balance);
+        $this->post(route('accounts.returns.refund', ['sales', $number]), ['amount' => 41] + $refund + ['confirmed' => 1])->assertSessionHasErrors('amount');
+        $this->post(route('accounts.returns.refund', ['sales', $number]), ['amount' => 40, 'method' => 'cheque'] + $refund + ['confirmed' => 1])->assertSessionHasErrors('amount');
+        $this->post(route('accounts.returns.refund', ['sales', $number]), ['amount' => 40] + $refund + ['confirmed' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(0.0, $customer->fresh()->balance);
+        $this->assertSame(90.0, (float) \App\Models\ReturnRefund::sum('amount'));
+        $this->get(route('accounts.returns.index', ['side' => 'sales']))->assertOk()->assertSee('"left":0', false);
+
+        // The bill cannot be found: a request, which moves no stock and no money, and the owner decides it.
+        $stock = $product->fresh()->quantity;
+        $this->post(route('accounts.returns.requests.store'), ['type' => 'sales', 'date' => today()->toDateString(), 'items' => [['name' => 'Soap', 'qty' => 1, 'rate' => 45]]])
+            ->assertSessionHasErrors('reason');
+        $this->post(route('accounts.returns.requests.store'), [
+            'type' => 'sales', 'party_name' => 'Walk-in', 'date' => today()->toDateString(),
+            'items' => [['name' => 'Soap', 'qty' => 1, 'unit' => 'pcs', 'rate' => 45]], 'reason' => 'Lost the bill', 'evidence' => 'Shop stamp on pack',
+        ])->assertSessionHasNoErrors();
+        $request = \App\Models\ReturnRequest::firstOrFail();
+        $this->assertSame(['RR-0001', 'pending', 45.0], [$request->number, $request->status, $request->total]);
+        $this->assertSame($stock, $product->fresh()->quantity);
+        $this->post(route('accounts.returns.requests.decide', $request), ['status' => 'rejected'])->assertSessionHasErrors('note');
+        $this->post(route('accounts.returns.requests.decide', $request), ['status' => 'approved'])->assertSessionHasNoErrors();
+        $this->assertSame('approved', $request->fresh()->status);
+        $this->assertSame($stock, $product->fresh()->quantity);
+        $this->get(route('accounts.returns.index', ['side' => 'sales']))->assertOk()->assertSee('RR-0001');
+    }
+
     public function test_a_return_takes_back_its_share_of_the_bills_discount_and_tax(): void
     {
         [$product, $buy, $sell] = $this->product('Oil', 200, 250);

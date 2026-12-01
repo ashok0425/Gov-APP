@@ -460,6 +460,17 @@ class Ledger
                 $pair($return->date, $money, 'payable', $return->refunded, $label, 'Refunds received');
             }
         }
+
+        // Money paid / received back on a return after its day.
+        foreach (\App\Models\ReturnRefund::all() as $refund) {
+            $money = LedgerAccount::keyForMethod($refund->method);
+            $label = $refund->return_number.' — '.__('Refund');
+            if ($refund->type === 'sales') {
+                $pair($refund->date, 'receivable', $money, $refund->amount, $label, 'Refunds paid');
+            } else {
+                $pair($refund->date, $money, 'payable', $refund->amount, $label, 'Refunds received');
+            }
+        }
     }
 
     protected function stockMoves(callable $pair)

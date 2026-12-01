@@ -1415,5 +1415,18 @@
     "Cheque on :number cleared": ":number को चेक साटियो",
     "Cheque on :number marked returned": ":number को चेक फिर्ता आएको जनाइयो",
     "Cheque on :number cancelled": ":number को चेक रद्द गरियो",
-    "Taxable amount": "करयोग्य रकम"
+    "Taxable amount": "करयोग्य रकम",
+    "A walk-in return was paid back in full on the day.": "नगद कारोबारको फिर्ता सोही दिन पूरा फिर्ता भइसकेको छ।",
+    "Pick the account the money went through.": "रकम गएको / आएको खाता छान्नुहोस्।",
+    "Only :amount is left to refund on :number.": ":number मा फिर्ता गर्न बाँकी :amount मात्र छ।",
+    "Refund on :number saved": ":number को रकम फिर्ता सुरक्षित भयो",
+    "Keep at least one item.": "कम्तीमा एउटा सामान राख्नुहोस्।",
+    "Enter a return reason.": "फिर्ताको कारण राख्नुहोस्।",
+    ":number sent for approval": ":number स्वीकृतिका लागि पठाइयो",
+    "Write why it is rejected.": "अस्वीकृत गर्नुको कारण लेख्नुहोस्।",
+    ":number approved": ":number स्वीकृत भयो",
+    ":number rejected": ":number अस्वीकृत भयो",
+    "Refund": "रकम फिर्ता",
+    "Return refund": "फिर्ता रकम",
+    "Return request": "फिर्ता अनुरोध"
 }
