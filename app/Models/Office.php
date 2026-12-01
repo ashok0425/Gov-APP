@@ -73,14 +73,22 @@ class Office extends Model
         'other_income', 'receivables', 'cash_bank', 'vouchers', 'ledger', 'audit',
     ];
 
-    /** MODULES split in two: ['common' => [...], 'optional' => [...]]. */
+    /** The digital system (the website): its posts and its menu. */
+    public const DIGITAL_MODULES = ['posts', 'post_categories'];
+
+    /**
+     * MODULES as the super admin ticks them: the digital system first, then
+     * the accounting system, common and optional:
+     * ['digital' => [...], 'common' => [...], 'optional' => [...]].
+     */
     public static function moduleGroups()
     {
         $all = collect(self::MODULES);
 
         return [
+            'digital' => $all->only(self::DIGITAL_MODULES)->all(),
             'common' => $all->only(self::COMMON_MODULES)->all(),
-            'optional' => $all->except(self::COMMON_MODULES)->all(),
+            'optional' => $all->except(array_merge(self::COMMON_MODULES, self::DIGITAL_MODULES))->all(),
         ];
     }
 

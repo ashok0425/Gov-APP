@@ -60,10 +60,12 @@
     border: 0;
     font: inherit;
     font-size: 17px;
-    font-weight: 750;
+    font-weight: 400;
     line-height: 1.4;
     cursor: pointer;
 }
+/* The heading over the accounting groups. */
+.nc-system { margin: 12px 10px 0; padding-top: 10px; border-top: 1px solid #ffffff1f; color: #c8aeb5; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
 .nc-group .ic { display: flex; align-items: center; justify-content: center; flex: 0 0 22px; font-size: 19px; }
 .nc-group .tx { min-width: 0; flex: 1; }
 .nc-group small { display: block; font-size: 12px; color: #c8aeb5; font-weight: 400; margin-top: 3px; }
@@ -97,6 +99,12 @@
 .nc-navitem[aria-current=page] { background: #39000b; color: #fff !important; border-color: #6b2638; box-shadow: inset 3px 0 #d6a4b0; }
 .nc-navitem .nc-count { font-style: normal; font-size: 12px; color: #c8aeb5; }
 .nc-home { margin-bottom: 4px; }
+/* A submenu inside a group (Settings > Business types). */
+.nc-sub > summary { list-style: none; cursor: pointer; }
+.nc-sub > summary::-webkit-details-marker { display: none; }
+.nc-sub > summary .chevron { flex: 0 0 auto; font-size: 19px; line-height: 1; transition: transform .15s; }
+.nc-sub[open] > summary .chevron { transform: rotate(90deg); }
+.nc-subitems { margin-left: 14px; padding-left: 6px; border-left: 1px solid #ffffff26; }
 
 /* ----------------------------------------------------------- the top bar */
 .navbar.nc-topbar {

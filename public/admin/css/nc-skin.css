@@ -87,3 +87,14 @@ body.nc-skin main.content .card-header.nc-quiet-header{display:none}
 body.nc-skin .lg-head.nc-made-head{margin-bottom:14px}
 @media(max-width:700px){.nc-begin{font-size:16px;min-height:54px}.nc-fold{font-size:17px;min-height:52px}}
 @media print{.nc-begin,.nc-fold{display:none!important}}
+
+/* Text on the maroon/purple backgrounds must stay light: header links and
+   coloured text (text-danger…) in card headers, and badges that are links. */
+body.nc-skin main.content .card-header a:not(.btn):not(.nav-link),
+body.nc-skin main.content .card-header [class*="text-"]:not(.btn):not(.badge),
+body.nc-skin main.content .card-header.text-danger,
+body.nc-skin main.content .card-header.text-success,
+body.nc-skin main.content .card-header.text-warning{color:#f3dfe5!important}
+body.nc-skin main.content .card-header a:not(.btn):hover{color:#fff!important}
+body.nc-skin main.content a.badge:not(.bg-light):not(.bg-white):not(.bg-warning){color:#fff!important}
+body.nc-skin main.content a.badge.bg-light,body.nc-skin main.content a.badge.bg-white,body.nc-skin main.content a.badge.bg-warning{color:#33262d!important}

@@ -3,10 +3,13 @@
     <legend class="w-auto px-2 mb-0" style="font-size:0.95rem">{{ $legend ?? __('Modules') }}</legend>
     <small class="text-muted d-block mb-2">{{ $hint ?? __('Anything left unticked is hidden from this business: its menu, its forms and its reports.') }}</small>
     @foreach (\App\Models\Office::moduleGroups() as $group => $groupModules)
+        @if ($group !== 'optional')
+            <h6 class="module-system">{{ $group === 'digital' ? __('Digital system') : __('Accounting system') }}</h6>
+        @endif
         <div class="lg-card" data-module-group>
             <div class="d-flex justify-content-between align-items-center flex-wrap mb-2" style="gap:6px">
-                <b>{{ $group === 'common' ? __('Common modules') : __('Optional modules') }}</b>
-                <small class="text-muted">{{ $group === 'common' ? __('The accounting every business keeps') : __('Switch on for the kind of business: shop, government office, organisation') }}</small>
+                <b>{{ ['digital' => __('Website'), 'common' => __('Common modules'), 'optional' => __('Optional modules')][$group] }}</b>
+                <small class="text-muted">{{ ['digital' => __('Posts, notices, pages and the menu of the website'), 'common' => __('The accounting every business keeps'), 'optional' => __('Switch on for the kind of business: shop, government office, organisation')][$group] }}</small>
                 <label class="small mb-0"><input type="checkbox" data-module-all> {{ __('All') }}</label>
             </div>
             <div class="lg-grid lg-four">
@@ -24,6 +27,9 @@
 </fieldset>
 
 @once
+@push('scripts')
+<style>.module-system{margin:14px 0 8px;font-weight:600;color:#4b1d29}.module-system:first-of-type{margin-top:4px}</style>
+@endpush
 @push('scripts')
 <script>
     // "All" ticks or clears a whole group, and follows its boxes.

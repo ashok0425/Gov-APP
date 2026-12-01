@@ -136,8 +136,12 @@
         'office' => ['far fa-building', 'कार्यालय व्यवस्थापन', 'Office Management'],
         'reports' => ['far fa-file-alt', 'प्रतिवेदन', 'Reports'],
         'system' => ['fas fa-cog', 'सेटिङ', 'System'],
-        'website' => ['fas fa-globe', 'वेबसाइट', 'Website'],
     ];
+    // As in the sketch: the dashboard, the digital system (the website), the
+    // accounting system with its groups, then the settings.
+    $titles = ['website' => ['fas fa-globe', 'डिजिटल प्रणाली', 'Digital System']] + $titles;
+    $accounting = ['business', 'daily', 'office', 'reports'];
+    $firstAccounting = collect($accounting)->first(fn ($k) => ! empty($groups[$k]['items']));
     // The open group: the one holding this page, else the first.
     $openGroup = $onBusinesses ? 'system'
         : (collect($groups)->search(fn ($g) => collect($g['items'])->contains('on', true)) ?: array_key_first($groups));
@@ -165,6 +169,9 @@
             @foreach ($titles as $key => [$icon, $neTitle, $enTitle])
                 @continue(empty($groups[$key]['items']) && ! ($key === 'system' && $user->isSuperAdmin()))
                 @php $open = $openGroup === $key; @endphp
+                @if ($key === $firstAccounting)
+                    <div class="nc-system">{{ $l('लेखा प्रणाली', 'Accounting System') }}</div>
+                @endif
                 <button type="button" class="nc-group" aria-expanded="{{ $open ? 'true' : 'false' }}" aria-controls="ncTabs-{{ $key }}">
                     <span class="ic"><i class="{{ $icon }}"></i></span>
                     <span class="tx"><span>{{ $ne ? $neTitle : $enTitle }}</span><small>{{ $ne ? $enTitle : $neTitle }}</small></span>
@@ -178,14 +185,25 @@
                             $menuType = (string) request('type', '');
                             $onList = Request::is('offices');
                         @endphp
-                        @foreach ($menuTypes as $menuItem)
-                            <a class="nc-navitem" href="{{ route('offices.index', ['type' => $menuItem->id]) }}" @if ($onList && $menuType === (string) $menuItem->id) aria-current="page" @endif>
-                                <i class="{{ $menuItem->iconClass() }}"></i><span>{{ $menuItem->name }}</span><em class="nc-count">{{ $menuItem->offices_count }}</em>
-                            </a>
-                        @endforeach
-                        <a class="nc-navitem" href="{{ route('business-types.index') }}" @if (Request::is('business-types*')) aria-current="page" @endif>
-                            <i class="fas fa-layer-group"></i><span>{{ $l('व्यवसायका प्रकार', 'Business Types') }}</span>
-                        </a>
+                        {{-- A submenu: business types, then every type's businesses. --}}
+                        <details class="nc-sub" @if ($onBusinesses) open @endif>
+                            <summary class="nc-navitem">
+                                <i class="fas fa-layer-group"></i><span>{{ $l('व्यवसायका प्रकार', 'Business Types') }}</span><span class="chevron">›</span>
+                            </summary>
+                            <div class="nc-subitems">
+                                <a class="nc-navitem" href="{{ route('business-types.index') }}" @if (Request::is('business-types*')) aria-current="page" @endif>
+                                    <i class="fas fa-sliders-h"></i><span>{{ $l('प्रकार व्यवस्थापन', 'Manage types') }}</span>
+                                </a>
+                                <a class="nc-navitem" href="{{ route('offices.index') }}" @if ($onList && $menuType === '') aria-current="page" @endif>
+                                    <i class="fas fa-th-list"></i><span>{{ $l('सबै प्रकार', 'All types') }}</span><em class="nc-count">{{ $menuTypes->sum('offices_count') }}</em>
+                                </a>
+                                @foreach ($menuTypes as $menuItem)
+                                    <a class="nc-navitem" href="{{ route('offices.index', ['type' => $menuItem->id]) }}" @if ($onList && $menuType === (string) $menuItem->id) aria-current="page" @endif>
+                                        <i class="{{ $menuItem->iconClass() }}"></i><span>{{ $menuItem->name }}</span><em class="nc-count">{{ $menuItem->offices_count }}</em>
+                                    </a>
+                                @endforeach
+                            </div>
+                        </details>
                     @endif
                     @foreach ($groups[$key]['items'] ?? [] as $item)
                         <a class="nc-navitem" href="{{ $item['href'] }}" @if ($item['on']) aria-current="page" @endif>

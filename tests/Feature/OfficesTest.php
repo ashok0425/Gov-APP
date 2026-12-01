@@ -177,8 +177,8 @@ class OfficesTest extends TestCase
 
         $accountant = User::where('email', 'acc@example.com')->firstOrFail();
         $this->assertSame($forest->id, $accountant->office_id);
-        // Only the office's own rows: the website is handed out from the Employee screen.
-        $this->assertEqualsCanonicalizing(['accounts:view'], $accountant->getPermissionNames()->all());
+        // The office's rows and, at the bottom, its website parts; never the site settings.
+        $this->assertEqualsCanonicalizing(['accounts:view', 'post:create'], $accountant->getPermissionNames()->all());
 
         // Switched off, with one more permission and a new password.
         $this->put(route('offices.users.update', [$forest, $accountant]), [

@@ -59,17 +59,45 @@ class OfficeController extends Controller
     ];
 
     /**
+     * The grid's sections in the order of the menu: each menu group with the
+     * parts of the books under it. A part not listed falls under Settings.
+     */
+    public const PERMISSION_MENU = [
+        'Business Operations' => ['accounts', 'pos', 'income', 'expense', 'returns', 'stock', 'items', 'customers', 'payees'],
+        'Daily Transactions' => ['cash', 'receivables', 'vouchers'],
+        'Office Management' => ['members', 'dues', 'labour', 'minutes', 'letters', 'agreements', 'budgets', 'plans', 'assets', 'advances', 'registers', 'funds', 'writing'],
+        'Reports' => ['reports', 'ledger'],
+        'Settings' => ['settings', 'audit'],
+    ];
+
+    /**
      * The grid's rows for $office: section => [group => label]. Its books
-     * row by row — only the parts it has switched on — and its staff, then
-     * the shared website.
+     * menu by menu — only the parts it has switched on — then, at the
+     * bottom and for a super admin, the website parts the office has on.
      */
     public static function permissionRows(?Office $office, $withWebsite = true)
     {
-        $books = Permissions::groupsFor($office)->map(fn ($group) => $group[0])->all();
-        $rows = ['This office' => $books];
+        $books = Permissions::groupsFor($office)->map(fn ($group) => $group[0]);
+        $rows = [];
+        foreach (self::PERMISSION_MENU as $section => $keys) {
+            $rows[$section] = $books->only($keys)->sortBy(fn ($label, $key) => array_search($key, $keys))->all();
+        }
+        $rows['Settings'] += $books->except(array_merge(...array_values(self::PERMISSION_MENU)))->all();
+        $rows = array_filter($rows);
 
-        // The shared website is not the office's: it is handed out from the
-        // Employee screen, never here.
+        if ($withWebsite) {
+            // Website parts follow the office's website modules; the site
+            // settings are everyone's, so never an office login's.
+            $website = collect(self::WEBSITE_PERMISSIONS['Website — shared by all offices'])
+                ->filter(fn ($label, $key) => ! $office
+                    ? true
+                    : isset(Office::WEBSITE_MODULES[$key]) && $office->hasModule(Office::WEBSITE_MODULES[$key]))
+                ->all();
+            if ($website) {
+                $rows['Website — shared by all offices'] = $website;
+            }
+        }
+
         return $rows;
     }
 
