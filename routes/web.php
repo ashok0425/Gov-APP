@@ -104,6 +104,8 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::get('income', [\App\Http\Controllers\Accounts\BillController::class, 'page'])->defaults('side', 'income')->name('bills.income');
         Route::get('expenses', [\App\Http\Controllers\Accounts\BillController::class, 'page'])->defaults('side', 'expenses')->name('bills.expenses');
         Route::post('bills/{side}', [\App\Http\Controllers\Accounts\BillController::class, 'store'])->whereIn('side', ['sales', 'purchases', 'income', 'expenses'])->name('bills.store');
+        Route::post('bills/{side}/drafts', [\App\Http\Controllers\Accounts\BillController::class, 'saveDraft'])->whereIn('side', ['income', 'expenses'])->name('bills.drafts.store');
+        Route::post('bill-drafts/{draft}/cancel', [\App\Http\Controllers\Accounts\BillController::class, 'cancelDraft'])->name('bill-drafts.cancel');
         Route::post('bills/{invoice}/cheque', [\App\Http\Controllers\Accounts\BillController::class, 'cheque'])->whereNumber('invoice')->name('bills.cheque');
         Route::post('bills/{invoice}/correct', [\App\Http\Controllers\Accounts\BillController::class, 'correct'])->whereNumber('invoice')->name('bills.correct');
         Route::post('bill-corrections/{correction}/approve', [\App\Http\Controllers\Accounts\BillController::class, 'approve'])->name('bill-corrections.approve');

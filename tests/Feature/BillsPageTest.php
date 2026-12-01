@@ -259,6 +259,51 @@ class BillsPageTest extends TestCase
         $this->assertSame([12000.0, 1200.0, 10200.0], [$a->total, (float) $a->payments()->where('method', 'tds')->sum('amount'), $a->paid]);
     }
 
+    public function test_income_keeps_drafts_links_a_budget_programme_and_shows_the_references_figures(): void
+    {
+        $head = \App\Models\AccountCategory::create(['type' => 'income', 'name' => 'Rent', 'status' => 1]);
+        $rent = AccountItem::create(['account_category_id' => $head->id, 'name' => 'Shop rent', 'rate' => 0, 'status' => 1]);
+
+        // 1. Kept for later: nothing in the books, counted as a draft; an empty form is not kept.
+        $this->post(route('accounts.bills.drafts.store', 'income'), ['simple' => 1, 'type' => 'income'])->assertSessionHasErrors('draft');
+        $this->post(route('accounts.bills.drafts.store', 'income'), ['simple' => 1, 'type' => 'income', 'source' => $rent->id, 'amount' => 4000, 'date' => today()->toDateString()])
+            ->assertSessionHasNoErrors()->assertRedirect(route('accounts.bills.income'));
+        $draft = \App\Models\BillDraft::firstOrFail();
+        $this->assertSame(['draft', '4000', 0], [$draft->status, (string) $draft->data['amount'], Invoice::count()]);
+        // Saved again: the same draft, updated.
+        $this->post(route('accounts.bills.drafts.store', 'income'), ['simple' => 1, 'type' => 'income', 'draft_id' => $draft->id, 'source' => $rent->id, 'amount' => 4500])->assertSessionHasNoErrors();
+        $this->assertSame([1, '4500'], [\App\Models\BillDraft::count(), (string) $draft->fresh()->data['amount']]);
+        $this->get(route('accounts.bills.income'))->assertOk()->assertSee('id="draftFold"', false)->assertSee('"status":"draft"', false);
+
+        // 2. Completed: it becomes the entry and the draft is done with.
+        $budget = \App\Models\Budget::create(['fiscal_year' => '2083/84', 'title' => 'Annual', 'opening' => 0, 'status' => 'approved',
+            'incomes' => [['name' => 'Rent', 'amount' => 50000]], 'sectors' => [['name' => 'Office', 'amount' => 50000]], 'programs' => [['name' => 'Repairs', 'amount' => 20000, 'sector' => 0]]]);
+        $entry = ['type' => 'income', 'simple' => 1, 'date' => today()->toDateString(), 'source' => $rent->id, 'amount' => 4500, 'tax_mode' => 'collected', 'tax_rate' => 13, 'receipt_state' => 'due'];
+        $this->post(route('accounts.bills.store', 'income'), $entry + ['draft_id' => $draft->id, 'budget_program' => $budget->id.':0'])->assertSessionHasNoErrors();
+        $income = Invoice::latest('id')->first();
+        $this->assertSame(['completed', $income->id], [$draft->fresh()->status, $draft->fresh()->invoice_id]);
+
+        // 4. The programme link is kept, and only a programme of an approved budget is taken.
+        $this->assertSame([$budget->id, 0, '2083/84 / Office / Repairs'], [$income->pos['budget']['budget_id'], $income->pos['budget']['program'], $income->pos['budget']['label']]);
+        $this->post(route('accounts.bills.store', 'income'), $entry + ['budget_program' => $budget->id.':5'])->assertSessionHasErrors('budget_program');
+        $draftBudget = \App\Models\Budget::create(['fiscal_year' => '2084/85', 'title' => 'Next', 'opening' => 0, 'status' => 'draft', 'programs' => [['name' => 'X', 'amount' => 1, 'sector' => 0]]]);
+        $this->post(route('accounts.bills.store', 'income'), $entry + ['budget_program' => $draftBudget->id.':0'])->assertSessionHasErrors('budget_program');
+        // 5. The budget page shows what the programme came to.
+        $this->get(route('accounts.budgets.index'))->assertOk()->assertSee('"actuals":{"0":{"income":4500', false);
+
+        // 6. The figures: the amount before tax and the number of entries; drafts open.
+        $page = $this->get(route('accounts.bills.income'))->assertOk();
+        $page->assertSee('"net":4500', false);
+
+        // 3. Cancelled with a reason, kept for history.
+        $this->post(route('accounts.bills.drafts.store', 'income'), ['simple' => 1, 'type' => 'income', 'note' => 'Commission — figure to confirm'])->assertSessionHasNoErrors();
+        $second = \App\Models\BillDraft::latest('id')->first();
+        $this->post(route('accounts.bill-drafts.cancel', $second))->assertSessionHasErrors('reason');
+        $this->post(route('accounts.bill-drafts.cancel', $second), ['reason' => 'Entered twice'])->assertSessionHasNoErrors();
+        $this->assertSame(['cancelled', 'Entered twice'], [$second->fresh()->status, $second->fresh()->cancel_reason]);
+        $this->post(route('accounts.bill-drafts.cancel', $second), ['reason' => 'Again'])->assertNotFound();
+    }
+
     public function test_income_and_expenses_take_typed_lines_and_corrections_need_approval(): void
     {
         $this->get(route('accounts.bills.income'))->assertOk()->assertSee('id="billForm"', false)->assertSee('side: "income"', false);

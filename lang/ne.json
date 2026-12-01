@@ -1438,5 +1438,11 @@
     "Tax deducted at source": "स्रोतमा कर कट्टी",
     "Advance tax (TDS) receivable": "अग्रिम कर (TDS) पाउनुपर्ने",
     "TDS payable": "TDS तिर्न बाँकी",
-    "Income tax": "आयकर"
+    "Income tax": "आयकर",
+    "Fill in something before keeping it for later.": "मस्यौदा राख्न कम्तीमा केही विवरण भर्नुहोस्।",
+    "Unfinished details saved. You can complete them later.": "अधुरो विवरण राखियो। पछि खोलेर पूरा गर्न सक्नुहुन्छ।",
+    "Enter a reason.": "कारण लेख्नुहोस्।",
+    "Unfinished entry cancelled. Balances are unchanged.": "अधुरो विवरण हटाइयो। हिसाबमा असर परेको छैन।",
+    "Select a program from an approved budget.": "स्वीकृत बजेटको कार्यक्रम छान्नुहोस्।",
+    "Unfinished entry": "अधुरो विवरण"
 }

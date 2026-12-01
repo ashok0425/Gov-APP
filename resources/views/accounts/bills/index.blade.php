@@ -14,7 +14,7 @@
 @endphp
 @section('main-content')
 <link href="{{ asset('admin/css/pos.css') }}?v=4" rel="stylesheet" />
-<link href="{{ asset('admin/css/bills.css') }}?v=5" rel="stylesheet" />
+<link href="{{ asset('admin/css/bills.css') }}?v=6" rel="stylesheet" />
 
 <div class="ncpos ncbill" id="ncbill">
     <section class="pos-intro">
@@ -57,6 +57,7 @@
             <input type="hidden" name="type" value="{{ $type }}">
             <input type="hidden" name="after" id="after" value="">
             <input type="hidden" name="correcting" id="correcting" value="">
+            <input type="hidden" name="draft_id" id="draftId" value="">
 
             <section class="edit-banner" id="editBanner" hidden>
                 <div class="edit-banner-top">
@@ -253,14 +254,29 @@
                     </div>
                 </details>
 
+                @if ($free && \App\Models\Office::uses('budgets'))
+                <div class="budget-link" style="margin:14px 0 4px">
+                    <label for="budgetProgram" id="budgetLabel"></label>
+                    <select id="budgetProgram" name="budget_program" data-no-search></select>
+                    <p class="field-hint" id="budgetHint"></p>
+                </div>
+                @endif
                 <div class="form-errors" id="formErrors" role="alert">@if ($errors->any())@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach @endif</div>
                 <button type="submit" class="primary wide" id="save"></button>
                 <button type="submit" class="wide" id="saveNew"></button>
+                @if ($free)<button type="submit" class="wide" id="saveDraft" formaction="{{ route('accounts.bills.drafts.store', $side) }}" formnovalidate></button>@endif
                 <button type="submit" class="link-wide" id="preview" formaction="{{ route('accounts.invoices.preview') }}" formtarget="_blank" formnovalidate></button>
             </aside>
         </form>
 
         {{-- Records --}}
+        @if ($free)
+        <details class="fold drafts-fold" id="draftFold">
+            <summary id="draftTitle"></summary>
+            <p class="field-hint" id="draftHelp"></p>
+            <div id="draftList"></div>
+        </details>
+        @endif
         <button type="button" class="nc-archive-toggle" id="recordsToggle" aria-controls="records" aria-expanded="false"><span class="nc-fold-label" id="recordsTitle"></span><span class="nc-fold-arrow" aria-hidden="true">👇</span></button>
         <section class="panel bottom-panels" id="records" hidden style="padding:22px;background:#fff;border:1px solid var(--line);border-radius:18px;position:relative">
             <button type="button" class="archive-search-icon" id="filtersToggle" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg></button>
@@ -367,6 +383,8 @@
 (function () {
 'use strict';
 const DATA = {
+    drafts: @json($drafts ?? []),
+    programs: @json($programs ?? []),
     side: @json($side),
     type: @json($type),
     nextNumber: @json($nextNumber),
@@ -584,6 +602,7 @@ function paintTop() {
 }
 $('todayCalendar').onclick = () => { showBS = !showBS; paintTop(); };
 function paintMetrics() {
+    if (FREE) return paintSimpleMetrics();
     const m = DATA.metrics[period], when = {today: t('आजका', "Today's"), month: t('यस महिनाका', "This month's"), year: t('यस आर्थिक वर्षका', "This fiscal year's")}[period];
     const labels = {today: t('आज', 'Today'), month: t('यो महिना', 'This month'), year: t('चालु आर्थिक वर्ष', 'This fiscal year')};
     document.querySelectorAll('#periodTabs button').forEach(b => { b.textContent = labels[b.dataset.period]; b.setAttribute('aria-pressed', String(b.dataset.period === period)); });
@@ -715,6 +734,7 @@ function paintTotals() {
     $('balance').textContent = 'रु. ' + money(v.balance);
     $('balanceBox').classList.toggle('clear', v.balance <= 0);
     $('dueWrap').hidden = v.balance <= 0;
+    if ($('saveDraft')) $('saveDraft').hidden = !!editing;
     if (FREE) { $('balanceBox').hidden = true; $('fullPay').hidden = true; $('paidNow').closest('.inline').hidden = $('sState').value !== 'partial'; $('paidLabel').hidden = $('sState').value !== 'partial'; $('methodWrap').hidden = $('sState').value === 'due' || !$('sState').value; }
     const m = $('method').value, need = ['bank', 'wallet', 'cheque'].includes(m) && v.paid > 0;
     $('accountWrap').hidden = !need;
@@ -774,7 +794,8 @@ function resetForm() {
     $('tax').value = ''; $('paidNow').value = ''; $('method').value = ''; $('payRef').value = '';
     $('refNote').value = ''; refDecision = '';
     rows = [blankRow()];
-    if (FREE) resetSimple();
+    $('draftId').value = '';
+    if (FREE) { resetSimple(); if ($('budgetProgram')) $('budgetProgram').value = ''; }
     $('paySection').hidden = false; $('docsSection').hidden = false;
     paintRefs(); paintLines(); paintLabels();
 }
@@ -790,7 +811,7 @@ function startCorrection(bill) {
     $('tax').value = tax ? String(tax.id) : '';
     $('refNote').value = bill.referenceNote || ''; refDecision = bill.minute_id ? String(bill.minute_id) : '';
     rows = bill.lines.map(l => ({id: l.id, item: l.account_item_id || '', name: l.name, qty: l.qty, rate: l.rate, batch: l.batch || '', expiry: l.expiry || '', unit: l.unit || ''}));
-    if (FREE) fillSimple(bill);
+    if (FREE) { fillSimple(bill); $('draftId').value = ''; if ($('budgetProgram')) $('budgetProgram').value = bill.budget || ''; }
     // Money already taken is recorded separately; a correction changes the bill only.
     $('paySection').hidden = true; $('paidNow').value = ''; $('docsSection').hidden = true;
     paintRefs(); paintLines(); paintLabels();
@@ -802,6 +823,11 @@ $('saveNew').onclick = () => { $('after').value = 'new'; };
 $('save').onclick = () => { $('after').value = ''; };
 $('billForm').addEventListener('submit', e => {
     if (e.submitter && e.submitter.id === 'preview') return;
+    if (FREE && e.submitter && e.submitter.id === 'saveDraft') {
+        $('lines').querySelectorAll('input,select').forEach(x => x.disabled = true);
+        $('sReceived').value = $('sState').value === 'partial' ? $('paidNow').value : '';
+        return;
+    }
     if (FREE) {
         const problems = simpleProblems();
         if (editing && !$('reason').value.trim()) problems.push(t('सच्याउनुको कारण लेख्नुहोस्।', 'Write why the bill is being corrected.'));
@@ -1063,8 +1089,73 @@ function paintCorrections() {
 }
 
 /* ---------- language ---------- */
-function render() { document.documentElement.lang = lang; paintTop(); paintLabels(); if (FREE) paintSimpleLabels(); paintLines(); if (FREE) paintTotals(); paintRecords(); paintCorrections(); }
+function render() { document.documentElement.lang = lang; paintTop(); paintLabels(); if (FREE) { paintSimpleLabels(); paintDraftsAndBudget(); } paintLines(); if (FREE) paintTotals(); paintRecords(); paintCorrections(); }
 $('language').onchange = () => { lang = $('language').value; render(); fetch(DATA.localeUrl + '/' + lang, {credentials: 'same-origin', redirect: 'manual'}); };
+
+/* ---------- Income / Expenses: top figures, drafts, budget programme (reference) ---------- */
+function paintSimpleMetrics() {
+    const m = DATA.metrics[period], open = DATA.drafts.filter(d => d.status === 'draft').length;
+    const labels = {today: t('आज', 'Today'), month: t('यो महिना', 'This month'), year: t('चालु आर्थिक वर्ष', 'This fiscal year')};
+    document.querySelectorAll('#periodTabs button').forEach(b => { b.textContent = labels[b.dataset.period]; b.setAttribute('aria-pressed', String(b.dataset.period === period)); });
+    const amount = {today: t('आजको रकम', 'Today’s amount'), month: t('यो महिनाको रकम', 'This month’s amount'), year: t('यो आर्थिक वर्षको रकम', 'This fiscal year’s amount')}[period];
+    const count = {today: t('आजको कारोबार', 'Today’s transactions'), month: t('यो महिनाको कारोबार', 'This month’s transactions'), year: t('यो आर्थिक वर्षको कारोबार', 'This fiscal year’s transactions')}[period];
+    $('mTotalLabel').textContent = amount;
+    $('mTotal').textContent = 'रु. ' + money(m.net);
+    $('mTotalHint').textContent = INCOMING ? t('करबाहेकको आम्दानी; प्राप्त हुन बाँकी रकमसमेत।', 'Excludes added tax; includes earned amounts still due.') : t('करबाहेकको खर्च; तिर्न बाँकी रकमसमेत।', 'Excludes added tax; includes amounts still to pay.');
+    $('mPaidLabel').textContent = count;
+    $('mPaid').textContent = m.count;
+    $('mPaidHint').textContent = t('यस अवधिको मितिमा हिसाबमा राखिएका विवरण।', 'Entries recorded with a date in this period.');
+    $('mDueLabel').textContent = t('मस्यौदा/अधुरो विवरण', 'Draft / unfinished');
+    $('mDue').textContent = open;
+    $('mDueHint').textContent = t('पछि पूरा गर्न राखिएका विवरण।', 'Details kept for completion later.');
+}
+function draftSummary(d) {
+    const src = DATA.items.find(i => String(i.id) === String(d.data.source)), who = d.data.party_id ? party(d.data.party_id)?.name : '';
+    return [d.data.date, src?.name, who, d.data.amount ? 'रु. ' + money(d.data.amount) : ''].filter(Boolean).join(' · ') || t('विवरण अधुरो', 'Details incomplete');
+}
+function paintDraftsAndBudget() {
+    if ($('saveDraft')) $('saveDraft').textContent = t('मस्यौदा राख्नुहोस्', 'Keep for later');
+    if ($('budgetProgram')) {
+        const keep = $('budgetProgram').value;
+        $('budgetLabel').textContent = t('सम्बन्धित बजेट / कार्यक्रम — भए मात्र', 'Budget / program (if related)');
+        $('budgetProgram').innerHTML = '<option value="">' + t('बजेटसँग सम्बन्धित छैन', 'Not linked to a budget') + '</option>' + DATA.programs.map(p => '<option value="' + esc(p.key) + '">' + esc(p.label) + '</option>').join('');
+        $('budgetProgram').value = keep;
+        $('budgetHint').textContent = t('यो कारोबार सम्बन्धित कार्यक्रमको भए मात्र छान्नुहोस्। नभए खाली छोड्नुहोस्।', 'Choose only for a program-related transaction. Unrelated transactions remain unlinked.');
+    }
+    if (!$('draftFold')) return;
+    const open = DATA.drafts.filter(d => d.status === 'draft'), gone = DATA.drafts.filter(d => d.status === 'cancelled');
+    $('draftTitle').textContent = t('मस्यौदा / अधुरो विवरण', 'Draft / unfinished') + ' · ' + open.length;
+    $('draftHelp').textContent = t('“मस्यौदा / अधुरो विवरण” ले रकमको हिसाब बदल्दैन। “अधुरो विवरण हटाइएको” पुरानो कामको इतिहासका लागि देखिन्छ।', 'Draft / unfinished entries do not affect balances. Cancelled unfinished entries remain for history.');
+    $('draftList').innerHTML = open.map(d => '<article><strong>' + esc(draftSummary(d)) + '</strong><p class="field-hint">' + esc([d.by, d.at].filter(Boolean).join(' · ')) + '</p>'
+            + (DATA.can.create ? '<div class="acts"><button type="button" data-complete="' + d.id + '">' + t('विवरण पूरा गर्नुहोस्', 'Open and complete') + '</button><button type="button" data-cancel-draft="' + d.id + '">' + t('अधुरो विवरण हटाउनुहोस्', 'Cancel unfinished entry') + '</button></div>' : '') + '</article>').join('')
+        + gone.map(d => '<article><strong>' + esc(draftSummary(d)) + '</strong> <span class="badge-state rejected">' + t('अधुरो विवरण हटाइएको', 'Unfinished entry cancelled') + '</span><p>' + esc(d.reason || '') + '</p><p class="field-hint">' + esc([d.cancelledBy, d.at].filter(Boolean).join(' · ')) + '</p></article>').join('')
+        || '<p class="field-hint">' + t('मस्यौदा छैन।', 'No drafts.') + '</p>';
+}
+if (FREE && $('draftList')) $('draftList').onclick = e => {
+    const c = e.target.closest('[data-complete]');
+    if (c) {
+        const d = DATA.drafts.find(x => String(x.id) === c.dataset.complete); if (!d) return;
+        resetForm();
+        const o = d.data;
+        setParty(o.party_id || ''); datepairs.date.set(o.date || today()); datepairs.due.set(o.due_date || '');
+        $('billNumber').value = o.bill_number || ''; $('note').value = o.note || ''; $('refNote').value = o.reference_note || '';
+        restoreSimple(o);
+        if ($('budgetProgram')) $('budgetProgram').value = o.budget_program || '';
+        if (o.money_account_id) $('account').value = o.money_account_id;
+        $('draftId').value = d.id;
+        openForm(true);
+        $('billForm').scrollIntoView({behavior: 'smooth', block: 'start'});
+        return;
+    }
+    const x = e.target.closest('[data-cancel-draft]');
+    if (x) {
+        const d = DATA.drafts.find(y => String(y.id) === x.dataset.cancelDraft); if (!d) return;
+        const box = x.closest('.acts');
+        box.innerHTML = '<form method="POST" action="' + esc(d.cancel) + '"><input type="hidden" name="_token" value="' + esc(DATA.csrf) + '"><input name="reason" required maxlength="500" placeholder="' + esc(t('अधुरो विवरण हटाउनुको कारण', 'Why cancel this unfinished entry?')) + '"><button>' + t('हटाउनुहोस्', 'Cancel entry') + '</button><button type="button" data-keep>' + t('नहटाउनुहोस्', 'Keep it') + '</button></form>';
+        box.querySelector('[data-keep]').onclick = () => paintDraftsAndBudget();
+        box.querySelector('input').focus();
+    }
+};
 
 /* Income / Expenses: the simple form's own fields. */
 if (FREE) {
@@ -1081,6 +1172,8 @@ if (FREE && old && old.simple) {
     setParty(old.party_id || ''); datepairs.date.set(old.date || today()); datepairs.due.set(old.due_date || '');
     $('billNumber').value = old.bill_number || ''; $('note').value = old.note || ''; $('refNote').value = old.reference_note || '';
     restoreSimple(old);
+    $('draftId').value = old.draft_id || '';
+    if ($('budgetProgram')) $('budgetProgram').value = old.budget_program || '';
     if (old.money_account_id) $('account').value = old.money_account_id;
     openForm(true);
     $('formErrors').scrollIntoView({block: 'center'});

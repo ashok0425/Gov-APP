@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Accounts;
 use App\Models\AccountCategory;
 use App\Models\AccountItem;
 use App\Models\BillCorrection;
+use App\Models\BillDraft;
+use App\Models\Budget;
 use App\Models\Invoice;
 use App\Models\InvoiceSetting;
 use App\Models\Minute;
@@ -65,6 +67,9 @@ class BillController extends InvoiceController
     /** sales | purchases, from the route: its {side}, the bill, or the correction's bill. */
     protected function side(Request $request)
     {
+        if (($draft = $request->route('draft')) instanceof BillDraft) {
+            return $draft->side;
+        }
         $invoice = $request->route('invoice') ?? $request->route('correction')?->invoice;
         if ($invoice instanceof Invoice) {
             return self::sideOf($invoice);
@@ -134,7 +139,56 @@ class BillController extends InvoiceController
                 'settings' => $user->can('settings:edit'),
             ],
             'settings' => InvoiceSetting::current(),
+            'drafts' => in_array($side, ['income', 'expenses'], true)
+                ? BillDraft::with(['creator:id,name', 'canceller:id,name'])->where('side', $side)->whereIn('status', ['draft', 'cancelled'])->latest('id')->limit(200)->get()
+                    ->map(fn ($d) => ['id' => $d->id, 'status' => $d->status, 'data' => $d->data, 'by' => $d->creator?->name, 'at' => $d->updated_at?->toDateString(),
+                        'reason' => $d->cancel_reason, 'cancelledBy' => $d->canceller?->name, 'cancel' => route('accounts.bill-drafts.cancel', $d)])->values()
+                : [],
+            'programs' => in_array($side, ['income', 'expenses'], true) ? self::programs() : [],
         ]);
+    }
+
+    /** The programmes of approved budgets, to link an income or expense to (when the office keeps budgets). */
+    public static function programs()
+    {
+        if (! Office::uses('budgets')) {
+            return [];
+        }
+
+        return Budget::where('status', 'approved')->orderByDesc('fiscal_year')->get()->flatMap(fn ($b) => collect($b->programs ?? [])->map(fn ($p, $i) => [
+            'key' => $b->id.':'.$i,
+            'label' => implode(' / ', array_filter([$b->fiscal_year, $b->sectors[$p['sector'] ?? -1]['name'] ?? null, $p['name'] ?? null])),
+        ]))->values()->all();
+    }
+
+    /** An income or expense kept unfinished, to complete later. It touches nothing in the books. */
+    public function saveDraft(Request $request, $side)
+    {
+        $this->allow('create');
+        abort_unless(in_array($side, ['income', 'expenses'], true), 404);
+
+        $data = collect($request->except(['_token', 'new_attachments', 'bill_photo', 'attachments', 'remove_attachments', 'draft_id', 'after', 'correcting', 'reason']))
+            ->filter(fn ($v) => $v !== null && $v !== '')->all();
+        if (empty($data['source']) && empty($data['amount']) && empty($data['party_id']) && empty($data['note'])) {
+            throw ValidationException::withMessages(['draft' => __('Fill in something before keeping it for later.')]);
+        }
+
+        $draft = $request->filled('draft_id') ? BillDraft::open()->where('side', $side)->find($request->input('draft_id')) : null;
+        $draft ? $draft->update(['data' => $data]) : BillDraft::create(['side' => $side, 'data' => $data, 'created_by' => Auth::id()]);
+
+        return $this->backTo($side, __('Unfinished details saved. You can complete them later.'));
+    }
+
+    /** An unfinished entry dropped, with the reason kept. Balances are unchanged. */
+    public function cancelDraft(Request $request, BillDraft $draft)
+    {
+        $this->allow('create');
+        abort_unless($draft->status === 'draft', 404);
+        $request->validate(['reason' => 'required|string|max:500'], ['reason.required' => __('Enter a reason.')]);
+
+        $draft->update(['status' => 'cancelled', 'cancel_reason' => trim($request->input('reason')), 'cancelled_by' => Auth::id(), 'cancelled_at' => now()]);
+
+        return $this->backTo($draft->side, __('Unfinished entry cancelled. Balances are unchanged.'));
     }
 
     public function store(Request $request)
@@ -187,6 +241,11 @@ class BillController extends InvoiceController
             }
             $invoice->refreshPaid();
             $this->attach($invoice, $request, $data);
+
+            // A draft completed: it is done with.
+            if ($request->filled('draft_id')) {
+                BillDraft::open()->where('side', self::sideOf($invoice))->whereKey($request->input('draft_id'))->update(['status' => 'completed', 'invoice_id' => $invoice->id]);
+            }
 
             return $invoice;
         });
@@ -485,6 +544,7 @@ class BillController extends InvoiceController
             'withholding_reference' => 'nullable|string|max:100',
             'receipt_state' => 'required|in:received,partial,due',
             'received' => 'nullable|numeric|min:0',
+            'budget_program' => 'nullable|string|max:40',
         ], [
             'source.required' => $type === 'income' ? __('Pick where the income came from.') : __('Pick what the money was spent on.'),
             'receipt_state.required' => __('Say whether the money has changed hands.'),
@@ -517,6 +577,17 @@ class BillController extends InvoiceController
             throw ValidationException::withMessages(['received' => __('A part payment is more than nothing and less than :amount.', ['amount' => money($payable)])]);
         }
 
+        // The budget programme it belongs to, if any: only from an approved budget.
+        $budget = null;
+        if (! empty($data['budget_program'])) {
+            $budget = collect(self::programs())->firstWhere('key', $data['budget_program']);
+            if (! $budget) {
+                throw ValidationException::withMessages(['budget_program' => __('Select a program from an approved budget.')]);
+            }
+            [$budgetId, $index] = array_map('intval', explode(':', $budget['key']));
+            $budget = ['budget_id' => $budgetId, 'program' => $index, 'label' => $budget['label']];
+        }
+
         $request->merge([
             'lines' => [['account_item_id' => $source->id, 'description' => trim((string) ($data['description'] ?? '')) ?: $source->name, 'quantity' => 1, 'rate' => $net]],
             'discount' => 0,
@@ -540,6 +611,7 @@ class BillController extends InvoiceController
                 'withholding_reference' => $withheld > 0 ? (trim((string) ($data['withholding_reference'] ?? '')) ?: null) : null,
                 'self_tax' => $mode === 'self' ? $calculated : 0,
                 'receipt_state' => $state,
+                'budget' => $budget,
             ],
         ];
     }
@@ -629,9 +701,9 @@ class BillController extends InvoiceController
 
         return collect($periods)->map(function (Period $period) use ($type, $kind) {
             $row = $period->apply(Invoice::ofType($type)->ofKind($kind ?? 'sale'))
-                ->selectRaw('COUNT(*) as count, COALESCE(SUM(total), 0) as total, COALESCE(SUM(paid), 0) as paid')->first();
+                ->selectRaw('COUNT(*) as count, COALESCE(SUM(total), 0) as total, COALESCE(SUM(paid), 0) as paid, COALESCE(SUM(total - tax_amount), 0) as net')->first();
 
-            return ['count' => (int) $row->count, 'total' => (float) $row->total, 'paid' => (float) $row->paid, 'due' => round($row->total - $row->paid, 2)];
+            return ['count' => (int) $row->count, 'total' => (float) $row->total, 'paid' => (float) $row->paid, 'due' => round($row->total - $row->paid, 2), 'net' => round((float) $row->net, 2)];
         })->all();
     }
 
@@ -696,6 +768,7 @@ class BillController extends InvoiceController
             'taxMode' => $pos['tax_mode'] ?? null, 'taxRate' => (float) ($pos['tax_rate'] ?? 0),
             'withheld' => (float) ($pos['withheld'] ?? 0), 'withholdingType' => $pos['withholding_type'] ?? null, 'withholdingRef' => $pos['withholding_reference'] ?? null,
             'selfTax' => (float) ($pos['self_tax'] ?? 0), 'receiptState' => $pos['receipt_state'] ?? null,
+            'budget' => isset($pos['budget']['budget_id']) ? $pos['budget']['budget_id'].':'.$pos['budget']['program'] : null, 'budgetLabel' => $pos['budget']['label'] ?? null,
             'lines' => $bill->lines->map(fn ($l) => [
                 'id' => $l->id, 'account_item_id' => $l->account_item_id, 'name' => $l->description,
                 'qty' => (float) $l->quantity, 'unit' => $l->item?->unit ?: $l->item?->stockProduct?->unit, 'rate' => (float) $l->rate,

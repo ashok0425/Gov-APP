@@ -38,8 +38,10 @@ class BudgetController extends Controller
         $this->allow('view');
         $user = Auth::user();
 
+        $actuals = $this->actuals();
+
         return view('accounts.budgets.index', [
-            'records' => Budget::with('minute:id,number,date,title')->latest('fiscal_year')->latest('id')->get()->map(fn ($b) => $this->data($b))->values(),
+            'records' => Budget::with('minute:id,number,date,title')->latest('fiscal_year')->latest('id')->get()->map(fn ($b) => $this->data($b, $actuals))->values(),
             'minutes' => Office::uses('minutes') ? Minute::latest('date')->get(['id', 'number', 'date', 'title'])->map(fn ($m) => [
                 'id' => $m->id, 'label' => trim(($m->number ? $m->number.' · ' : '').bs_date($m->date).' · '.$m->title), 'number' => $m->number, 'date' => $m->date?->toDateString(),
             ]) : [],
@@ -152,9 +154,31 @@ class BudgetController extends Controller
         return view('accounts.budgets.print', ['budget' => $budget, 'settings' => InvoiceSetting::current()]);
     }
 
-    protected function data(Budget $b)
+    /**
+     * What income and expenses linked to each programme came to (an income
+     * or expense entry names its programme): [budget id => [index => [income, spent]]].
+     */
+    protected function actuals()
+    {
+        $out = [];
+        \App\Models\Invoice::whereIn('type', ['income', 'expense'])->where('pos', 'like', '%budget_id%')->get(['id', 'type', 'total', 'tax_amount', 'pos'])
+            ->each(function ($i) use (&$out) {
+                $link = $i->pos['budget'] ?? null;
+                if (! isset($link['budget_id'])) {
+                    return;
+                }
+                $row = &$out[$link['budget_id']][$link['program']];
+                $row ??= ['income' => 0.0, 'spent' => 0.0];
+                $row[$i->type === 'income' ? 'income' : 'spent'] += round($i->total - $i->tax_amount, 2);
+            });
+
+        return $out;
+    }
+
+    protected function data(Budget $b, array $actuals = [])
     {
         return [
+            'actuals' => (object) ($actuals[$b->id] ?? []),
             'id' => $b->id, 'year' => $b->fiscal_year, 'title' => $b->title, 'opening' => $b->opening, 'description' => $b->description,
             'incomes' => $b->incomes ?? [], 'sectors' => $b->sectors ?? [], 'programs' => $b->programs ?? [],
             'status' => $b->status, 'available' => $b->available, 'allocated' => $b->allocated,

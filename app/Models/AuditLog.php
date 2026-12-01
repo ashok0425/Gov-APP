@@ -28,6 +28,7 @@ class AuditLog extends Model
         'ProductReturn' => 'Return',
         'ReturnRefund' => 'Return refund',
         'ReturnRequest' => 'Return request',
+        'BillDraft' => 'Unfinished entry',
         'Voucher' => 'Voucher',
         'LedgerAccount' => 'Ledger account',
         'InvoiceSetting' => 'Organization setup',
