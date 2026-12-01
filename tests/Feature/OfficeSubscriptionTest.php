@@ -114,7 +114,7 @@ class OfficeSubscriptionTest extends TestCase
 
         $this->actingAs($this->root)->get(route('dashboard'))->assertOk()
             // The Nepal Connect platform dashboard: its figures come from the records.
-            ->assertSee('class="ncdash"', false)->assertSee('NEPAL CONNECT')
+            ->assertSee('class="ncdash"', false)->assertDontSee('NEPAL CONNECT')
             ->assertSee('"incomeTotal":5000', false)->assertSee('Closed shop');
 
         $this->get(route('offices.index', ['state' => 'inactive']))->assertOk()

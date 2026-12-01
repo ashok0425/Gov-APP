@@ -32,10 +32,6 @@
     .ncdash{color:#24252a;font:15px system-ui,'Noto Sans Devanagari',sans-serif;margin:-1.5rem -1.5rem 0}
     @media(min-width:992px){.ncdash{margin:-2.5rem -2.5rem 0}}
     @media(max-width:767.98px){.ncdash{margin:-14px -12px 0}}
-    .ncdash .dhead{background:#50091c;color:#fff;padding:19px 24px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 3px 14px #50091c22}
-    .ncdash .dhead strong{letter-spacing:.5px}
-    .ncdash .dhead small{display:block;color:#ead7dd}
-    .ncdash .dhead button{background:transparent;border:1px solid #c9a7b2;color:#fff;border-radius:4px;padding:7px 12px;cursor:pointer}
     .ncdash main{max-width:1400px;margin:auto;padding:16px}
     .ncdash h2{font-size:18px;margin:0 0 12px;color:#24252a;font-weight:700}
     .ncdash p{color:#73747b;margin:6px 0 14px;font-size:13px}
@@ -82,14 +78,10 @@
     .ncdash .linkbtn{border:0;background:none;color:#50091c;text-align:left;padding:0;font-weight:bold;cursor:pointer}
     @media(max-width:1100px){.ncdash .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media(max-width:760px){.ncdash .visuals,.ncdash .split{grid-template-columns:1fr;gap:0}.ncdash .ring{width:120px;height:120px}.ncdash .card b{font-size:25px}}
-    @media(max-width:700px){.ncdash main{padding:10px}.ncdash .grid{gap:8px}.ncdash .card,.ncdash section{padding:12px}.ncdash .dhead{padding:12px}}
+    @media(max-width:700px){.ncdash main{padding:10px}.ncdash .grid{gap:8px}.ncdash .card,.ncdash section{padding:12px}}
 </style>
 
 <div class="ncdash">
-    <div class="dhead">
-        <div><strong>NEPAL CONNECT</strong><small id="dRole">Super Admin</small></div>
-        <button type="button" id="dLang"></button>
-    </div>
     <main id="dApp"></main>
 </div>
 
@@ -99,7 +91,6 @@
 'use strict';
 const D = @json($data);
 let np = D.lang === 'ne';
-try { const saved = localStorage.getItem('nc-dashboard-language'); if (saved === 'en' || saved === 'ne') np = saved === 'ne'; } catch (e) {}
 const t = (a, b) => np ? b : a;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const num = n => new Intl.NumberFormat(np ? 'ne-NP' : 'en-IN').format(n);
@@ -164,7 +155,6 @@ function updateToday() {
 
 function render() {
     document.documentElement.lang = np ? 'ne' : 'en';
-    document.getElementById('dLang').textContent = np ? 'English' : 'नेपाली';
     const L = D.links, s = D.serviceCounts, r = D.revenueByService;
     document.getElementById('dApp').innerHTML = '<div class="todaybar"><span class="todaylabel" id="todaylabel"></span><button class="todaytoggle" id="todaytoggle" type="button"></button></div>'
         + '<div class="grid">' + card('Total organizations', 'जम्मा संस्था', num(D.offices), t(':n new this month', 'यो महिना :n नयाँ').replace(':n', num(D.newOffices)), '', L.all)
@@ -196,12 +186,6 @@ function draw() {
     document.getElementById('dList').innerHTML = rows.map(o => '<tr><td><form method="POST" action="' + esc(o.open) + '" style="display:inline"><input type="hidden" name="_token" value="' + esc(D.csrf) + '"><button class="linkbtn" title="' + esc(t('Open its accounts', 'यसको खाता खोल्नुहोस्')) + '">' + esc(o.name) + '</button></form><br><small class="muted">' + esc(o.date || '') + (o.type ? ' · ' + esc(o.type) : '') + ' · <a href="' + esc(o.edit) + '">' + t('Services', 'सेवा व्यवस्थापन') + '</a></small></td><td>' + serviceLabel(o.service) + '</td><td>' + num(o.users) + '</td><td><span class="pill ' + (o.status ? '' : 'off') + '">' + (o.status ? t('Active', 'सक्रिय') : t('Inactive', 'निष्क्रिय')) + '</span></td></tr>').join('')
         || '<tr><td colspan="4" class="muted" style="text-align:center">' + t('No organizations found', 'संस्था भेटिएन') + '</td></tr>';
 }
-document.getElementById('dLang').onclick = () => {
-    np = !np;
-    try { localStorage.setItem('nc-dashboard-language', np ? 'ne' : 'en'); } catch (e) {}
-    fetch(D.localeUrl + '/' + (np ? 'ne' : 'en'), {credentials: 'same-origin', redirect: 'manual'});
-    render();
-};
 render();
 setInterval(updateToday, 30000);
 })();
