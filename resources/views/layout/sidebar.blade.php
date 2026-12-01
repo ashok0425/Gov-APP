@@ -112,7 +112,6 @@
     $add('system', $office && $user->can('settings:edit'), Request::is('accounts/settings*'), route('accounts.settings.edit'), 'fas fa-cog', 'संस्था सेटअप', 'Organization Setup');
     $add('system', $office && $sees('audit', 'audit'), Request::is('accounts/audit*'), route('accounts.audit.index'), 'fas fa-history', 'परिवर्तन इतिहास', 'Audit Trail');
     $add('system', $user->isSuperAdmin(), Request::is('backups*'), route('backups.index'), 'fas fa-database', 'डाटाबेस ब्याकअप', 'Database Backup');
-    $add('system', ! $user->office_id && $user->can('user:view'), Request::is('manage-access', 'manage-access/*'), route('access.index'), 'fas fa-users', 'कर्मचारी पहुँच', 'Employee');
 
     // वेबसाइट / Website: the public site's menu tree, posts and pages.
     $add('website', $user->can('organization:view'), Request::is('organizations', 'organizations/*'), route('organizations.index'), 'fas fa-building', __('Organization'), 'Organization');
@@ -129,6 +128,8 @@
     $add('website', $user->can('notice:view'), Request::is('notices', 'notices/*'), route('notices.index'), 'fas fa-bell', __('Notification'), 'Notification');
     $add('website', $user->can('page:view'), Request::is('pages', 'pages/*'), route('pages.index'), 'far fa-file-alt', __('Pages'), 'Pages');
     $add('website', $user->can('cms:edit'), Request::is('cms', 'cms/*'), route('cms.edit', 1), 'fas fa-sliders-h', __('Site Settings'), 'Site Settings');
+    // The website's own staff (logins with no office) live with the website.
+    $add('website', ! $user->office_id && $user->can('user:view'), Request::is('manage-access', 'manage-access/*'), route('access.index'), 'fas fa-users', 'कर्मचारी पहुँच', 'Employee');
 
     $titles = [
         'business' => ['fas fa-store', 'व्यापार व्यवस्थापन', 'Business Operations'],

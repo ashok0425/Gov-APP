@@ -30,7 +30,7 @@
         {{-- phones and tablets: drawer sidebar, smaller type, scrolling tables --}}
         <link href="{{ asset('admin/css/mobile.css') }}?v=1" rel="stylesheet" />
         {{-- The Nepal Connect look for every admin screen. --}}
-        <link href="{{ asset('admin/css/nc-skin.css') }}?v=3" rel="stylesheet" />
+        <link href="{{ asset('admin/css/nc-skin.css') }}?v=6" rel="stylesheet" />
         {{-- The reference's frame: dark drawer menu, top bar, copyright footer. --}}
         <link href="{{ asset('admin/css/nc-shell.css') }}?v=5" rel="stylesheet" />
         {{-- Nepali (BS) date picker, @sajanm/nepali-date-picker; above Bootstrap modals --}}
@@ -483,6 +483,8 @@
         });
 
         document.addEventListener('DOMContentLoaded', function () {
+            // The older search bars had no hint.
+            document.querySelectorAll('main.content input[type=search]:not([placeholder])').forEach(function (i) { i.placeholder = @json(__('Search...')); });
             document.querySelectorAll('main.content table').forEach(function (table) {
                 if (table.closest('.table-responsive, .lg-wrap, .m-table-scroll, .dataTables_wrapper, .acc-lines, .ck')) return;
                 var box = document.createElement('div');

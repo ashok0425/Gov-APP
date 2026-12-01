@@ -98,3 +98,59 @@ body.nc-skin main.content .card-header.text-warning{color:#f3dfe5!important}
 body.nc-skin main.content .card-header a:not(.btn):hover{color:#fff!important}
 body.nc-skin main.content a.badge:not(.bg-light):not(.bg-white):not(.bg-warning){color:#fff!important}
 body.nc-skin main.content a.badge.bg-light,body.nc-skin main.content a.badge.bg-white,body.nc-skin main.content a.badge.bg-warning{color:#33262d!important}
+
+/* ---------- The older (website) screens in the new look ----------
+   Their Bootstrap forms take the fields, labels, form card and save button
+   of the newer screens: tall rounded inputs, bold labels, a light card with
+   a maroon edge, a full-width save. */
+body.nc-skin main.content .card-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:54px;padding:12px 18px}
+body.nc-skin main.content .card-header .card-title{margin:0!important;font-size:17px;line-height:1.4}
+body.nc-skin main.content .card-header .btn:not(.btn-primary){background:#ffffff1a;border:1px solid #ffffff55;color:#fff!important;border-radius:8px}
+body.nc-skin main.content .card-header .btn:not(.btn-primary):hover{background:#ffffff33}
+body.nc-skin main.content .card:has(> .card-body > form){border-left:4px solid #741128}
+body.nc-skin main.content .card > .card-body:has(> form){background:#fffafb;padding:20px}
+body.nc-skin main.content .form-label,body.nc-skin main.content .card-body form label.col-form-label{display:block;margin:0 0 6px;font-size:14px;font-weight:600;color:#3b2a31}
+body.nc-skin main.content .card-body form .form-control,body.nc-skin main.content .card-body form .form-select,body.nc-skin main.content .card-body form select:not([multiple]):not(.select2-hidden-accessible){min-height:46px;padding:9px 14px;border:1px solid #dccbd2;border-radius:8px;background-color:#fff;font-size:15px;color:#33262d;box-shadow:none}
+body.nc-skin main.content .card-body form textarea.form-control{min-height:96px}
+body.nc-skin main.content .card-body form .form-control:focus,body.nc-skin main.content .card-body form .form-select:focus{border-color:#741128;box-shadow:0 0 0 3px #74112822}
+body.nc-skin main.content .card-body form .select2-container .select2-selection--single{height:46px;border:1px solid #dccbd2;border-radius:8px;background:#fff}
+body.nc-skin main.content .card-body form .select2-container .select2-selection--single .select2-selection__rendered{line-height:44px;padding-left:14px;font-size:15px;color:#33262d}
+body.nc-skin main.content .card-body form .select2-container .select2-selection--single .select2-selection__arrow{height:44px;right:8px}
+body.nc-skin main.content .card-body form .select2-container .select2-selection--multiple{min-height:46px;border:1px solid #dccbd2;border-radius:8px}
+body.nc-skin main.content .card-body form .select2-container{width:100%!important}
+/* The file picker: the same field, with its button inside on the right. */
+body.nc-skin main.content .file-upload-wrapper{height:46px;border:1px solid #dccbd2;border-radius:8px;background:#fff;overflow:hidden}
+body.nc-skin main.content .file-upload-wrapper:after{height:44px;line-height:44px;font-size:15px;color:#8a7880;background:transparent;border-radius:8px 0 0 8px;width:calc(100% - 150px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+body.nc-skin main.content .file-upload-wrapper:before{height:44px;line-height:44px;font-size:14px;font-weight:600;text-transform:none;background:#741128;border-radius:0;padding:0 18px}
+body.nc-skin main.content .file-upload-wrapper input[type=file]{height:46px}
+body.nc-skin main.content .card-body form small.text-info,body.nc-skin main.content .card-body form .text-info{color:#7d6972!important;font-weight:400}
+/* The save button at the end of the form. */
+body.nc-skin main.content .card-body form > .btn-primary[type=submit],body.nc-skin main.content .card-body form > button.btn-primary:not([type]),body.nc-skin main.content .card-body form > .row ~ .btn-primary,body.nc-skin main.content .card-body form > .form-group > .btn-primary:last-child{display:block;width:100%;min-height:46px;margin-top:8px;font-size:16px;font-weight:600;border-radius:9px}
+/* Full width like the newer screens, not a narrow centred container. */
+body.nc-skin main.content .container{max-width:none;width:auto;margin-left:-12px;margin-right:-12px}
+/* The search bar on the older lists: one wide field and its button. */
+body.nc-skin main.content form.card > .row.card-body:not(:has(> :nth-child(3))){display:flex;flex-wrap:nowrap;align-items:center;gap:10px;margin:0;padding:14px 16px}
+body.nc-skin main.content form.card > .row.card-body:not(:has(> :nth-child(3))) > [class*=col-]{width:auto;max-width:none;padding:0;margin:0!important}
+body.nc-skin main.content form.card > .row.card-body:not(:has(> :nth-child(3))) > [class*=col-]:first-child{flex:1 1 auto}
+body.nc-skin main.content form.card > .row.card-body:not(:has(> :nth-child(3))) > [class*=col-]:not(:first-child){flex:0 0 auto}
+body.nc-skin main.content form.card > .row.card-body .form-control{min-height:44px;border:1px solid #dccbd2;border-radius:8px}
+body.nc-skin main.content form.card > .row.card-body .btn{min-height:44px;min-width:48px;border-radius:8px}
+/* Row actions: small outlined buttons apart, as on the newer lists. */
+body.nc-skin main.content td .btn-group{gap:6px}
+body.nc-skin main.content td .btn-group > .btn{border-radius:8px!important;padding:5px 10px;background:#fff!important;font-size:14px}
+body.nc-skin main.content td .btn-group > .btn-primary,body.nc-skin main.content td .btn-group > .btn-info,body.nc-skin main.content td .btn-group > .btn-secondary{color:#741128!important;border:1px solid #741128}
+body.nc-skin main.content td .btn-group > .btn-danger{color:#c62839!important;border:1px solid #e3a3ab}
+body.nc-skin main.content td .btn-group > .btn-success{color:#287650!important;border:1px solid #9fd0b6}
+body.nc-skin main.content td .btn-group > .btn:hover{background:#faedf2!important}
+/* Filter bars with several fields keep their columns, in the same field style. */
+body.nc-skin main.content form.card > .row.card-body{align-items:center}
+body.nc-skin main.content form.card .form-control,body.nc-skin main.content form.card .form-select{min-height:44px;border:1px solid #dccbd2;border-radius:8px}
+body.nc-skin main.content form.card .select2-container .select2-selection--single{height:44px;border:1px solid #dccbd2;border-radius:8px}
+body.nc-skin main.content form.card .select2-container .select2-selection--single .select2-selection__rendered{line-height:42px}
+body.nc-skin main.content form.card .select2-container .select2-selection--single .select2-selection__arrow{height:42px}
+body.nc-skin main.content form.card .btn{min-height:44px;min-width:48px;border-radius:8px}
+/* Pictures in the lists stay small. */
+body.nc-skin main.content td img{max-height:56px;max-width:96px;object-fit:cover;border-radius:6px}
+/* A plain file field: its button in the theme. */
+body.nc-skin main.content input[type=file].form-control{padding:6px 8px}
+body.nc-skin main.content input[type=file]::file-selector-button{background:#741128;color:#fff;border:0;border-radius:6px;padding:7px 14px;margin-right:10px;font-weight:600;cursor:pointer}
