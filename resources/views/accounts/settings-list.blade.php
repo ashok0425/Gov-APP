@@ -13,7 +13,7 @@
             <div class="lg-sub">{{ $sub }}</div>
         </div>
         <div class="lg-actions">
-            <a href="{{ route('accounts.settings.edit') }}" class="btn btn-outline-secondary">{{ __('Organization setup') }}</a>
+            @if (Auth::user()->isSuperAdmin())<a href="{{ route('accounts.settings.edit') }}" class="btn btn-outline-secondary">{{ __('Organization setup') }}</a>@endif
             <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#addRowModal"><i class="fas fa-plus"></i> {{ $taxes ? __('Add tax rate') : __('Add account') }}</button>
         </div>
     </div>

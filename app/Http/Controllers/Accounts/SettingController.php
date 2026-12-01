@@ -50,12 +50,12 @@ class SettingController extends Controller
     public function edit(Request $request)
     {
         $this->allow('edit', 'settings');
+        abort_unless(Auth::user()->isSuperAdmin(), 403, __('The business and bill settings are set by the super admin.'));
 
         return view('accounts.settings', [
             'settings' => InvoiceSetting::current(),
             'tab' => $this->pick($request->query('tab'), self::TABS),
-            // The business and bill details are the super admin's to set and confirm.
-            'canEdit' => Auth::user()->isSuperAdmin(),
+            'canEdit' => true,
         ]);
     }
 
@@ -67,6 +67,7 @@ class SettingController extends Controller
     public function preview(Request $request)
     {
         $this->allow('edit', 'settings');
+        abort_unless(Auth::user()->isSuperAdmin(), 403);
 
         $settings = InvoiceSetting::current()->replicate();
         $settings->fill(collect($request->only([

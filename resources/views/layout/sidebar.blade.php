@@ -109,7 +109,10 @@
 
     // सेटिङ / System
     $onBusinesses = Request::is('offices*', 'business-types*');
-    $add('acct_settings', $office && $user->can('settings:edit'), Request::is('accounts/settings*'), route('accounts.settings.edit'), 'fas fa-cog', 'संस्था सेटअप', 'Organization Setup');
+    // The business and bill settings are the super admin's (set on the client form); the office keeps its tax rates and receiving accounts.
+    $add('acct_settings', $office && $user->isSuperAdmin(), Request::is('accounts/settings') || Request::is('accounts/settings/preview'), route('accounts.settings.edit'), 'fas fa-cog', 'संस्था सेटअप', 'Organization Setup');
+    $add('acct_settings', $office && $user->can('settings:edit'), Request::is('accounts/settings/taxes*'), route('accounts.taxes.index'), 'fas fa-percent', 'कर दर', 'Tax rates');
+    $add('acct_settings', $office && $user->can('settings:edit'), Request::is('accounts/settings/money-accounts*'), route('accounts.money-accounts.index'), 'fas fa-university', 'रकम प्राप्त गर्ने खाता', 'Receiving accounts');
     $add('acct_settings', $office && $sees('audit', 'audit'), Request::is('accounts/audit*'), route('accounts.audit.index'), 'fas fa-history', 'परिवर्तन इतिहास', 'Audit Trail');
     $add('acct_settings', $user->isSuperAdmin(), Request::is('backups*'), route('backups.index'), 'fas fa-database', 'डाटाबेस ब्याकअप', 'Database Backup');
 

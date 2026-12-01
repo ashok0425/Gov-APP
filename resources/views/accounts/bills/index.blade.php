@@ -309,7 +309,7 @@
         <details class="fold">
             <summary id="signTitle"></summary>
             <p class="field-hint" id="signText" style="font-size:14px"></p>
-            @if ($can['settings'])<a class="link-btn" href="{{ route('accounts.settings.edit') }}" id="signLink"></a>@endif
+            @if ($can['settings'] && Auth::user()->isSuperAdmin())<a class="link-btn" href="{{ route('accounts.settings.edit') }}" id="signLink"></a>@endif
         </details>
     </div>
     <p id="notice" class="notice" hidden role="status"></p>

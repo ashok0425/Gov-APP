@@ -42,7 +42,8 @@ class ClientBillSettingsTest extends TestCase
         // The office admin sees them, locked, and cannot save them.
         $admin = $office->users()->firstOrFail();
         $this->flushSession();
-        $this->actingAs($admin)->get(route('accounts.settings.edit'))->assertOk()->assertSee('set by the super admin')->assertSee('<fieldset disabled', false);
+        $this->actingAs($admin)->get(route('accounts.settings.edit'))->assertForbidden();
+        $this->get(route('dashboard'))->assertDontSee(route('accounts.settings.edit').'"', false)->assertSee(route('accounts.taxes.index'));
         $this->put(route('accounts.settings.update'), ['tab' => 'invoice', 'number_padding' => 3, 'income_prefix' => 'X-'])->assertForbidden();
     }
 }
