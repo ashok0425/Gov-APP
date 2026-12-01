@@ -78,6 +78,8 @@
                 <tr><td colspan="4" class="text-right">{{ __('Discount') }}</td><td class="num">-{{ money($invoice->discount, false) }}</td></tr>
             @endif
             @if ($invoice->tax_amount > 0)
+                {{-- A VAT bill shows what the tax was charged on, as the reference's bill does. --}}
+                <tr><td colspan="4" class="text-right">{{ __('Taxable amount') }}</td><td class="num">{{ money(round($invoice->total - $invoice->tax_amount, 2), false) }}</td></tr>
                 <tr><td colspan="4" class="text-right">{{ __('Tax / VAT') }} ({{ rtrim(rtrim(number_format($invoice->tax_percent, 2), '0'), '.') }}%)</td><td class="num">{{ money($invoice->tax_amount, false) }}</td></tr>
             @endif
             <tr class="font-weight-bold"><td colspan="4" class="text-right">{{ __('Total') }} ({{ $settings->currency }})</td><td class="num">{{ money($invoice->total, false) }}</td></tr>

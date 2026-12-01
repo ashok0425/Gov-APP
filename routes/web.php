@@ -104,6 +104,7 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::get('income', [\App\Http\Controllers\Accounts\BillController::class, 'page'])->defaults('side', 'income')->name('bills.income');
         Route::get('expenses', [\App\Http\Controllers\Accounts\BillController::class, 'page'])->defaults('side', 'expenses')->name('bills.expenses');
         Route::post('bills/{side}', [\App\Http\Controllers\Accounts\BillController::class, 'store'])->whereIn('side', ['sales', 'purchases', 'income', 'expenses'])->name('bills.store');
+        Route::post('bills/{invoice}/cheque', [\App\Http\Controllers\Accounts\BillController::class, 'cheque'])->whereNumber('invoice')->name('bills.cheque');
         Route::post('bills/{invoice}/correct', [\App\Http\Controllers\Accounts\BillController::class, 'correct'])->whereNumber('invoice')->name('bills.correct');
         Route::post('bill-corrections/{correction}/approve', [\App\Http\Controllers\Accounts\BillController::class, 'approve'])->name('bill-corrections.approve');
         Route::post('bill-corrections/{correction}/reject', [\App\Http\Controllers\Accounts\BillController::class, 'reject'])->name('bill-corrections.reject');

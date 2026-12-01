@@ -252,6 +252,63 @@ class BillController extends InvoiceController
         return $this->backTo($side, __('Correction of :number rejected', ['number' => $correction->invoice->number]));
     }
 
+    /**
+     * A cheque taken on a bill, settled: cleared (the money is booked into
+     * the account it was received into, on the day it cleared), returned
+     * by the bank, or cancelled. Until then it is noted on the bill only.
+     */
+    public function cheque(Request $request, Invoice $invoice)
+    {
+        $side = $this->side($request);
+        $this->allow('edit');
+        abort_unless($this->isBill($invoice), 404);
+
+        $pos = $invoice->pos ?? [];
+        $amount = round((float) ($pos['cheque'] ?? 0), 2);
+        if ($amount <= 0) {
+            throw ValidationException::withMessages(['cheque' => __('This bill has no cheque waiting to clear.')]);
+        }
+
+        $data = $request->validate([
+            'state' => 'required|in:cleared,returned,cancelled',
+            'date' => 'nullable|date|before_or_equal:today',
+            'note' => 'nullable|string|max:300',
+        ]);
+
+        DB::transaction(function () use ($invoice, $pos, $amount, $data) {
+            if ($data['state'] === 'cleared') {
+                $amount = min($amount, max(0, round($invoice->total - $invoice->paid, 2)));
+                if ($amount > 0) {
+                    $invoice->payments()->create([
+                        'type' => $invoice->type,
+                        'party_id' => $invoice->party_id,
+                        'date' => $data['date'] ?? today(),
+                        'amount' => $amount,
+                        'method' => 'cheque',
+                        'money_account_id' => $pos['account_id'] ?? null,
+                        'reference' => $pos['reference'] ?? null,
+                        'note' => $data['note'] ?? null,
+                        'created_by' => Auth::id(),
+                    ]);
+                }
+            }
+            $pos['cheque'] = 0;
+            $pos['cheque_status'] = $data['state'];
+            $pos['cheque_settled'] = ['by' => Auth::id(), 'at' => now()->toDateTimeString(), 'note' => $data['note'] ?? null];
+            $invoice->pos = $pos;
+            $invoice->save();
+            $invoice->refreshPaid();
+        });
+
+        $messages = [
+            'cleared' => __('Cheque on :number cleared', ['number' => $invoice->number]),
+            'returned' => __('Cheque on :number marked returned', ['number' => $invoice->number]),
+            'cancelled' => __('Cheque on :number cancelled', ['number' => $invoice->number]),
+        ];
+
+        return $this->backTo($side, $messages[$data['state']]);
+    }
+
     // ------------------------------------------------------------------
 
     protected function backTo($side, $message)
@@ -493,6 +550,7 @@ class BillController extends InvoiceController
             'method' => $pos['method'] ?? $payment?->method ?? 'credit',
             'account' => $pos['account'] ?? $payment?->moneyAccount?->label,
             'cheque' => (float) ($pos['cheque'] ?? 0),
+            'chequeStatus' => $pos['cheque_status'] ?? null,
             'reference' => $pos['reference'] ?? $payment?->reference,
             'referenceNote' => $pos['reference_note'] ?? '',
             'taxName' => $pos['tax'] ?? null,

@@ -1410,5 +1410,10 @@
     "Switch on for the kind of business: shop, government office, organisation": "व्यवसायको प्रकार अनुसार चालु गर्नुहोस्: पसल, सरकारी कार्यालय, संस्था",
     "The accounting every business keeps": "हरेक व्यवसायले राख्ने लेखा",
     "This business has no admin login yet. Add one:": "यो व्यवसायको प्रशासक लगइन छैन। एउटा थप्नुहोस्:",
-    "To make another login an admin, tick \"Business admin\" for it on the logins page.": "अर्को लगइनलाई प्रशासक बनाउन लगइन पृष्ठमा \"व्यवसाय प्रशासक\" छान्नुहोस्।"
+    "To make another login an admin, tick \"Business admin\" for it on the logins page.": "अर्को लगइनलाई प्रशासक बनाउन लगइन पृष्ठमा \"व्यवसाय प्रशासक\" छान्नुहोस्।",
+    "This bill has no cheque waiting to clear.": "यस बिलमा साटिन बाँकी चेक छैन।",
+    "Cheque on :number cleared": ":number को चेक साटियो",
+    "Cheque on :number marked returned": ":number को चेक फिर्ता आएको जनाइयो",
+    "Cheque on :number cancelled": ":number को चेक रद्द गरियो",
+    "Taxable amount": "करयोग्य रकम"
 }

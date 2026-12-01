@@ -121,6 +121,24 @@ class BillsPageTest extends TestCase
         $cheque = Invoice::where('type', 'income')->latest('id')->first();
         $this->assertSame([0.0, 100.0, 'CHQ-1'], [$cheque->paid, $cheque->due, $cheque->pos['reference']]);
 
+        // It clears: the money is booked into the bank account, on the day it cleared.
+        $this->post(route('accounts.bills.cheque', $cheque), ['state' => 'cleared', 'date' => today()->toDateString()])->assertSessionHasNoErrors();
+        $cheque->refresh();
+        $paid = $cheque->payments()->latest('id')->first();
+        $this->assertSame([100.0, 0.0, 0.0, 'cleared'], [$cheque->paid, $cheque->due, (float) $cheque->pos['cheque'], $cheque->pos['cheque_status']]);
+        $this->assertSame(['cheque', $bank->id, 'CHQ-1'], [$paid->method, $paid->money_account_id, $paid->reference]);
+        // Settled once only.
+        $this->post(route('accounts.bills.cheque', $cheque), ['state' => 'cleared'])->assertSessionHasErrors('cheque');
+
+        // One that comes back leaves the amount due and books nothing.
+        $this->post(route('accounts.bills.store', 'sales'), ['type' => 'income', 'party_id' => $ram->id, 'date' => today()->toDateString(),
+            'lines' => [['account_item_id' => $sell->id, 'quantity' => 1, 'rate' => 100]], 'paid_now' => 100, 'method' => 'cheque', 'money_account_id' => $bank->id, 'payment_reference' => 'CHQ-2'])
+            ->assertSessionHasNoErrors();
+        $bounced = Invoice::where('type', 'income')->latest('id')->first();
+        $this->post(route('accounts.bills.cheque', $bounced), ['state' => 'returned'])->assertSessionHasNoErrors();
+        $bounced->refresh();
+        $this->assertSame([0.0, 100.0, 'returned', 0], [$bounced->paid, $bounced->due, $bounced->pos['cheque_status'], $bounced->payments()->count()]);
+
         $this->get(route('accounts.bills.sales'))->assertOk()->assertSee('"batch":"SOON"', false);
     }
 

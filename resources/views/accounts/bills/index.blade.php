@@ -12,7 +12,7 @@
 @endphp
 @section('main-content')
 <link href="{{ asset('admin/css/pos.css') }}?v=4" rel="stylesheet" />
-<link href="{{ asset('admin/css/bills.css') }}?v=3" rel="stylesheet" />
+<link href="{{ asset('admin/css/bills.css') }}?v=4" rel="stylesheet" />
 
 <div class="ncpos ncbill" id="ncbill">
     <section class="pos-intro">
@@ -778,7 +778,7 @@ function inPeriod(d) {
 }
 function filtered() {
     return DATA.bills.filter(b => NCSearch.match([b.number, b.party, b.bill_number, ...b.lines.map(l => l.name)].join(' '), F.q)
-        && (!F.status || (F.status === 'due' ? b.due > 0 : F.status === 'overdue' ? b.status === 'overdue' : b.due <= 0))
+        && (!F.status || (F.status === 'cheque' ? b.cheque > 0 : F.status === 'due' ? b.due > 0 : F.status === 'overdue' ? b.status === 'overdue' : b.due <= 0))
         && (!F.party || String(b.party_id || '') === F.party)
         && (!F.category || b.lines.some(l => String(l.category) === F.category))
         && inPeriod(b.date));
@@ -795,11 +795,25 @@ function paintFilters() {
     $('printList').textContent = t('फिल्टरअनुसार प्रिन्ट', 'Print what is filtered');
     $('filtersToggle').setAttribute('aria-label', t('खोजी खोल्नुहोस्', 'Open search'));
     const fill = (el, opts) => { const v = el.value; el.innerHTML = opts.map(([k, n]) => '<option value="' + esc(k) + '">' + esc(n) + '</option>').join(''); el.value = v; };
-    fill($('fStatus'), [['', t('सबै', 'All')], ['due', S(t('लिन बाँकी', 'To collect'), t('तिर्न बाँकी', 'To pay'))], ['overdue', t('म्याद नाघेको', 'Overdue')], ['paid', t('चुक्ता', 'Settled')]]);
+    fill($('fStatus'), [['', t('सबै', 'All')], ['due', S(t('लिन बाँकी', 'To collect'), t('तिर्न बाँकी', 'To pay'))], ['overdue', t('म्याद नाघेको', 'Overdue')], ['paid', t('चुक्ता', 'Settled')], ['cheque', t('चेक साटिन बाँकी', 'Cheque to clear')]]);
     fill($('fPeriod'), [['', t('सबै अवधि', 'All time')], ['this_week', t('यो हप्ता', 'This week')], ['last_week', t('गत हप्ता', 'Last week')], ['this_month', t('यो महिना', 'This month')], ['last_month', t('गत महिना', 'Last month')], ['custom', t('मिति छान्नुहोस्', 'Pick dates')]]);
     fill($('fParty'), [['', S(t('सबै ग्राहक', 'All customers'), t('सबै आपूर्तिकर्ता', 'All suppliers'))], ...[...new Map(DATA.bills.filter(b => b.party_id).map(b => [String(b.party_id), b.party])).entries()]]);
     const cats = new Map(); DATA.items.forEach(i => i.category && cats.set(String(i.category), i.categoryName));
     fill($('fCategory'), [['', t('सबै वर्ग', 'All categories')], ...cats.entries()]);
+}
+/* A cheque taken on the bill waits until it clears, comes back, or is cancelled (as in the reference). */
+function chequeBox(b) {
+    if (b.cheque > 0) {
+        return '<div class="cheque-box"><span class="badge-state">' + t('चेक साटिन बाँकी', 'Cheque to clear') + ': रु. ' + money(b.cheque) + (b.reference ? ' · ' + esc(b.reference) : '') + '</span>'
+            + (DATA.can.edit ? '<form method="POST" action="' + esc(DATA.routes.correct + '/' + b.id + '/cheque') + '"><input type="hidden" name="_token" value="' + esc(DATA.csrf) + '">'
+                + '<input type="date" name="date" value="' + today() + '" max="' + today() + '" aria-label="' + esc(t('चेक साटिएको मिति', 'Date cleared')) + '">'
+                + '<button name="state" value="cleared">' + t('चेक साटियो', 'Cheque cleared') + '</button>'
+                + '<button name="state" value="returned" data-confirm="' + esc(t('चेक फिर्ता आयो? रकम बाँकीमै रहन्छ।', 'Cheque returned? The amount stays due.')) + '">' + t('चेक फिर्ता आयो', 'Cheque returned') + '</button>'
+                + '<button name="state" value="cancelled" data-confirm="' + esc(t('चेक रद्द गर्ने? रकम बाँकीमै रहन्छ।', 'Cancel the cheque? The amount stays due.')) + '">' + t('चेक रद्द भयो', 'Cheque cancelled') + '</button></form>' : '')
+            + '</div>';
+    }
+    const done = {cleared: t('चेक साटियो', 'Cheque cleared'), returned: t('चेक फिर्ता आयो', 'Cheque returned'), cancelled: t('चेक रद्द भयो', 'Cheque cancelled')}[b.chequeStatus];
+    return done ? '<div class="cheque-box"><span class="badge-state">' + done + '</span></div>' : '';
 }
 function paintRecords() {
     paintFilters();
@@ -814,9 +828,10 @@ function paintRecords() {
         + '<div class="archive-metrics"><div><small>' + t('जम्मा', 'Total') + '</small><strong>' + money(b.total) + '</strong></div><div><small>' + S(t('प्राप्त', 'Received'), t('भुक्तानी', 'Paid')) + '</small><strong>' + money(b.paid) + '</strong></div><div><small>' + t('बाँकी', 'Due') + '</small><strong>' + money(b.due) + '</strong></div></div>'
         + '<footer><span class="badge-pos ' + (b.due <= 0 ? 'paid' : b.status === 'overdue' ? 'overdue' : '') + '">' + esc(statusLabel(b)) + '</span>' + (b.pending ? ' <span class="badge-state">' + t('सच्याउने अनुरोध स्वीकृति बाँकी', 'Correction awaiting approval') + '</span>' : '')
         + '<div><a href="' + esc(b.show) + '"><button type="button">' + t('हेर्नुहोस्', 'View') + '</button></a> <a href="' + esc(b.print) + '" target="_blank"><button type="button">' + t('प्रिन्ट', 'Print') + '</button></a>'
-        + (DATA.can.edit && !b.pending && b.source !== 'pos' ? ' <button type="button" data-correct="' + b.id + '">' + t('सच्याउनुहोस्', 'Correct') + '</button>' : '') + '</div></footer></article>').join('')
+        + (DATA.can.edit && !b.pending && b.source !== 'pos' ? ' <button type="button" data-correct="' + b.id + '">' + t('सच्याउनुहोस्', 'Correct') + '</button>' : '') + '</div></footer>' + chequeBox(b) + '</article>').join('')
         || '<p>' + t('मिल्ने बिल भेटिएन।', 'No matching bills.') + '</p>';
 }
+$('results').addEventListener('click', e => { const c = e.target.closest('[data-confirm]'); if (c && !confirm(c.dataset.confirm)) e.preventDefault(); });
 $('results').onclick = e => { const b = e.target.closest('[data-correct]'); if (b) { const bill = DATA.bills.find(x => String(x.id) === b.dataset.correct); if (bill) startCorrection(bill); } };
 $('recordsToggle').onclick = () => { $('records').hidden = !$('records').hidden; $('recordsToggle').setAttribute('aria-expanded', String(!$('records').hidden)); $('recordsToggle').querySelector('.nc-fold-arrow').textContent = $('records').hidden ? '👇' : '👆'; };
 $('filtersToggle').onclick = () => { $('filters').hidden = !$('filters').hidden; $('filtersToggle').setAttribute('aria-expanded', String(!$('filters').hidden)); if (!$('filters').hidden) $('fq').focus(); };

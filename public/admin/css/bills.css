@@ -137,3 +137,10 @@
     .corr .changes{grid-template-columns:1fr}
     .ncpos-dlg .dlg-row{grid-template-columns:1fr}
 }
+
+/* A cheque on a bill: waiting to clear, and what became of it. */
+.cheque-box{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line,#eadde3)}
+.cheque-box form{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cheque-box input[type=date]{height:34px;border:1px solid var(--line,#eadde3);border-radius:8px;padding:0 8px}
+.cheque-box button{height:34px;border-radius:8px;border:1px solid var(--line,#eadde3);background:#fff;color:#741128;font-weight:700;padding:0 10px}
+.cheque-box button[value=cleared]{background:#287650;border-color:#287650;color:#fff}
