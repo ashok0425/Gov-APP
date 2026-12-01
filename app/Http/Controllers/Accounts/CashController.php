@@ -5,11 +5,14 @@ namespace App\Http\Controllers\Accounts;
 use App\Http\Controllers\Accounts\Concerns\GuardsAccounts;
 use App\Http\Controllers\Controller;
 use App\Models\BankReconciliation;
+use App\Models\CashCount;
+use App\Models\Invoice;
 use App\Models\LedgerAccount;
 use App\Models\MoneyAccount;
 use App\Models\Voucher;
 use App\Support\Accounts\Ledger;
 use App\Support\Accounts\Period;
+use App\Support\Bs;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -75,7 +78,104 @@ class CashController extends Controller
                 'statement' => $r->statement_balance, 'book' => $r->book_balance, 'difference' => $r->difference, 'note' => $r->note, 'by' => $r->creator?->name,
             ]),
             'can' => ['create' => $user->can('cash:create'), 'delete' => $user->can('cash:delete')],
+            'summary' => $this->summary($ledger, $money),
+            'counts' => CashCount::with('creator:id,name')->latest('date')->latest('id')->limit(200)->get()->map(fn ($c) => [
+                'date' => $c->date->toDateString(), 'bs' => bs_date($c->date), 'opening' => $c->opening, 'received' => $c->received, 'paid' => $c->paid,
+                'book' => $c->book, 'counted' => $c->counted, 'difference' => $c->difference, 'note' => $c->note, 'by' => $c->creator?->name,
+            ])->values(),
+            'cheques' => $this->pendingCheques(),
+            'figuresUrl' => route('accounts.cash.count-figures'),
+            'accountsUrl' => $user->can('settings:edit') ? route('accounts.money-accounts.index') : null,
+            'ledgerUrl' => \App\Models\Office::uses('ledger') && $user->can('ledger:view') ? route('accounts.ledger.index') : null,
         ]);
+    }
+
+    /**
+     * All accounts together for today, this month and this fiscal year (from
+     * 1 Shrawan): money in from outside, money out, and money moved between
+     * our own accounts — which is neither.
+     */
+    protected function summary(Ledger $ledger, $money)
+    {
+        [$year, $month] = Bs::parts(today());
+        $fyStart = Bs::toAd($month >= 4 ? $year : $year - 1, 4, 1);
+        $periods = ['today' => Period::make('today'), 'month' => Period::make('this_month'), 'year' => Period::make('custom', $fyStart->toDateString(), today()->toDateString())];
+        $lines = $money->flatMap(fn ($account) => $ledger->statement($account, Period::make('all'))['lines']);
+
+        return collect($periods)->map(function (Period $period) use ($lines) {
+            $in = $lines->filter(fn ($l) => $l['date'] && $l['date']->betweenIncluded($period->from, $period->to));
+            $outside = $in->reject(fn ($l) => $l['group'] === 'Transfers');
+
+            return [
+                'in' => round($outside->sum('debit'), 2),
+                'out' => round($outside->sum('credit'), 2),
+                'moved' => round($in->where('group', 'Transfers')->sum('debit'), 2),
+            ];
+        })->all();
+    }
+
+    /** Cheques taken or given on sales and purchases that have not cleared yet. */
+    protected function pendingCheques()
+    {
+        return Invoice::with('party:id,name')->whereIn('type', ['income', 'expense'])->where('pos', 'like', '%cheque%')->latest('date')->get()
+            ->filter(fn ($i) => (float) ($i->pos['cheque'] ?? 0) > 0)
+            ->map(fn ($i) => [
+                'number' => $i->number, 'date' => $i->date->toDateString(), 'bs' => bs_date($i->date), 'party' => $i->party?->name,
+                'amount' => (float) $i->pos['cheque'], 'reference' => $i->pos['reference'] ?? null, 'incoming' => $i->type === 'income',
+                'url' => route(BillController::sideOf($i) === 'sales' ? 'accounts.bills.sales' : 'accounts.bills.'.BillController::sideOf($i)),
+            ])->values();
+    }
+
+    /** Cash in hand by the books on a day: at its start, in and out that day, and at its end. */
+    protected function cashFigures(Carbon $day)
+    {
+        $ledger = new Ledger;
+        $cash = $ledger->accounts->get($ledger->id('cash'));
+        if (! $cash) {
+            return ['opening' => 0.0, 'received' => 0.0, 'paid' => 0.0, 'book' => 0.0];
+        }
+        $statement = $ledger->statement($cash, Period::make('custom', $day->toDateString(), $day->toDateString()));
+
+        return [
+            'opening' => $statement['opening'],
+            'received' => round($statement['lines']->sum('debit'), 2),
+            'paid' => round($statement['lines']->sum('credit'), 2),
+            'book' => $statement['closing'],
+        ];
+    }
+
+    public function countFigures(Request $request)
+    {
+        $this->allow('view');
+        $request->validate(['date' => 'required|date|before_or_equal:today']);
+
+        return response()->json($this->cashFigures(Carbon::parse($request->query('date'))));
+    }
+
+    /**
+     * The daily cash count: cash counted in hand against the books on that
+     * day. A difference needs its reason. It records the count; it posts nothing.
+     */
+    public function count(Request $request)
+    {
+        $this->allow('create');
+        $data = $request->validate([
+            'date' => 'required|date|before_or_equal:today',
+            'counted' => 'required|numeric|min:0',
+            'note' => 'nullable|string|max:500',
+        ], ['counted.required' => __('Enter the cash counted in hand.')]);
+
+        $figures = $this->cashFigures(Carbon::parse($data['date']));
+        $difference = round((float) $data['counted'] - $figures['book'], 2);
+        if (abs($difference) >= 0.005 && blank($data['note'] ?? null)) {
+            throw ValidationException::withMessages(['note' => __('Write why the cash counted differs from the books by :amount.', ['amount' => money($difference)])]);
+        }
+
+        CashCount::create($figures + ['date' => $data['date'], 'counted' => round((float) $data['counted'], 2), 'difference' => $difference, 'note' => $data['note'] ?? null, 'created_by' => Auth::id()]);
+
+        return redirect()->route('accounts.cash.index', ['count' => 1])->with(['alert-type' => 'success', 'message' => abs($difference) < 0.005
+            ? __('Cash count saved: it matches the books.')
+            : __('Cash count saved with a difference of :amount.', ['amount' => money($difference)])]);
     }
 
     /** Money moved between cash, bank and QR: posted, or kept as a draft. */

@@ -30,6 +30,23 @@
 .nccash-dlg{width:min(96vw,620px)}
 .nccash-dlg dl{display:grid;grid-template-columns:38% 1fr;gap:4px 12px}.nccash-dlg dt{color:#741128;font-weight:600}.nccash-dlg dd{margin:0}
 @media(max-width:700px){.nccash table.led thead{display:none}.nccash table.led tr{display:block;border:1px solid #eadde3;border-radius:9px;margin-bottom:8px;padding:6px}.nccash table.led td{display:flex;justify-content:space-between;border:0;padding:3px 6px}.nccash table.led td:before{content:attr(data-l);color:#85727a;font-size:12px}}
+.cash-summary{padding:16px 20px;margin:14px 0}
+.cash-summary h2{font-size:17px;color:#4b1d29;margin:0 0 10px}
+.cash-summary .sum-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.cash-summary .sum-grid small{display:block;color:#5c4a52;font-weight:700}
+.cash-summary .sum-grid strong{font-size:22px;color:#4b1d29}
+.cash-context{background:#faf4f6;border:1px solid #eadde3;border-left:4px solid #741128;border-radius:10px;padding:12px 16px;margin:0 0 14px}
+.cash-context p{margin:0 0 6px}
+.cash-folds{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0;align-items:start}
+.cash-folds>details{margin:0}
+.cash-folds>details[open]{grid-column:1/-1}
+.cash-folds summary{cursor:pointer;font-weight:700;color:#4b1d29;padding:6px 2px}
+.count-figures{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.count-figures div{background:#faf4f6;border-radius:8px;padding:8px 10px}
+.count-figures small{display:block;color:#7d6972}
+.count-figures .diff{grid-column:1/-1;font-weight:700}
+.count-figures .diff.ok{color:#287650}.count-figures .diff.off{color:#962938}
+@media(max-width:760px){.cash-folds,.cash-summary .sum-grid,.count-figures{grid-template-columns:1fr}}
 </style>
 
 <div class="ncpos ncbill nccash" id="nccash">
@@ -46,6 +63,19 @@
 
     <div class="wrapb">
         <div class="metrics" id="metrics"></div>
+        <section class="bcard cash-summary">
+            <h2 id="sumTitle"></h2>
+            <div class="period-tabs" id="sumTabs">
+                <button type="button" data-period="today" aria-pressed="true"></button>
+                <button type="button" data-period="month" aria-pressed="false"></button>
+                <button type="button" data-period="year" aria-pressed="false"></button>
+            </div>
+            <div class="sum-grid" id="sumGrid"></div>
+        </section>
+        <div class="cash-context">
+            <p id="ctxText"></p>
+            <details><summary id="ctxHow"></summary><p id="ctxHowText"></p></details>
+        </div>
 
         @if ($can['create'])
             <button type="button" class="begin-bill" id="begin" aria-expanded="false"><span class="plus" aria-hidden="true">+</span><span class="label" id="beginLabel"></span><span class="chev" aria-hidden="true">⌄</span></button>
@@ -64,7 +94,7 @@
                         <div><label for="attachment" id="lAttachment"></label><input type="file" id="attachment" name="attachment" accept="image/png,image/jpeg,application/pdf"><small class="field-hint" id="keptFile"></small></div>
                         <div style="grid-column:1/-1"><label for="narration" id="lNote"></label><textarea id="narration" name="narration" rows="2" maxlength="255"></textarea></div>
                     </div>
-                    <div class="form-errors" id="formErrors" role="alert">@if ($errors->any() && ! isset($oldInput['statement_balance']))@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach @endif</div>
+                    <div class="form-errors" id="formErrors" role="alert">@if ($errors->any() && ! isset($oldInput['statement_balance']) && ! isset($oldInput['counted']))@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach @endif</div>
                     <div class="three"><button type="button" id="clearBtn"></button><button type="button" id="draftBtn"></button><button type="button" class="primary" id="postBtn"></button></div>
                 </section>
             </form>
@@ -78,6 +108,37 @@
             <div class="scroll" id="ledger"></div>
         </section>
 
+        <div class="cash-folds">
+        <details class="bcard" id="countFold" @if (request()->boolean('count') || isset($oldInput['counted'])) open @endif>
+            <summary id="countTitle"></summary>
+            <p class="field-hint" id="countHelp"></p>
+            @if ($can['create'])
+            <form method="POST" action="{{ route('accounts.cash.count') }}" id="countForm">
+                @csrf
+                <div class="fields">
+                    <div><label for="countAccount" id="lCountAccount"></label><select id="countAccount" disabled data-no-search></select></div>
+                    <div><label for="countDate" id="lCountDate"></label><input type="date" id="countDate" name="date" required value="{{ $oldInput['date'] ?? '' }}"></div>
+                    <div><label for="counted" id="lCounted"></label><input type="number" id="counted" name="counted" min="0" step="0.01" inputmode="decimal" required value="{{ $oldInput['counted'] ?? '' }}"></div>
+                </div>
+                <div class="count-figures" id="countFigures"></div>
+                <div style="margin-top:10px"><label for="countNote" id="lCountNote"></label><textarea id="countNote" name="note" rows="2" maxlength="500">{{ $oldInput['note'] ?? '' }}</textarea></div>
+                @if ($errors->any() && isset($oldInput['counted']))<div class="form-errors">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
+                <button class="primary" id="countSave" style="margin-top:10px"></button>
+            </form>
+            @endif
+            <h3 id="countHistoryTitle"></h3>
+            <div id="countHistory"></div>
+        </details>
+        <details class="bcard" id="accountsFold">
+            <summary id="accountsTitle"></summary>
+            <p class="field-hint" id="accountsHelp"></p>
+            <div class="scroll" id="accountsTable"></div>
+            @if ($accountsUrl)<a class="link-btn" href="{{ $accountsUrl }}" id="newAccount"></a>@endif
+        </details>
+        <details class="bcard" id="chequesFold">
+            <summary id="chequesTitle"></summary>
+            <div id="chequesList"></div>
+        </details>
         <details class="bcard" id="reconcile" @if (isset($oldInput['statement_balance'])) open @endif>
             <summary id="recTitle"></summary>
             @if ($can['create'])
@@ -96,6 +157,7 @@
             @endif
             <div id="recHistory" style="margin-top:12px"></div>
         </details>
+        </div>
 
         <button type="button" class="nc-archive-toggle" id="recordsToggle" aria-expanded="true"><span class="nc-fold-label" id="recordsTitle"></span><span class="nc-fold-arrow" aria-hidden="true">👆</span></button>
         <section class="panel bcard" id="records" style="position:relative">
@@ -138,6 +200,11 @@ const DATA = {
     reconciliations: @json($reconciliations),
     can: @json($can),
     old: @json($oldInput ?: null),
+    summary: @json($summary),
+    counts: @json($counts),
+    cheques: @json($cheques),
+    figuresUrl: @json($figuresUrl),
+    ledgerUrl: @json($ledgerUrl),
     csrf: @json(csrf_token()),
     lang: @json(str_starts_with(app()->getLocale(), 'ne') ? 'ne' : 'en'),
     localeUrl: @json(url('locale')),
@@ -166,9 +233,13 @@ function paintTop() {
     $('todayCalendar').textContent = bd ? (en ? 'BS' : 'वि.सं.') : (en ? 'AD' : 'ई.सं.');
     $('language').value = lang;
     const A = DATA.accounts;
-    $('metrics').innerHTML = [[t('मौज्दात', 'Balance'), money(A.reduce((n, a) => n + a.balance, 0)), 'received'], [t('आज आएको', 'Today inflow'), money(A.reduce((n, a) => n + a.in, 0)), ''], [t('आज गएको', 'Today outflow'), money(A.reduce((n, a) => n + a.out, 0)), '']]
-        .map(([l, v, c]) => '<div class="metric ' + c + '"><label>' + esc(l) + '</label><strong>' + esc(v) + '</strong></div>').join('');
-    if ($('beginLabel')) $('beginLabel').textContent = t('खाताबीच रकम सार्नुहोस्', 'Move money between accounts');
+    // As in the reference: cash, bank (QR money lands in the bank), and the two together.
+    const cashBal = A.filter(a => a.key === 'cash').reduce((n, a) => n + a.balance, 0), bankBal = A.filter(a => a.key !== 'cash').reduce((n, a) => n + a.balance, 0);
+    $('metrics').innerHTML = [[t('नगद मौज्दात', 'Cash balance'), cashBal, '<button type="button" class="link-btn" id="toCount">' + t('नगद मिलान हेर्नुहोस्', 'View cash count') + '</button>'], [t('बैंक मौज्दात', 'Bank balance'), bankBal, ''], [t('कुल मौज्दात', 'Total balance'), cashBal + bankBal, '']]
+        .map(([l, v, extra]) => '<div class="metric"><label>' + esc(l) + '</label><strong>' + money(v) + '</strong><small>' + t('आजसम्मको मौज्दात', 'Balance to date') + '</small>' + extra + '</div>').join('');
+    $('toCount').onclick = () => { $('countFold').open = true; $('countFold').scrollIntoView({behavior: 'smooth', block: 'start'}); };
+    paintExtras();
+    if ($('beginLabel')) $('beginLabel').textContent = t('रकम स्थानान्तरण गर्नुहोस्', 'Transfer money');
     $('balTitle').textContent = t('खाताको मौज्दात', 'Account balances');
     $('accounts').innerHTML = A.map(a => '<div><small>' + esc(accName(a)) + ' · ' + esc(a.code) + '</small><strong>' + money(a.balance) + '</strong><small>' + t('आज: +', 'Today: +') + money(a.in) + ' / −' + money(a.out) + '</small></div>').join('');
     $('namedAccounts').textContent = DATA.moneyAccounts.length ? t('दर्ता भएका बैंक / वालेट खाता: ', 'Registered bank / wallet accounts: ') + DATA.moneyAccounts.map(a => a.label).join(' · ') : '';
@@ -185,6 +256,70 @@ function paintLedger() {
         + (a.lines.length ? '<table class="led"><thead><tr>' + h.map((x, i) => '<th class="' + (i > 1 ? 'n' : '') + '">' + esc(x) + '</th>').join('') + '</tr></thead><tbody>' + a.lines.map(l => '<tr><td data-l="' + esc(h[0]) + '">' + esc(l.bs) + '</td><td data-l="' + esc(h[1]) + '">' + (l.url ? '<a href="' + esc(l.url) + '">' + esc(l.label) + '</a>' : esc(l.label)) + ' <small>' + esc(l.group) + '</small></td><td class="n" data-l="' + esc(h[2]) + '">' + (l.debit ? money(l.debit) : '') + '</td><td class="n" data-l="' + esc(h[3]) + '">' + (l.credit ? money(l.credit) : '') + '</td><td class="n" data-l="' + esc(h[4]) + '">' + money(l.balance) + '</td></tr>').join('') + '</tbody></table>' : '<p class="field-hint">' + t('कारोबार छैन।', 'No entries.') + '</p>');
 }
 $('ledgerAccount').onchange = paintLedger;
+
+/* ---------- Summary, how-to, cash count, accounts, cheques (reference) ---------- */
+let sumPeriod = 'today';
+function paintExtras() {
+    const labels = {today: t('आज', 'Today'), month: t('यो महिना', 'This month'), year: t('चालु आर्थिक वर्ष', 'This fiscal year')}, s = DATA.summary[sumPeriod];
+    $('sumTitle').textContent = t('सबै खाताको सारांश', 'All accounts summary');
+    document.querySelectorAll('#sumTabs button').forEach(b => { b.textContent = labels[b.dataset.period]; b.setAttribute('aria-pressed', String(b.dataset.period === sumPeriod)); });
+    $('sumGrid').innerHTML = [[t('बाहिरबाट आएको रकम', 'Money in from outside'), s.in], [t('बाहिर गएको रकम', 'Money paid out'), s.out], [t('खाताबीच खुद स्थानान्तरण', 'Moved between accounts'), s.moved]]
+        .map(([l, v]) => '<div><small>' + esc(l) + '</small><strong>' + money(v) + '</strong></div>').join('');
+    $('ctxText').textContent = t('आम्दानी/खर्चका नगद–बैंक कारोबार यहाँ स्वतः देखिन्छन्।', 'Cash and bank entries from income and expenses appear here automatically.');
+    $('ctxHow').textContent = t('कसरी प्रयोग गर्ने?', 'How to use this?');
+    $('ctxHowText').textContent = t('उही कारोबार फेरि नलेख्नुहोस्। आफ्नै खाताबीच पैसा सार्न स्थानान्तरण; हातको पैसा जाँच्न नगद मिलान; बैंक विवरण मिलाउन बैंक हिसाब मिलान खोल्नुहोस्।', 'Do not enter the same transaction again. Use a transfer to move money between your own accounts, the cash count to check cash in hand, and bank reconciliation to match the bank statement.');
+
+    // Daily cash count.
+    $('countTitle').textContent = t('दैनिक नगद मिलान', 'Daily cash count');
+    $('countHelp').textContent = t('हातमा गनेको नगद राख्नुहोस्। किताबको रकमसँग फरक स्वतः देखिन्छ।', 'Enter the cash counted in hand. The difference from the books shows by itself.');
+    if ($('countForm')) {
+        $('lCountAccount').textContent = t('नगद खाता *', 'Cash account *');
+        $('countAccount').innerHTML = '<option>' + esc(accName(DATA.accounts.find(a => a.key === 'cash'))) + '</option>';
+        $('lCountDate').textContent = t('मिलान मिति *', 'Count date *'); $('lCounted').textContent = t('हातमा गनेको नगद (रु.) *', 'Cash counted in hand (Rs.) *');
+        $('lCountNote').textContent = t('टिप्पणी / फरक पर्नुको कारण', 'Note / reason for any difference');
+        $('countSave').textContent = t('नगद मिलान सुरक्षित गर्नुहोस्', 'Save cash count');
+        if (!$('countDate').value) $('countDate').value = today();
+        $('countDate').max = today();
+        paintCountFigures();
+    }
+    $('countHistoryTitle').textContent = t('पहिलेका नगद मिलान', 'Earlier cash counts');
+    $('countHistory').innerHTML = DATA.counts.length ? '<table class="led"><thead><tr><th>' + t('मिति', 'Date') + '</th><th class="n">' + t('किताबअनुसार', 'Books') + '</th><th class="n">' + t('गनेको', 'Counted') + '</th><th class="n">' + t('फरक', 'Difference') + '</th><th>' + t('टिप्पणी', 'Note') + '</th></tr></thead><tbody>'
+        + DATA.counts.map(c => '<tr><td>' + esc(c.bs) + '</td><td class="n">' + money(c.book) + '</td><td class="n">' + money(c.counted) + '</td><td class="n">' + money(c.difference) + '</td><td>' + esc([c.note, c.by].filter(Boolean).join(' · ')) + '</td></tr>').join('') + '</tbody></table>'
+        : '<p class="field-hint">' + t('अझै नगद मिलान सुरक्षित गरिएको छैन।', 'No cash count saved yet.') + '</p>';
+
+    // Accounts.
+    $('accountsTitle').textContent = t('नगद तथा बैंक खाताहरू', 'Cash and bank accounts');
+    $('accountsHelp').textContent = t('QR बाट रकम सीधै बैंकमा आएको भए त्यही बैंकमा देखिन्छ। यहाँ वा आम्दानी/खर्चमा दर्ता गरेको खाता एउटै साझा सूचीमा रहन्छ।', 'Money received by QR straight into a bank shows in that bank. Accounts added here or in income/expenses share one list.');
+    $('accountsTable').innerHTML = '<table class="led"><thead><tr><th>' + t('खाता / विवरण', 'Account') + '</th><th>' + t('प्रकार', 'Type') + '</th><th class="n">' + t('मौज्दात', 'Balance') + '</th><th></th></tr></thead><tbody>'
+        + DATA.accounts.map(a => '<tr><td>' + esc(accName(a)) + ' <small>' + esc(a.code) + '</small></td><td>' + esc({cash: t('नगद', 'Cash'), bank: t('बैंक', 'Bank'), digital: t('QR / वालेट', 'QR / wallet')}[a.key] || '') + '</td><td class="n">' + money(a.balance) + '</td><td><button type="button" class="link-btn" data-ledger="' + a.id + '">' + t('विवरण', 'Statement') + '</button>' + (DATA.ledgerUrl ? ' <a class="link-btn" href="' + esc(DATA.ledgerUrl) + '">' + t('लेजर', 'Ledger') + '</a>' : '') + '</td></tr>').join('')
+        + DATA.moneyAccounts.map(m => '<tr><td colspan="4"><small>' + esc(m.label) + '</small></td></tr>').join('') + '</tbody></table>';
+    if ($('newAccount')) $('newAccount').textContent = '＋ ' + t('नयाँ नगद / बैंक खाता', 'New cash / bank account');
+
+    // Cheques waiting to clear.
+    $('chequesTitle').textContent = t('बिक्री / खरिदका साटिन बाँकी चेक', 'Sales / purchase cheques to clear') + ' · ' + DATA.cheques.length;
+    $('chequesList').innerHTML = DATA.cheques.length ? '<table class="led"><thead><tr><th>' + t('बिल', 'Bill') + '</th><th>' + t('मिति', 'Date') + '</th><th>' + t('नाम', 'Party') + '</th><th>' + t('चेक नं.', 'Cheque no.') + '</th><th class="n">' + t('रकम', 'Amount') + '</th><th></th></tr></thead><tbody>'
+        + DATA.cheques.map(c => '<tr><td>' + esc(c.number) + '</td><td>' + esc(c.bs) + '</td><td>' + esc(c.party || '') + '</td><td>' + esc(c.reference || '') + '</td><td class="n">' + (c.incoming ? '+' : '−') + money(c.amount) + '</td><td><a class="link-btn" href="' + esc(c.url) + '">' + t('साटियो / फिर्ता', 'Clear / return') + '</a></td></tr>').join('') + '</tbody></table>'
+        : '<p class="field-hint">' + t('साटिन बाँकी चेक छैन।', 'No cheques waiting to clear.') + '</p>';
+}
+document.querySelectorAll('#sumTabs button').forEach(b => b.onclick = () => { sumPeriod = b.dataset.period; paintExtras(); });
+$('accountsTable').onclick = e => { const b = e.target.closest('[data-ledger]'); if (b) { $('ledgerAccount').value = b.dataset.ledger; paintLedger(); $('ledger').scrollIntoView({behavior: 'smooth', block: 'start'}); } };
+let figures = null;
+async function paintCountFigures() {
+    if (!$('countForm')) return;
+    const d = $('countDate').value;
+    if (!figures || figures.date !== d) {
+        try { const r = await fetch(DATA.figuresUrl + '?date=' + encodeURIComponent(d), {headers: {Accept: 'application/json'}, credentials: 'same-origin'}); figures = r.ok ? {...await r.json(), date: d} : null; } catch (e) { figures = null; }
+    }
+    if (!figures) { $('countFigures').innerHTML = ''; return; }
+    const counted = $('counted').value === '' ? null : Number($('counted').value), diff = counted === null ? null : Math.round((counted - figures.book) * 100) / 100;
+    $('countFigures').innerHTML = [[t('दिन सुरुको नगद', 'Cash at start of day'), figures.opening], [t('त्यस दिन प्राप्त नगद', 'Cash received that day'), figures.received], [t('त्यस दिन भुक्तानी नगद', 'Cash paid that day'), figures.paid], [t('किताबअनुसार अन्तिम नगद', 'Closing cash by the books'), figures.book]]
+        .map(([l, v]) => '<div><small>' + esc(l) + '</small><strong>' + money(v) + '</strong></div>').join('')
+        + (diff === null ? '' : '<div class="diff ' + (Math.abs(diff) < 0.005 ? 'ok' : 'off') + '">' + (Math.abs(diff) < 0.005 ? t('गनेको नगद किताबसँग मिल्यो।', 'The cash counted matches the books.') : t('फरक: रु. ', 'Difference: Rs. ') + money(diff) + ' — ' + t('कारण लेख्नुहोस्।', 'write the reason.')) + '</div>');
+}
+if ($('countForm')) {
+    $('countDate').onchange = paintCountFigures; $('counted').oninput = paintCountFigures;
+    $('countForm').onsubmit = e => { if (figures && $('counted').value !== '' && Math.abs(Number($('counted').value) - figures.book) >= 0.005 && !$('countNote').value.trim()) { e.preventDefault(); alert(t('फरक पर्नुको कारण लेख्नुहोस्।', 'Write the reason for the difference.')); $('countNote').focus(); } };
+}
 
 /* ---------- Transfer form ---------- */
 function paintForm() {

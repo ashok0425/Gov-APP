@@ -1444,5 +1444,10 @@
     "Enter a reason.": "कारण लेख्नुहोस्।",
     "Unfinished entry cancelled. Balances are unchanged.": "अधुरो विवरण हटाइयो। हिसाबमा असर परेको छैन।",
     "Select a program from an approved budget.": "स्वीकृत बजेटको कार्यक्रम छान्नुहोस्।",
-    "Unfinished entry": "अधुरो विवरण"
+    "Unfinished entry": "अधुरो विवरण",
+    "Enter the cash counted in hand.": "हातमा गनेको नगद राख्नुहोस्।",
+    "Write why the cash counted differs from the books by :amount.": "गनेको नगद किताबभन्दा :amount ले फरक पर्नुको कारण लेख्नुहोस्।",
+    "Cash count saved: it matches the books.": "नगद मिलान सुरक्षित भयो: किताबसँग मिल्यो।",
+    "Cash count saved with a difference of :amount.": "नगद मिलान :amount फरकसहित सुरक्षित भयो।",
+    "Cash count": "नगद मिलान"
 }

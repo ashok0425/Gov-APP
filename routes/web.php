@@ -185,6 +185,8 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::post('cash/transfer', [\App\Http\Controllers\Accounts\CashController::class, 'transfer'])->name('cash.transfer');
         Route::post('cash/transfers/{voucher}/reverse', [\App\Http\Controllers\Accounts\CashController::class, 'reverse'])->name('cash.reverse');
         Route::delete('cash/transfers/{voucher}', [\App\Http\Controllers\Accounts\CashController::class, 'destroyDraft'])->name('cash.drafts.destroy');
+        Route::get('cash/count-figures', [\App\Http\Controllers\Accounts\CashController::class, 'countFigures'])->name('cash.count-figures');
+        Route::post('cash/count', [\App\Http\Controllers\Accounts\CashController::class, 'count'])->name('cash.count');
         Route::post('cash/reconcile', [\App\Http\Controllers\Accounts\CashController::class, 'reconcile'])->name('cash.reconcile');
         Route::get('receivables', [\App\Http\Controllers\Accounts\ReceivableController::class, 'index'])->name('receivables.index');
         Route::post('receivables', [\App\Http\Controllers\Accounts\ReceivableController::class, 'store'])->name('receivables.store');
