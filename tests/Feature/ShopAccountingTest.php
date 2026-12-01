@@ -550,7 +550,7 @@ class ShopAccountingTest extends TestCase
         // Nothing to open: no empty headings either.
         $this->actingAs($writer->fresh())->get(route('dashboard'))->assertOk()
             ->assertDontSee('aria-controls="ncTabs-daily"', false)
-            ->assertDontSee('aria-controls="ncTabs-system"', false)
+            ->assertDontSee('aria-controls="ncTabs-acct_settings"', false)
             ->assertDontSee('All Posts');
 
         $this->office->update(['modules' => ['income', 'expense', 'posts']]);

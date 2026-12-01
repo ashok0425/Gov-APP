@@ -65,7 +65,7 @@ class BusinessTypeTest extends TestCase
             ->assertSee('Add Shop')->assertSee(route('offices.create', ['type' => $shop->id]), false);
 
         // The sidebar: managing the types and adding a client; the types themselves are not listed there.
-        $page->assertSee('ncTabs-system', false)->assertSee('Add client')
+        $page->assertSee('ncTabs-acct_settings', false)->assertSee('Add client')
             ->assertSee(route('business-types.index'), false)
             ->assertDontSee(route('offices.index', ['type' => $gov->id]), false);
     }
