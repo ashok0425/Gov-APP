@@ -32,7 +32,7 @@
     .ncdash{color:#24252a;font:15px system-ui,'Noto Sans Devanagari',sans-serif;margin:-1.5rem -1.5rem 0}
     @media(min-width:992px){.ncdash{margin:-2.5rem -2.5rem 0}}
     @media(max-width:767.98px){.ncdash{margin:-14px -12px 0}}
-    .ncdash main{max-width:1400px;margin:auto;padding:16px}
+    .ncdash main{max-width:none;margin:0;padding:16px 14px 16px 6px}
     .ncdash h2{font-size:18px;margin:0 0 12px;color:#24252a;font-weight:700}
     .ncdash p{color:#73747b;margin:6px 0 14px;font-size:13px}
     .ncdash .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
@@ -46,7 +46,7 @@
     .ncdash section{margin-top:16px}
     .ncdash .split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
     .ncdash .split .grid{grid-template-columns:1fr 1fr}
-    .ncdash .action{display:inline-block;background:#50091c;color:#fff;border:0;border-radius:4px;padding:9px 13px;text-decoration:none;cursor:pointer}
+    .ncdash .action{display:inline-block;background:#50091c;color:#fff!important;border:0;border-radius:4px;padding:9px 13px;text-decoration:none;cursor:pointer}
     .ncdash .action:hover{color:#fff;text-decoration:none;filter:brightness(1.15)}
     .ncdash .bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
     .ncdash table{width:100%;border-collapse:collapse;font-size:13px}
