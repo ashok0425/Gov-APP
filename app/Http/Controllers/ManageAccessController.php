@@ -292,13 +292,38 @@ class ManageAccessController extends Controller
      * The checkboxes this admin may tick. An office admin: the parts of the
      * books their office uses, and its staff — nothing of the shared site.
      */
+    /**
+     * The Employee screen is the website's: its rows are the website's parts
+     * (organizations first) and its own employee logins — never the books,
+     * which are handed out from each office's logins.
+     */
+    public const ROWS = [
+        'Website' => [
+            'organization' => 'Organizations',
+            'category' => 'Categories',
+            'subcategory' => 'Sub-categories',
+            'post' => 'Posts / blog',
+            'notice' => 'Notices',
+            'page' => 'Pages',
+            'banners' => 'Banners',
+            'attachment' => 'Media files',
+            'cms' => 'Site settings',
+        ],
+        'Employees' => ['user' => 'Employee logins'],
+    ];
+
     protected function grantable()
     {
         $me = Auth::user();
 
-        return Permission::orderBy('name')
-            ->when($me->office_id, fn ($query) => $query->whereIn('name', OfficeController::adminPermissions($me->office)))
-            ->get();
+        if ($me->office_id) {
+            return Permission::orderBy('name')->whereIn('name', OfficeController::adminPermissions($me->office))->get();
+        }
+
+        $parts = collect(self::ROWS)->flatMap(fn ($rows) => array_keys($rows))->all();
+
+        return Permission::orderBy('name')->get()
+            ->filter(fn ($p) => in_array(explode(':', $p->name)[0], $parts, true))->values();
     }
 
     /** Only a super admin makes another super admin. */

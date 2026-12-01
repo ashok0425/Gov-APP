@@ -6,6 +6,9 @@
     $groups = $rows;
     $actions = \App\Http\Controllers\OfficeController::PERMISSION_ACTIONS;
     $granted = collect($granted ?? []);
+    // Only the columns some row here has.
+    $things = collect($groups)->flatMap(fn ($r) => array_keys($r));
+    $actions = array_filter($actions, fn ($label, $action) => $things->contains(fn ($t) => $existing->contains("{$t}:{$action}")), ARRAY_FILTER_USE_BOTH);
 @endphp
 <div class="table-responsive">
     <table class="table table-sm table-bordered mb-2 acc-permission-grid">

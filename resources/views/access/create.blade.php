@@ -105,41 +105,13 @@
                 </div>
 
                         <div class="form-group">
-                            <label class="col-form-label">
-                                <h3>{{ __('Permissions') }} <span class="text-danger">*</span></h3>
-                            </label>
-                                @foreach ($permissionMap as $key => $permission)
-                                <h5 class="mb-0 mt-3">{{Str::headline(Str::replace('_',' ',$key)) }}</h5>
-
-                                <div class="row">
-                                    @foreach ($permission as $item)
-                                    <div class="col-md-4">
-                                        <label class="d-flex align-items-center">
-                                            <input type="checkbox" name="permissions[]"
-                                          value="{{$item}}"  >
-
-                                            <span class="pl-1">
-                                                @if (str_contains($item,'others:'))
-                                                {{Str::headline(Str::replace('others:',' ',$item)) }}
-
-                                                @else
-                                                {{Str::headline(Str::replace(':',' ',$item)) }}
-
-                                                @endif
-
-                                            </span></label>
-                                            @if ($item == 'others:miscellaneous')
-                                            ({{ __('Contributions, Subscriptions') }})
-                                        @endif
-
-                                        @if ($item == 'others:content_management')
-                                            ({{ __('Pages, News, Faqs, Blog') }})
-                                        @endif
-                                    </div>
-                                    @endforeach
-                                </div>
-                                @endforeach
-
+                            <label class="col-form-label"><h3>{{ __('Permissions') }}</h3></label>
+                            @include('offices.permission-grid', [
+                                'rows' => \App\Http\Controllers\ManageAccessController::ROWS,
+                                'existing' => $permissions->pluck('name'),
+                                'granted' => old('permissions', []),
+                                'key' => 'acc',
+                            ])
                         </div>
 
                         <button class="btn btn-primary mt-4">{{ __('Save') }}</button>

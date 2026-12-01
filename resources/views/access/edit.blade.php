@@ -109,32 +109,13 @@
                         @endunless
 
                         <div class="form-group">
-                            <label class="col-form-label">
-                                <h3>{{ __('Permissions') }} <span class="text-danger">*</span></h3>
-                            </label>
-                            @foreach ($permissionMap as $key => $permission)
-                                <h5 class="mt-3">{{ Str::headline(Str::replace('_', ' ', $key)) }}</h5>
-
-                                <div class="row">
-                                    @foreach ($permission as $item)
-                                        <div class="col-md-4">
-                                            <label class="d-flex align-items-center">
-                                                <input type="checkbox" value="{{ $item }}" name="permissions[]"
-                                                    @if (in_array($item, $user->permissions->pluck('name')->toArray())) checked @endif>
-                                                <span class="pl-1">
-                                                    @if (str_contains($item, 'others:'))
-                                                        {{ Str::headline(Str::replace('others:', ' ', $item)) }}
-                                                    @else
-                                                        {{ Str::headline(Str::replace(':', ' ', $item)) }}
-                                                    @endif
-
-                                                </span></label>
-
-                                        </div>
-                                    @endforeach
-                                </div>
-                            @endforeach
-
+                            <label class="col-form-label"><h3>{{ __('Permissions') }}</h3></label>
+                            @include('offices.permission-grid', [
+                                'rows' => \App\Http\Controllers\ManageAccessController::ROWS,
+                                'existing' => $permissions->pluck('name'),
+                                'granted' => old('permissions', $user->permissions->pluck('name')->all()),
+                                'key' => 'acc',
+                            ])
                         </div>
                         <div>
                             <button class="btn btn-primary mt-3">{{ __('Save') }}</button>
