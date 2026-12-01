@@ -5,7 +5,7 @@
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center bg-dark" style="gap:6px">
             <h5 class="card-title text-white mb-0">
                 @if ($type)
-                    <i class="{{ $type->iconClass() }}"></i> {{ $type->name }}
+                    <i class="{{ $type->iconClass() }}"></i> <span style="font-weight:500">{{ $type->name }}</span>
                 @else
                     {{ __('All businesses / organizations') }}
                 @endif

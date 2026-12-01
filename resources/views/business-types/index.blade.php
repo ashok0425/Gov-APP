@@ -18,7 +18,7 @@
                     <div class="d-flex align-items-center" style="gap:12px">
                         <span class="bt-icon"><i class="{{ $type->iconClass() }}"></i></span>
                         <div>
-                            <div class="pkg-plan" style="font-size:17px">{{ $type->name }}</div>
+                            <div class="pkg-plan" style="font-size:17px;font-weight:500">{{ $type->name }}</div>
                             <small class="text-muted">{{ trans_choice(':count business|:count businesses', $type->offices_count, ['count' => $type->offices_count]) }}</small>
                         </div>
                     </div>
