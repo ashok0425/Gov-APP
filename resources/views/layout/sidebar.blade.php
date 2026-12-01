@@ -195,8 +195,8 @@
                                 <a class="nc-navitem" href="{{ route('business-types.index') }}" @if (Request::is('business-types*')) aria-current="page" @endif>
                                     <i class="fas fa-sliders-h"></i><span>{{ $l('प्रकार व्यवस्थापन', 'Manage types') }}</span>
                                 </a>
-                                <a class="nc-navitem" href="{{ route('offices.index') }}" @if ($onList && $menuType === '') aria-current="page" @endif>
-                                    <i class="fas fa-th-list"></i><span>{{ $l('सबै प्रकार', 'All types') }}</span><em class="nc-count">{{ $menuTypes->sum('offices_count') }}</em>
+                                <a class="nc-navitem" href="{{ route('offices.create') }}" @if (Request::is('offices/create')) aria-current="page" @endif>
+                                    <i class="fas fa-plus-circle"></i><span>{{ $l('व्यवसाय थप्नुहोस्', 'Add business') }}</span>
                                 </a>
                                 @foreach ($menuTypes as $menuItem)
                                     <a class="nc-navitem" href="{{ route('offices.index', ['type' => $menuItem->id]) }}" @if ($onList && $menuType === (string) $menuItem->id) aria-current="page" @endif>
