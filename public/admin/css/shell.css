@@ -676,12 +676,15 @@ input[type="radio"] { accent-color: var(--ledger-active); }
            background: var(--theme-tint); color: var(--ledger-active); font-size: 19px; }
 
 /* -------------------------------------------- who is signed in (dashboard) */
+.dash-intro { display: grid; grid-template-columns: minmax(260px, 1fr) 2fr; gap: 14px; align-items: stretch; }
+.dash-intro.solo { grid-template-columns: minmax(260px, 420px); }
+.dash-intro > * { margin: 0 !important; }
+@media (max-width: 767.98px) { .dash-intro { grid-template-columns: 1fr; } }
 .dash-user {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 12px;
-    margin-top: 12px;
-    padding: 10px 16px 10px 10px;
+    padding: 14px 18px;
     background: #fff;
     border: 1px solid var(--ledger-line);
     border-radius: 12px;

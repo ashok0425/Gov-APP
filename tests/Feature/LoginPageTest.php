@@ -67,7 +67,7 @@ class LoginPageTest extends TestCase
         $office = Office::create(['name' => 'Kirana Pasal']);
 
         $this->actingAs($user)->withSession(['office_id' => $office->id])->get(route('dashboard'))->assertOk()
-            ->assertSee('class="dash-user"', false)->assertSee('Sita Sharma')
+            ->assertSee('class="dash-user lg-card"', false)->assertSee('Sita Sharma')
             ->assertSee('header-user-name', false);
     }
 }

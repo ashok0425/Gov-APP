@@ -1,4 +1,8 @@
-<nav class="navbar navbar-expand navbar-light navbar-bg nc-topbar">
+@php
+    $topOffice = \App\Models\Office::current();
+    $crowded = $topOffice && (Auth::user()->isSuperAdmin() || $topOffice->subscriptionState() !== 'none');
+@endphp
+<nav @class(['navbar navbar-expand navbar-light navbar-bg nc-topbar', 'nc-crowded' => $crowded])>
     {{-- The reference's top bar: the menu button and the app's name. --}}
     <button type="button" class="sidebar-toggle nc-menu-btn" aria-label="{{ __('Menu') }}" aria-controls="sidebar">
         <i class="hamburger align-self-center"></i>
@@ -18,7 +22,7 @@
     @if ($subOffice = \App\Models\Office::current())
       @php $subState = $subOffice->subscriptionState(); $subDays = $subOffice->daysLeft(); @endphp
       @if ($subState !== 'none')
-        <span @class(['badge mr-2 text-wrap', 'bg-danger' => $subState === 'expired', 'bg-warning text-dark' => $subState === 'soon', 'bg-light text-dark border' => $subState === 'active']) style="font-size:0.8rem" title="{{ $subState === 'expired' ? __('Subscription expired on :date', ['date' => bs_date($subOffice->expires_on)]) : __('Subscription expires on :date', ['date' => bs_date($subOffice->expires_on)]) }}">
+        <span @class(['badge mr-2 text-wrap nc-sub-badge', 'bg-danger' => $subState === 'expired', 'bg-warning text-dark' => $subState === 'soon', 'bg-light text-dark border' => $subState === 'active']) style="font-size:0.8rem" title="{{ $subState === 'expired' ? __('Subscription expired on :date', ['date' => bs_date($subOffice->expires_on)]) : __('Subscription expires on :date', ['date' => bs_date($subOffice->expires_on)]) }}">
           <i class="fas fa-calendar-check"></i>
           @if ($subState === 'expired')
             {{ __('Subscription expired on :date', ['date' => bs_date($subOffice->expires_on)]) }}

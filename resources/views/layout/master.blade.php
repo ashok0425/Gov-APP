@@ -26,13 +26,13 @@
         {{-- the accounts screens, and anything else that wants its cards --}}
         <link href="{{ asset('admin/css/accounts.css') }}?v=6" rel="stylesheet" />
         {{-- the business-ledger look: navy sidebar, light page, soft cards --}}
-        <link href="{{ asset('admin/css/shell.css') }}?v=12" rel="stylesheet" />
+        <link href="{{ asset('admin/css/shell.css') }}?v=13" rel="stylesheet" />
         {{-- phones and tablets: drawer sidebar, smaller type, scrolling tables --}}
         <link href="{{ asset('admin/css/mobile.css') }}?v=1" rel="stylesheet" />
         {{-- The Nepal Connect look for every admin screen. --}}
         <link href="{{ asset('admin/css/nc-skin.css') }}?v=6" rel="stylesheet" />
         {{-- The reference's frame: dark drawer menu, top bar, copyright footer. --}}
-        <link href="{{ asset('admin/css/nc-shell.css') }}?v=5" rel="stylesheet" />
+        <link href="{{ asset('admin/css/nc-shell.css') }}?v=6" rel="stylesheet" />
         {{-- Nepali (BS) date picker, @sajanm/nepali-date-picker; above Bootstrap modals --}}
         <link href="{{ asset('vendor/nepali-datepicker/nepali.datepicker.v5.0.6.min.css') }}" rel="stylesheet" />
         {{-- select2: every dropdown searchable (admin/js/searchable.js) --}}

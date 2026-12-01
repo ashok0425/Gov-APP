@@ -158,6 +158,16 @@
     .nc-topbrand span { overflow: hidden; text-overflow: ellipsis; }
     .navbar.nc-topbar .header-user-name { display: none !important; }
     .navbar.nc-topbar form.mr-2 { margin-right: 4px !important; }
+    .navbar.nc-topbar .navbar-collapse { min-width: 0; justify-content: flex-end; }
+    .navbar.nc-topbar .navbar-align { margin-left: 0 !important; }
+    .navbar.nc-topbar .nc-sub-badge { font-size: 11px !important; padding: 5px 6px; line-height: 1.2; }
+    .navbar.nc-topbar .nc-sub-badge i { display: none; }
+}
+/* A phone with more in the bar (back button, package date): the logo alone, no cut-off name. */
+@media (max-width: 575.98px) {
+    .navbar.nc-topbar.nc-crowded .nc-topbrand span { display: none; }
+    .navbar.nc-topbar.nc-crowded .nc-topbrand { margin-right: 4px; }
+    .navbar.nc-topbar .nc-menu-btn { margin-right: 6px; }
 }
 @media (max-width: 360px) { .nc-topbrand span { display: none; } }
 
