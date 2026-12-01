@@ -53,7 +53,7 @@ class BusinessTypeTest extends TestCase
         $this->assertSame($shop->id, Office::firstWhere('name', 'Ram Kirana')->business_type_id);
     }
 
-    public function test_the_sidebar_lists_types_and_each_opens_its_businesses()
+    public function test_each_type_opens_its_businesses_and_the_sidebar_adds_a_client()
     {
         $shop = BusinessType::create(['name' => 'Shop', 'status' => 1]);
         $gov = BusinessType::create(['name' => 'Government', 'status' => 1]);
@@ -64,10 +64,10 @@ class BusinessTypeTest extends TestCase
             ->assertSee('Ram Kirana')->assertDontSee('Ward 4')
             ->assertSee('Add Shop')->assertSee(route('offices.create', ['type' => $shop->id]), false);
 
-        // Both types in the sidebar dropdown, with links to their lists.
-        $page->assertSee('ncTabs-system', false)->assertSee('Government')
-            ->assertSee(route('offices.index', ['type' => $gov->id]), false)
-            ->assertSee(route('business-types.index'), false);
+        // The sidebar: managing the types and adding a client; the types themselves are not listed there.
+        $page->assertSee('ncTabs-system', false)->assertSee('Add client')
+            ->assertSee(route('business-types.index'), false)
+            ->assertDontSee(route('offices.index', ['type' => $gov->id]), false);
     }
 
     public function test_changing_a_type_can_apply_its_modules_to_its_businesses()

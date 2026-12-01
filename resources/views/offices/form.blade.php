@@ -10,7 +10,7 @@
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center bg-dark">
         <h5 class="card-title text-white mb-0">
-            {{ $office->exists ? __('Edit Business / Organization') : __('Add Business / Organization') }}
+            {{ $office->exists ? __('Edit Business / Organization') : __('Add client') }}
             @if ($office->type)<small class="text-white-50">· {{ $office->type->name }}</small>@endif
         </h5>
         <a href="{{ $backUrl }}" class="btn btn-info btn-sm">{{ __('Back') }}</a>

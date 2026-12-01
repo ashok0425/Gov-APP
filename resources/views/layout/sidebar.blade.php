@@ -185,13 +185,7 @@
                 </button>
                 <nav class="nc-tabs" id="ncTabs-{{ $key }}" @unless ($open) hidden @endunless>
                     @if ($key === 'system' && $user->isSuperAdmin())
-                        {{-- Businesses by type: Shop, Government... each opens its list. --}}
-                        @php
-                            $menuTypes = \App\Models\BusinessType::withCount('offices')->ordered()->get();
-                            $menuType = (string) request('type', '');
-                            $onList = Request::is('offices');
-                        @endphp
-                        {{-- A submenu: business types, then every type's businesses. --}}
+                        {{-- A submenu: the business types, and adding a client. --}}
                         <details class="nc-sub" @if ($onBusinesses) open @endif>
                             <summary class="nc-navitem">
                                 <i class="fas fa-layer-group"></i><span>{{ $l('व्यवसायका प्रकार', 'Business Types') }}</span><span class="chevron">›</span>
@@ -201,13 +195,8 @@
                                     <i class="fas fa-sliders-h"></i><span>{{ $l('प्रकार व्यवस्थापन', 'Manage types') }}</span>
                                 </a>
                                 <a class="nc-navitem" href="{{ route('offices.create') }}" @if (Request::is('offices/create')) aria-current="page" @endif>
-                                    <i class="fas fa-plus-circle"></i><span>{{ $l('व्यवसाय थप्नुहोस्', 'Add business') }}</span>
+                                    <i class="fas fa-plus-circle"></i><span>{{ $l('क्लाइन्ट थप्नुहोस्', 'Add client') }}</span>
                                 </a>
-                                @foreach ($menuTypes as $menuItem)
-                                    <a class="nc-navitem" href="{{ route('offices.index', ['type' => $menuItem->id]) }}" @if ($onList && $menuType === (string) $menuItem->id) aria-current="page" @endif>
-                                        <i class="{{ $menuItem->iconClass() }}"></i><span>{{ $menuItem->name }}</span><em class="nc-count">{{ $menuItem->offices_count }}</em>
-                                    </a>
-                                @endforeach
                             </div>
                         </details>
                     @endif
