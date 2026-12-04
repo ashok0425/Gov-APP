@@ -1519,5 +1519,7 @@
     "Signed out. Sign in again to send what was saved offline.": "लगइन सकिएको छ। अफलाइनमा सुरक्षित गरेको पठाउन फेरि लगइन गर्नुहोस्।",
     "You are not allowed to do this.": "तपाईंलाई यो गर्ने अनुमति छैन।",
     "This entry was not accepted.": "यो प्रविष्टि स्वीकार भएन।",
-    "The server had a problem. It will be sent again.": "सर्भरमा समस्या आयो। फेरि पठाइनेछ।"
+    "The server had a problem. It will be sent again.": "सर्भरमा समस्या आयो। फेरि पठाइनेछ।",
+    "Search menus…": "मेनु खोज्नुहोस्…",
+    "No menu matches.": "मिल्ने मेनु छैन।"
 }
