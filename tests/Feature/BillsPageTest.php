@@ -268,6 +268,12 @@ class BillsPageTest extends TestCase
         $this->assertSame([9250.0, 750.0], [(float) $typed->payments()->where('method', 'cash')->sum('amount'), (float) $typed->payments()->where('method', 'tds')->sum('amount')]);
         $this->post(route('accounts.bills.store', 'income'), $base + ['tax_mode' => 'withheld', 'receipt_state' => 'received', 'method' => 'cash'])->assertSessionHasErrors('tax_rate');
         $this->post(route('accounts.bills.store', 'income'), $base + ['tax_mode' => 'withheld', 'withheld_amount' => 10000, 'receipt_state' => 'received', 'method' => 'cash'])->assertSessionHasErrors('withheld_amount');
+
+        // Tax added on top and some withheld by the payer, both on one entry: 11,300 billed, 500 withheld, 10,800 received.
+        $this->post(route('accounts.bills.store', 'income'), $base + ['tax_mode' => 'collected', 'tax_rate' => 13, 'withheld_amount' => 500, 'receipt_state' => 'received', 'method' => 'cash'])->assertSessionHasNoErrors();
+        $both = Invoice::latest('id')->first();
+        $this->assertSame([11300.0, 1300.0, 11300.0, 0.0], [$both->total, $both->tax_amount, $both->paid, $both->due]);
+        $this->assertSame([10800.0, 500.0], [(float) $both->payments()->where('method', 'cash')->sum('amount'), (float) $both->payments()->where('method', 'tds')->sum('amount')]);
     }
 
     public function test_income_keeps_drafts_links_a_budget_programme_and_shows_the_references_figures(): void

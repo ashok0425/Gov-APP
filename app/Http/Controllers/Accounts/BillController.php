@@ -950,14 +950,15 @@ class BillController extends InvoiceController
         $gross = round($net + $tax, 2);
         $state = $data['receipt_state'];
         // काटिएको कर (रु.): the amount on the certificate when typed, else rate × amount.
-        $typed = $mode === 'withheld' && isset($data['withheld_amount']) ? round((float) $data['withheld_amount'], 2) : null;
+        // With an added tax (or one paid oneself) the payer may also have withheld some, as the reference allows both.
+        $typed = $mode !== 'none' && isset($data['withheld_amount']) ? round((float) $data['withheld_amount'], 2) : null;
         if ($mode === 'withheld' && $typed === null && $rate <= 0) {
             throw ValidationException::withMessages(['tax_rate' => __('Enter the tax rate.')]);
         }
         if ($typed !== null && $typed >= $gross) {
             throw ValidationException::withMessages(['withheld_amount' => __('The tax withheld must be less than the total.')]);
         }
-        $withheld = $mode === 'withheld' && $state !== 'due' ? ($typed ?? $calculated) : 0.0;
+        $withheld = $state === 'due' ? 0.0 : ($mode === 'withheld' ? ($typed ?? $calculated) : ($typed ?? 0.0));
         $payable = round($gross - $withheld, 2);
         $received = match ($state) {
             'due' => 0.0,
