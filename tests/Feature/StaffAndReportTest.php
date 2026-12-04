@@ -16,8 +16,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Staff are paid by the day or by the (BS) month, as salary; the report
- * splits money out into expenses, purchases and salary, and filters it all.
+ * The report splits money out into expenses, purchases and salary, and
+ * filters it all. (Staff pay itself — payrolls from attendance — is in
+ * StaffPayrollTest.)
  *
  * Today is 1 Nov 2026 = 15 Kartik 2083. Ashwin 2083 ran 17 Sep – 17 Oct
  * 2026 (31 days); Bhadra 2083 ran 17 Aug – 16 Sep (31 days).
@@ -45,137 +46,6 @@ class StaffAndReportTest extends TestCase
     {
         Carbon::setTestNow();
         parent::tearDown();
-    }
-
-    public function test_monthly_staff_are_owed_each_ended_bs_month_once(): void
-    {
-        // Started 1 Sep 2026: 16 of Bhadra's 31 days, then all of Ashwin. Kartik hasn't ended.
-        $this->post(route('accounts.labour.workers.store'), [
-            'name' => 'Gita', 'pay_type' => 'monthly', 'rate' => 31000, 'joined_on' => '2026-09-01',
-        ])->assertSessionHasNoErrors();
-        $gita = Worker::firstOrFail();
-
-        $months = $gita->unpaidMonths();
-        $this->assertSame(['2083-05', '2083-06'], $months->pluck('key')->all());
-        $this->assertSame([16000.0, 31000.0], $months->pluck('amount')->all());
-        $this->assertSame(['days' => 47.0, 'amount' => 47000.0, 'months' => 2], Worker::unpaidTotals()[$gita->id]);
-
-        // Kartik 2083 has 30 days: Rs 31,000 a month is about Rs 1,033.33 a day.
-        $this->get(route('accounts.labour.workers'))->assertOk()->assertSee('2 months')->assertSee('47,000.00')->assertSee('≈ 1,033.33 /day', false);
-
-        // Monthly staff are not on the attendance sheet.
-        $this->get(route('accounts.labour.index'))->assertOk()->assertDontSee('name="marks['.$gita->id.']"', false);
-
-        $this->post(route('accounts.labour.pay', $gita))->assertSessionHasNoErrors();
-
-        $bill = Invoice::firstOrFail();
-        $this->assertSame(['expense', 'salary', 47000.0, 47000.0], [$bill->type, $bill->kind, $bill->total, $bill->paid]);
-        $this->assertSame(['2083-05', '2083-06'], LabourEntry::orderBy('bs_month')->pluck('bs_month')->all());
-
-        // Paid months are never owed again.
-        $this->assertTrue($gita->fresh()->unpaidMonths()->isEmpty());
-        $this->post(route('accounts.labour.pay', $gita));
-        $this->assertSame(1, Invoice::count());
-    }
-
-    public function test_daily_wages_are_salary_too(): void
-    {
-        $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'rate' => 800, 'minute_id' => \App\Models\Minute::create(['number' => 'D1', 'date' => today(), 'title' => 'Hire day workers'])->id]);
-        $ram = Worker::firstOrFail();
-        $this->assertSame('daily', $ram->pay_type);
-
-        $this->post(route('accounts.labour.mark'), ['date' => '2026-11-01', 'marks' => [$ram->id => '1']]);
-        $this->post(route('accounts.labour.pay', $ram))->assertSessionHasNoErrors();
-
-        $this->assertSame('salary', Invoice::firstOrFail()->kind);
-    }
-
-    public function test_unpaid_leave_comes_off_a_monthly_salary_and_paid_leave_counts_against_the_allowance(): void
-    {
-        // From 1 Ashwin (17 Sep 2026); Ashwin has 31 days.
-        $this->post(route('accounts.labour.workers.store'), [
-            'name' => 'Gita', 'pay_type' => 'monthly', 'rate' => 31000, 'joined_on' => '2026-09-17', 'leave_allowance' => 12, 'leave_period' => 'year',
-        ])->assertSessionHasNoErrors();
-        $gita = Worker::firstOrFail();
-
-        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $gita->id, 'from_date' => '2026-09-20', 'to_date' => '2026-09-22', 'paid' => '0', 'reason' => 'Family'])
-            ->assertSessionHasNoErrors();
-        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $gita->id, 'from_date' => '2026-10-01', 'to_date' => '2026-10-02', 'paid' => '1'])
-            ->assertSessionHasNoErrors();
-        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $gita->id, 'from_date' => '2026-10-05', 'half_day' => '1', 'paid' => '1'])
-            ->assertSessionHasNoErrors();
-
-        // No overlapping leave.
-        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $gita->id, 'from_date' => '2026-09-22', 'to_date' => '2026-09-23', 'paid' => '1'])
-            ->assertSessionHasErrors('from_date');
-
-        $ashwin = $gita->unpaidMonths()->firstWhere('key', '2083-06');
-        $this->assertSame([3.0, 28.0, 28000.0], [$ashwin->leave, (float) $ashwin->days, $ashwin->amount]);
-
-        // The form starts on "Paid", so it can be saved as it opens.
-        $this->assertMatchesRegularExpression('/name="paid" value="1"\s+checked/', $this->get(route('accounts.labour.leaves'))->getContent());
-
-        $this->assertSame(2.5, $gita->paidLeaveThisYear());
-        $this->assertSame(9.5, $gita->leaveLeft());
-        $this->get(route('accounts.labour.leaves'))->assertOk()->assertSee('Family')->assertSee('9.5');
-        $this->get(route('accounts.labour.workers'))->assertOk()->assertSee('Paid leave left: 9.5 of 12 a year');
-
-        // Once the month is paid, its leave stays.
-        $this->post(route('accounts.labour.pay', $gita));
-        $leave = \App\Models\StaffLeave::where('paid', false)->firstOrFail();
-        $this->delete(route('accounts.labour.leaves.destroy', $leave));
-        $this->assertModelExists($leave);
-    }
-
-    public function test_the_weekly_day_off_is_never_leave_and_allowances_can_be_monthly(): void
-    {
-        // Off on Saturdays, 2 paid leave days a BS month.
-        $this->post(route('accounts.labour.workers.store'), [
-            'name' => 'Sita', 'rate' => 700, 'minute_id' => \App\Models\Minute::create(['number' => 'D1', 'date' => today(), 'title' => 'Hire day workers'])->id, 'weekly_off' => 6, 'leave_allowance' => 2, 'leave_period' => 'month',
-        ])->assertSessionHasNoErrors();
-        $sita = Worker::firstOrFail();
-        $this->assertSame([6, 'month'], [$sita->weekly_off, $sita->leave_period]);
-
-        // Fri 30 Oct – Sun 1 Nov: Saturday doesn't count.
-        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $sita->id, 'from_date' => '2026-10-30', 'to_date' => '2026-11-01', 'paid' => '1'])
-            ->assertSessionHasNoErrors();
-        $this->assertSame(2.0, \App\Models\StaffLeave::firstOrFail()->days);
-
-        // Leave on the day off alone is refused.
-        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $sita->id, 'from_date' => '2026-11-07', 'paid' => '1'])
-            ->assertSessionHasErrors('from_date');
-
-        // Both days fall in Kartik: this month's allowance is used up.
-        $this->assertSame(0.0, $sita->fresh()->leaveLeft());
-        $this->get(route('accounts.labour.workers'))->assertOk()->assertSee('off on Saturday')->assertSee('Paid leave left: 0 of 2 a month');
-        $this->get(route('accounts.labour.index'))->assertOk()->assertSee('title="Day off"', false);
-
-        // Paid leave of a daily worker is owed for the 2 days, not 3.
-        $this->assertSame(['days' => 2.0, 'amount' => 1400.0], Worker::unpaidTotals()[$sita->id]);
-    }
-
-    public function test_daily_staff_are_paid_for_paid_leave_and_are_not_marked_on_leave_days(): void
-    {
-        $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'rate' => 800, 'minute_id' => \App\Models\Minute::create(['number' => 'D1', 'date' => today(), 'title' => 'Hire day workers'])->id]);
-        $ram = Worker::firstOrFail();
-
-        $this->post(route('accounts.labour.mark'), ['date' => '2026-10-30', 'marks' => [$ram->id => '1']]);
-        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $ram->id, 'from_date' => '2026-10-31', 'to_date' => '2026-11-01', 'paid' => '1'])
-            ->assertSessionHasNoErrors();
-
-        // A day already marked can't be leave; a leave day isn't marked.
-        $this->post(route('accounts.labour.leaves.store'), ['worker_id' => $ram->id, 'from_date' => '2026-10-30', 'paid' => '1'])
-            ->assertSessionHasErrors('from_date');
-        $this->post(route('accounts.labour.mark'), ['date' => '2026-11-01', 'marks' => [$ram->id => '1']]);
-        $this->assertSame(1, \App\Models\Attendance::count());
-
-        $this->get(route('accounts.labour.index'))->assertOk()->assertSee('On leave (paid)');
-        $this->assertSame(['days' => 3.0, 'amount' => 2400.0], Worker::unpaidTotals()[$ram->id]);
-
-        $this->post(route('accounts.labour.pay', $ram))->assertSessionHasNoErrors();
-        $this->assertSame(2400.0, Invoice::firstOrFail()->total);
-        $this->assertSame(0, \App\Models\StaffLeave::owed()->count());
-        $this->assertArrayNotHasKey($ram->id, Worker::unpaidTotals()->all());
     }
 
     public function test_a_decision_added_from_the_popup_comes_back_as_json(): void

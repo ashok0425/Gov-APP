@@ -15,12 +15,19 @@
             @if (\App\Models\Office::uses('returns') && auth()->user()->can('returns:create') && (($invoice->type === 'income' && $invoice->kind === null) || $invoice->kind === 'purchase'))
                 <a href="{{ route('accounts.returns.index', ['bill' => $invoice->id, 'side' => $invoice->type === 'income' ? 'sales' : 'purchase']) }}" class="btn btn-warning btn-sm"><i class="fas fa-undo-alt"></i> {{ __('Return') }}</a>
             @endif
-            @can($invoice->type.':edit')
-                <a href="{{ route('accounts.invoices.edit', $invoice) }}" class="btn btn-primary btn-sm"><i class="far fa-edit"></i> {{ __('Edit') }}</a>
-            @endcan
-            @can($invoice->type.':delete')
-                <a href="{{ route('accounts.invoices.destroy', $invoice) }}" class="btn btn-danger btn-sm delete_btn"><i class="fas fa-trash"></i></a>
-            @endcan
+            {{-- A sale, purchase, income or expense is corrected on its own page, with a reason and the owner's approval. --}}
+            @if (\App\Http\Controllers\Accounts\BillController::isBill($invoice))
+                @can($invoice->type.':edit')
+                    <a href="{{ route('accounts.bills.'.\App\Http\Controllers\Accounts\BillController::sideOf($invoice), ['bill' => $invoice->id]) }}" class="btn btn-primary btn-sm"><i class="far fa-edit"></i> {{ $invoice->is_saved ? __('Correct the bill') : __('Request a correction') }}</a>
+                @endcan
+            @else
+                @can($invoice->type.':edit')
+                    <a href="{{ route('accounts.invoices.edit', $invoice) }}" class="btn btn-primary btn-sm"><i class="far fa-edit"></i> {{ __('Edit') }}</a>
+                @endcan
+                @can($invoice->type.':delete')
+                    <a href="{{ route('accounts.invoices.destroy', $invoice) }}" class="btn btn-danger btn-sm delete_btn"><i class="fas fa-trash"></i></a>
+                @endcan
+            @endif
             <a href="{{ route('accounts.invoices.index', ['type' => $invoice->type]) }}" class="btn btn-info btn-sm">{{ __('Back') }}</a>
         </div>
     </div>

@@ -66,7 +66,7 @@ class DashboardController extends Controller
     protected function today()
     {
         $today = today()->toDateString();
-        $stock = Office::uses('inventory') ? StockProduct::orderBy('name')->get() : collect();
+        $stock = Office::uses('inventory') ? StockProduct::where('keep_stock', true)->orderBy('name')->get() : collect();
 
         return [
             'todaySales' => (float) Invoice::ofType('income')->ofKind('sale')->whereDate('date', $today)->sum('total'),

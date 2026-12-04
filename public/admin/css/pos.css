@@ -264,3 +264,28 @@ body.ncpos-page .sidebar-toggle .hamburger,body.ncpos-page .sidebar-toggle .hamb
 /* The bars that lead between the counter and its sales records look like the fold bars. */
 a.nc-archive-toggle,a.nc-archive-toggle:hover,a.nc-archive-toggle:focus{text-decoration:none!important;color:#fff!important}
 a.nc-archive-toggle:hover{filter:brightness(1.08)}
+
+/* Photo banner over the counter (photos set by the super admin; maroon design when none). */
+.ncpos .pos-photo-banner{position:relative;max-width:1522px;margin:0 24px 22px;aspect-ratio:2.25/1;max-height:420px;border-radius:20px;overflow:hidden;background:#eee9eb}
+@media(min-width:1570px){.ncpos .pos-photo-banner{margin-left:auto;margin-right:auto}}
+.ncpos #ncPosPhotoSlider{display:flex;position:absolute;inset:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:inherit;touch-action:pan-x pan-y;overscroll-behavior-x:contain}
+.ncpos #ncPosPhotoSlider::-webkit-scrollbar{display:none}
+.ncpos #ncPosPhotoSlider img{flex:0 0 100%;width:100%;height:100%;object-fit:cover;scroll-snap-align:start;scroll-snap-stop:always;user-select:none}
+.ncpos #ncPosPhotoDots{display:flex;position:absolute;bottom:9px;left:50%;transform:translateX(-50%);gap:7px;z-index:3;padding:5px 8px;background:#0003;border-radius:20px}
+.ncpos #ncPosPhotoDots button{width:7px;height:7px;min-width:7px;min-height:7px;padding:0;border:0;border-radius:50%;background:#ffffff80}
+.ncpos #ncPosPhotoDots button[aria-current=true]{background:#fff}
+.ncpos .pos-photo-banner.is-fallback{aspect-ratio:auto;min-height:150px;background:linear-gradient(110deg,#730b22,#aa0032)}
+.ncpos .pos-banner-fallback{display:flex;flex-direction:column;justify-content:center;gap:6px;min-height:150px;padding:24px 28px;color:#fff}
+.ncpos .pos-banner-fallback strong{font-size:26px;font-weight:800;line-height:1.5}
+.ncpos .pos-banner-fallback span{font-size:16px;opacity:.9}
+@media(max-width:960px){.ncpos .pos-photo-banner{margin:0 17px 20px}}
+@media(max-width:700px){.ncpos .pos-photo-banner{margin:0 14px 18px;aspect-ratio:2/1;border-radius:16px}.ncpos .pos-photo-banner.is-fallback{aspect-ratio:auto}}
+@media print{.ncpos .pos-photo-banner{display:none!important}}
+
+/* Reference picker hint, linked references on the receipt, related tabs at the bottom of the counter. */
+.ncpos .nc-ref-hint{margin:0;font-size:13px;color:var(--muted);line-height:1.8}
+.receipt .receipt-ref{margin:6px 0 0;font-size:13px}
+.ncpos .pos-related>summary{font-weight:700;color:var(--wine);font-size:17px;cursor:pointer}
+.ncpos .pos-related-links{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.ncpos .pos-related-links a{border:1px solid var(--line);border-radius:9px;padding:9px 13px;background:#fff;color:var(--wine);text-decoration:none}
+.ncpos .pos-related-links a:hover{background:#fff4f8}

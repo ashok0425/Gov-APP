@@ -61,14 +61,15 @@ class RegistersTest extends TestCase
         $this->get(route('accounts.minutes.index'))->assertOk()->assertSee('Fire line budget approved');
     }
 
-    public function test_attendance_is_marked_daily_and_paid_by_worker(): void
+    public function test_attendance_is_marked_daily_and_paid_by_payroll(): void
     {
         // Day workers are taken on under a minute-book decision.
         $decision = Minute::create(['number' => '3', 'date' => today(), 'title' => 'Hire for bush clearing'])->id;
+        $from = today()->subDays(5)->toDateString();
         $this->post(route('accounts.labour.workers.store'), [
-            'name' => 'Ram Bahadur Thapa', 'work' => 'Bush clearing', 'rate' => 800, 'minute_id' => $decision,
+            'name' => 'Ram Bahadur Thapa', 'work' => 'Bush clearing', 'rate' => 800, 'minute_id' => $decision, 'joined_on' => $from,
         ])->assertSessionHasNoErrors();
-        $this->post(route('accounts.labour.workers.store'), ['name' => 'Sita Shrestha', 'rate' => 700, 'minute_id' => $decision]);
+        $this->post(route('accounts.labour.workers.store'), ['name' => 'Sita Shrestha', 'rate' => 700, 'minute_id' => $decision, 'joined_on' => $from]);
         [$ram, $sita] = Worker::orderBy('id')->get()->all();
 
         // Three days: Ram full, full, half; Sita one day.
@@ -78,32 +79,26 @@ class RegistersTest extends TestCase
                 'marks' => [$ram->id => $ramMark, $sita->id => $sitaMark],
             ])->assertSessionHasNoErrors();
         }
-
-        $this->assertSame(['days' => 2.5, 'amount' => 2000.0], Worker::unpaidTotals()[$ram->id]);
-        $this->assertSame(['days' => 1.0, 'amount' => 700.0], Worker::unpaidTotals()[$sita->id]);
         $this->get(route('accounts.labour.index'))->assertOk()->assertSee('Ram Bahadur Thapa')->assertSee('½');
+
+        // A payroll for the days: 2.5 days × 800, left owed on a salary bill.
+        $this->post(route('accounts.labour.act', $ram), [
+            'action' => 'payroll', 'start_date' => $from, 'end_date' => $this->today(), 'date' => $this->today(), 'description' => 'Bush clearing wages',
+        ])->assertSessionHasNoErrors();
+        $bill = Invoice::ofType('expense')->firstOrFail();
+        $this->assertSame([2000.0, 0.0, 'salary'], [$bill->total, $bill->paid, $bill->kind]);
+        $this->assertSame(2000.0, Worker::unpaidTotals()[$ram->id]['amount']);
         $this->get(route('accounts.labour.voucher', ['status' => 'due']))->assertOk()->assertSee('Ram Bahadur Thapa')->assertSee('2,000.00');
 
-        // Paying Ram pays all his days in one expense bill.
-        $this->post(route('accounts.labour.pay', $ram))->assertSessionHasNoErrors();
-        $bill = Invoice::ofType('expense')->firstOrFail();
-        $this->assertSame(2000.0, $bill->total);
-        $this->assertSame(2000.0, $bill->paid);
-        $this->assertArrayNotHasKey($ram->id, Worker::unpaidTotals()->all());
-        $this->assertSame(0, Attendance::where('worker_id', $ram->id)->whereNull('labour_entry_id')->count());
-
-        // Nothing more to pay; a paid day cannot be re-marked.
-        $this->post(route('accounts.labour.pay', $ram));
-        $this->assertSame(1, Invoice::count());
-        $this->post(route('accounts.labour.mark'), ['date' => $this->today(), 'marks' => [$ram->id => '1']]);
+        // A day in the payroll cannot be re-marked.
+        $this->post(route('accounts.labour.act', $ram), ['action' => 'attendance-update', 'date' => $this->today(), 'attendance' => 'present', 'reason' => 'Full day'])
+            ->assertSessionHasErrors('attendance');
         $this->assertSame(0.5, Attendance::where('worker_id', $ram->id)->whereDate('date', today())->value('days') + 0.0);
 
-        // Deleting the bill puts the days back to owed.
+        // Deleting the bill frees the days again.
         $this->delete(route('accounts.invoices.destroy', $bill));
-        $this->assertSame(2000.0, Worker::unpaidTotals()[$ram->id]['amount']);
-
-        $this->get(route('accounts.labour.payroll'))->assertOk();
-        $this->get(route('accounts.labour.workers'))->assertOk()->assertSee('Sita Shrestha');
+        $this->assertArrayNotHasKey($ram->id, Worker::unpaidTotals()->all());
+        $this->assertNull(\App\Models\Payroll::active()->first());
     }
 
     public function test_attendance_cannot_be_marked_for_another_office_or_the_future(): void
@@ -135,11 +130,14 @@ class RegistersTest extends TestCase
 
     public function test_advances_and_deposits_stay_open_until_settled(): void
     {
+        // A party is required (the reference's party*).
+        $hari = Party::create(['type' => 'supplier', 'name' => 'Hari Thapa', 'status' => 1]);
+        $kc = Party::create(['type' => 'customer', 'name' => 'KC Builders', 'status' => 1]);
         $this->post(route('accounts.advances.store'), [
-            'kind' => 'advance', 'date' => $this->today(), 'name' => 'Hari Thapa', 'amount' => 12000,
+            'kind' => 'advance', 'date' => $this->today(), 'name' => 'Hari Thapa', 'party_id' => $hari->id, 'amount' => 12000,
         ])->assertSessionHasNoErrors();
         $this->post(route('accounts.advances.store'), [
-            'kind' => 'deposit', 'date' => $this->today(), 'name' => 'KC Builders', 'amount' => 25000,
+            'kind' => 'deposit', 'date' => $this->today(), 'name' => 'KC Builders', 'party_id' => $kc->id, 'amount' => 25000,
         ])->assertSessionHasNoErrors();
 
         $this->get(route('dashboard'))->assertOk()->assertSee('12,000.00')->assertSee('25,000.00');
@@ -155,7 +153,7 @@ class RegistersTest extends TestCase
         // Without the assets & supplies module, assets are kept in this register.
         $this->office->update(['modules' => array_values(array_diff($this->office->modules ?? array_keys(Office::MODULES), ['assets']))]);
         $this->post(route('accounts.registers.store'), [
-            'kind' => 'irregularity', 'date' => $this->today(), 'title' => 'Unreceipted tea bill', 'amount' => 4500,
+            'kind' => 'irregularity', 'date' => $this->today(), 'title' => 'Unreceipted tea bill', 'amount' => 4500, 'note' => 'No receipt',
         ])->assertSessionHasNoErrors();
         $this->post(route('accounts.registers.store'), [
             'kind' => 'asset', 'date' => $this->today(), 'title' => 'Group building', 'amount' => 185000,

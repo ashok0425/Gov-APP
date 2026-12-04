@@ -27,7 +27,8 @@ class Asset extends Model
         'disposed' => ['बेचिएको / हटाइएको', 'Sold / removed'],
     ];
 
-    protected $fillable = ['code', 'kind', 'name', 'date', 'cost', 'quantity', 'unit', 'location', 'reference', 'description', 'status', 'files', 'created_by'];
+    protected $fillable = ['code', 'kind', 'name', 'date', 'cost', 'quantity', 'unit', 'location', 'reference', 'description', 'status', 'files', 'created_by',
+        'ref_minute_id', 'ref_agreement_id', 'ref_note'];
 
     protected $casts = [
         'date' => 'date',
@@ -90,14 +91,24 @@ class Asset extends Model
         return $invoice ? $invoice->due : 0.0;
     }
 
+    /** AST-0001, AST-0002… as the reference numbers them (older AS-001 codes stay as they were). */
     public static function nextCode()
     {
-        $n = (int) static::withTrashed()->count() + 1;
+        $n = (int) static::withTrashed()->where('code', 'like', 'AST-%')->count() + 1;
         do {
-            $code = 'AS-'.str_pad($n++, 3, '0', STR_PAD_LEFT);
+            $code = 'AST-'.str_pad($n++, 4, '0', STR_PAD_LEFT);
         } while (static::withTrashed()->where('code', $code)->exists());
 
         return $code;
+    }
+
+    /** What an approval request checks has not changed since it was filed: the record and its postings. */
+    public function approvalFingerprint()
+    {
+        return [
+            $this->fresh()?->getAttributes(),
+            $this->events()->get(['id', 'action', 'amount', 'reversed_at'])->map->getAttributes()->all(),
+        ];
     }
 
     public function auditLabel()

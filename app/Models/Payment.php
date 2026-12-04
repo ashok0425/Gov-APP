@@ -30,6 +30,8 @@ class Payment extends Model
     protected $fillable = [
         'type', 'number', 'invoice_id', 'party_id', 'date', 'amount', 'method', 'money_account_id', 'reference', 'note',
         'attachment', 'attachment_name', 'reversed_at', 'reversal_reason', 'reversed_by', 'created_by',
+        // The decision (minute) or agreement behind it, and a note — as the reference's step 3.
+        'minute_id', 'agreement_id', 'reference_note',
     ];
 
     protected $casts = [
@@ -59,6 +61,16 @@ class Payment extends Model
     public function moneyAccount()
     {
         return $this->belongsTo(MoneyAccount::class);
+    }
+
+    public function minute()
+    {
+        return $this->belongsTo(Minute::class);
+    }
+
+    public function agreement()
+    {
+        return $this->belongsTo(OfficeRecord::class, 'agreement_id');
     }
 
     public function party()

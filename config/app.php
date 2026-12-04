@@ -121,9 +121,10 @@ return [
     |
     */
 
+    // नेपाली first, as the reference's language switch.
     'admin_locales' => [
-        'en' => 'English',
         'ne' => 'नेपाली',
+        'en' => 'English',
     ],
 
     /*

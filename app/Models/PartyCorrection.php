@@ -14,12 +14,13 @@ class PartyCorrection extends Model
 {
     use BelongsToOffice;
 
-    protected $fillable = ['party_id', 'original', 'proposed', 'reason', 'status', 'review_note', 'requested_by', 'decided_by', 'decided_at'];
+    protected $fillable = ['party_id', 'original', 'proposed', 'reason', 'status', 'review_note', 'requested_by', 'decided_by', 'decided_at', 'audit_log_id', 'direct'];
 
     protected $casts = [
         'original' => 'array',
         'proposed' => 'array',
         'decided_at' => 'datetime',
+        'direct' => 'boolean',
     ];
 
     public function party()

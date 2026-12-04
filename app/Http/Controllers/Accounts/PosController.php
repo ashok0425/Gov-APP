@@ -10,6 +10,7 @@ use App\Models\InvoiceSetting;
 use App\Models\Minute;
 use App\Models\MoneyAccount;
 use App\Models\Office;
+use App\Models\OfficeRecord;
 use App\Models\Party;
 use App\Models\PosHold;
 use App\Models\TaxRate;
@@ -50,13 +51,13 @@ class PosController extends Controller
         });
     }
 
-    /** The counter, with its held orders. */
+    /** The counter, with its held orders and the POS sales records below it, as on the reference page. */
     public function index(Request $request)
     {
         return $this->page('counter');
     }
 
-    /** The POS sales records, on a page of their own: search, filters, CSV and each receipt. */
+    /** The POS sales records on their own (a deep link): search, filters, CSV and each receipt. */
     public function sales(Request $request)
     {
         return $this->page('sales');
@@ -78,12 +79,10 @@ class PosController extends Controller
                 ->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'rate' => $t->rate])->values(),
             'mode' => $mode,
             'holds' => $mode === 'counter' ? PosHold::latest('id')->get()->map(fn ($h) => $this->heldOrder($h))->values() : collect(),
-            'sales' => $mode === 'sales'
-                ? Invoice::with(['party', 'lines.item.category', 'payments.moneyAccount', 'minute'])
-                    ->ofType('income')->where('source', 'pos')
-                    ->latest('id')->limit(self::RECORDS)->get()
-                    ->map(fn ($invoice) => $this->bill($invoice))->values()
-                : collect(),
+            'sales' => Invoice::with(['party', 'lines.item.category', 'lines.item.stockProduct', 'payments.moneyAccount', 'minute'])
+                ->ofType('income')->where('source', 'pos')
+                ->latest('id')->limit(self::RECORDS)->get()
+                ->map(fn ($invoice) => $this->bill($invoice))->values(),
             'decisions' => Office::uses('minutes')
                 ? Minute::orderByDesc('date')->orderByDesc('id')->get(['id', 'number', 'title', 'date', 'summary'])
                     ->map(fn ($m) => [
@@ -91,7 +90,16 @@ class PosController extends Controller
                         'date' => $m->date?->toDateString(), 'bs' => $m->date ? bs_date($m->date) : null,
                     ])->values()
                 : null,
+            'agreements' => Office::uses('agreements')
+                ? $this->agreements()->map(fn ($r) => [
+                    'id' => $r->id, 'title' => $r->title, 'number' => $r->reference, 'summary' => $r->body, 'party' => $r->party,
+                    'date' => $r->date?->toDateString(), 'bs' => $r->date ? bs_date($r->date) : null,
+                ])->values()
+                : null,
+            // Photos for the banner over the counter: set by the super admin on the client form only.
+            'banners' => collect(Office::current()?->pos_banners ?? [])->filter()->map(fn ($path) => getImage($path))->values(),
             'settings' => InvoiceSetting::current(),
+            'related' => $this->related(),
         ]);
     }
 
@@ -112,6 +120,7 @@ class PosController extends Controller
             'account_id' => ['nullable', $this->ours('money_accounts')],
             'reference' => 'nullable|string|max:100',
             'minute_id' => ['nullable', $this->ours('minutes')],
+            'agreement_id' => ['nullable', $this->agreementRule()],
             'reference_note' => 'nullable|string|max:4000',
         ], [
             'lines.required' => __('Pick goods first.'),
@@ -245,6 +254,7 @@ class PosController extends Controller
                     'account_id' => $account?->id,
                     'tax' => $taxRate?->label,
                     'reference_note' => trim((string) ($data['reference_note'] ?? '')),
+                    'agreement_id' => $data['agreement_id'] ?? null,
                 ],
                 'created_by' => Auth::id(),
             ]);
@@ -298,6 +308,9 @@ class PosController extends Controller
             'cart.*.qty' => 'required|numeric|min:0.001',
             'discount' => 'nullable|numeric|min:0',
             'tax_rate_id' => ['nullable', $this->ours('tax_rates')],
+            'minute_id' => ['nullable', $this->ours('minutes')],
+            'agreement_id' => ['nullable', $this->agreementRule()],
+            'reference_note' => 'nullable|string|max:4000',
         ]);
 
         $hold = PosHold::create([
@@ -306,6 +319,10 @@ class PosController extends Controller
             'cart' => collect($data['cart'])->map(fn ($l) => ['item' => (int) $l['item'], 'qty' => round((float) $l['qty'], 3)])->values()->all(),
             'discount' => round((float) ($data['discount'] ?? 0), 2),
             'tax_rate_id' => $data['tax_rate_id'] ?? null,
+            // The linked decision / agreement and the note come back with the cart.
+            'minute_id' => $data['minute_id'] ?? null,
+            'agreement_id' => $data['agreement_id'] ?? null,
+            'reference_note' => filled($data['reference_note'] ?? null) ? trim($data['reference_note']) : null,
         ]);
 
         return response()->json(['hold' => $this->heldOrder($hold)], 201);
@@ -329,6 +346,33 @@ class PosController extends Controller
             ->get();
     }
 
+    /** The reference's "related tabs" for the counter, kept to the parts this office uses and this login may open. */
+    protected function related()
+    {
+        $user = Auth::user();
+
+        return collect([
+            ['income', 'income', fn () => route('accounts.bills.sales'), 'बिक्री व्यवस्थापन', 'Sales management'],
+            ['inventory', 'stock', fn () => route('accounts.products.index'), 'सामान / वर्ग / एकाइ', 'Items, categories & units'],
+            ['inventory', 'stock', fn () => route('accounts.stock.index'), 'स्टक व्यवस्थापन', 'Inventory management'],
+            ['customers', 'customers', fn () => route('accounts.parties.index', ['type' => 'customer']), 'ग्राहक व्यवस्थापन', 'Customer management'],
+        ])->filter(fn ($l) => Office::uses($l[0]) && $user->can($l[1].':view'))
+            ->map(fn ($l) => ['href' => $l[2](), 'ne' => $l[3], 'en' => $l[4]])->values();
+    }
+
+    /** The office's agreements (Documents & agreements), newest first, that a sale may be linked to. */
+    protected function agreements()
+    {
+        return OfficeRecord::ofModule('agreements')->orderByDesc('date')->orderByDesc('id')
+            ->get(['id', 'title', 'reference', 'date', 'body', 'party']);
+    }
+
+    /** An agreement of this office, not deleted. */
+    protected function agreementRule()
+    {
+        return $this->ours('office_records')->where('module', 'agreements')->whereNull('deleted_at');
+    }
+
     /** The office's bank accounts (bank named, four digits of the number at least) and wallets. */
     protected function accounts()
     {
@@ -345,12 +389,15 @@ class PosController extends Controller
     protected function product(AccountItem $item, $batches)
     {
         $stock = $item->stockProduct;
-        $lots = $stock ? Stock::saleable($stock, $batches) : [];
+        // A product not kept in stock sells like a service: no stock figure, never out of stock.
+        $tracked = $stock && $stock->keep_stock !== false;
+        $lots = $tracked ? Stock::saleable($stock, $batches) : [];
 
         return [
             'id' => $item->id,
             'name' => $item->name,
-            'code' => $stock?->sku ?: '#'.$item->id,
+            // The item code (stock SKU); a service without one shows none rather than an id.
+            'code' => $stock?->sku ?: '',
             'barcode' => $stock?->sku,
             'category' => $item->account_category_id,
             'categoryName' => $item->category?->name,
@@ -358,8 +405,8 @@ class PosController extends Controller
             'price' => (float) $item->rate,
             'cost' => $stock?->cost,
             // null: a service, never runs out. Otherwise what can be sold: expired batches left out.
-            'stock' => $stock ? round(collect($lots)->sum('quantity'), 3) : null,
-            'expired' => $stock ? round(max(0, $stock->quantity - collect($lots)->sum('quantity')), 3) : 0,
+            'stock' => $tracked ? round(collect($lots)->sum('quantity'), 3) : null,
+            'expired' => $tracked ? round(max(0, $stock->quantity - collect($lots)->sum('quantity')), 3) : 0,
             'lots' => collect($lots)->filter(fn ($l) => $l['batch'] || $l['expiry'])->values(),
         ];
     }
@@ -373,6 +420,9 @@ class PosController extends Controller
             'cart' => $hold->cart,
             'discount' => $hold->discount,
             'tax_rate_id' => $hold->tax_rate_id,
+            'minute_id' => $hold->minute_id,
+            'agreement_id' => $hold->agreement_id,
+            'reference_note' => $hold->reference_note,
         ];
     }
 
@@ -390,6 +440,7 @@ class PosController extends Controller
             'party_id' => $invoice->party_id,
             'items' => $invoice->lines->map(fn ($line) => [
                 'name' => $line->description ?: $line->item?->name,
+                'code' => $line->item?->stockProduct?->sku ?: '',
                 'qty' => (float) $line->quantity,
                 'unit' => $line->item?->unit ?: $line->item?->stockProduct?->unit,
                 'rate' => (float) $line->rate,
@@ -412,8 +463,20 @@ class PosController extends Controller
             'cheque' => (float) ($pos['cheque'] ?? 0),
             'reference' => $pos['reference'] ?? '',
             'decision' => $invoice->minute ? trim($invoice->minute->number.' '.$invoice->minute->title) : null,
+            'agreement' => $this->agreementLabel($pos['agreement_id'] ?? null),
             'referenceNote' => $pos['reference_note'] ?? '',
             'print' => route('accounts.invoices.print', $invoice),
         ];
+    }
+
+    /** "Number · title" of the agreement a sale was linked to (kept even if the record is later removed). */
+    protected function agreementLabel($id)
+    {
+        if (! $id) {
+            return null;
+        }
+        $record = OfficeRecord::withTrashed()->find($id);
+
+        return $record ? trim(($record->reference ? $record->reference.' · ' : '').$record->title) : null;
     }
 }

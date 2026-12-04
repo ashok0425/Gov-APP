@@ -98,11 +98,21 @@
                     @endforeach
                 </select></div>
             <div class="mb-2"><label class="form-label">{{ __('Bank') }}</label>
-                <input type="text" name="bank_name" class="form-control" maxlength="255" placeholder="Nabil Bank / eSewa" value="{{ $old($modal, 'bank_name', $row?->bank_name) }}"></div>
+                <input type="text" name="bank_name" class="form-control" maxlength="100" placeholder="Nabil Bank / eSewa" value="{{ $old($modal, 'bank_name', $row?->bank_name) }}"></div>
             <div class="mb-2"><label class="form-label">{{ __('Account name') }}</label>
-                <input type="text" name="name" class="form-control" required maxlength="255" value="{{ $old($modal, 'name', $row?->name) }}"></div>
+                <input type="text" name="name" class="form-control" required maxlength="100" value="{{ $old($modal, 'name', $row?->name) }}"></div>
             <div class="mb-2"><label class="form-label">{{ __('Account number') }}</label>
-                <input type="text" name="account_number" class="form-control" maxlength="40" value="{{ $old($modal, 'account_number', $row?->account_number) }}"></div>
+                <input type="text" name="account_number" class="form-control" maxlength="50" value="{{ $old($modal, 'account_number', $row?->account_number) }}"></div>
+            {{-- As in Cash & bank: who holds the bank account, and its type. --}}
+            <div class="mb-2"><label class="form-label">{{ __('Account holder') }}</label>
+                <input type="text" name="holder" class="form-control" maxlength="100" value="{{ $old($modal, 'holder', $row?->holder) }}"></div>
+            <div class="mb-2"><label class="form-label">{{ __('Bank account type') }}</label>
+                <select name="bank_account_type" class="form-control" data-no-search>
+                    <option value="">—</option>
+                    @foreach (\App\Models\MoneyAccount::BANK_TYPES as $value => [$ne, $en])
+                        <option value="{{ $value }}" @selected($old($modal, 'bank_account_type', $row?->bank_account_type) === $value)>{{ app()->getLocale() === 'ne' ? $ne : $en }}</option>
+                    @endforeach
+                </select></div>
         @endif
         <label class="mb-0"><input type="hidden" name="status" value="0"><input type="checkbox" name="status" value="1" @checked($old($modal, 'status', $row ? $row->status : true))> {{ __('Active') }}</label>
     </x-acc-modal>

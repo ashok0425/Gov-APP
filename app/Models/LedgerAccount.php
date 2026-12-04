@@ -72,7 +72,34 @@ class LedgerAccount extends Model
     protected $casts = [
         'opening_balance' => 'float',
         'status' => 'boolean',
+        'cash_equivalent' => 'boolean',
     ];
+
+    /**
+     * The reports' cash-flow classes (प्रतिवेदन → वर्गीकरण). An account's
+     * report_class, cash_flow_class and cash_equivalent are report settings
+     * only, set on the reports page: postings never change because of them.
+     */
+    public const CASH_FLOW_CLASSES = [
+        'operating' => ['सञ्चालन', 'Operating'],
+        'investing' => ['लगानी', 'Investing'],
+        'financing' => ['वित्तीय व्यवस्था', 'Financing'],
+        'unclassified' => ['वर्गीकरण बाँकी', 'Unclassified'],
+    ];
+
+    /** The class the financial statements put this account in. */
+    public function getReportGroupAttribute()
+    {
+        return $this->report_class ?: $this->type;
+    }
+
+    /** Counted as cash in the cash flow: cash, bank and QR unless set otherwise. */
+    public function getIsCashEquivalentAttribute()
+    {
+        return $this->cash_equivalent === null
+            ? in_array($this->system, self::MONEY, true) || $this->money_account_id
+            : (bool) $this->cash_equivalent;
+    }
 
     /** Per office, per request. */
     protected static $made = [];

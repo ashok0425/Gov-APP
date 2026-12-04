@@ -55,7 +55,8 @@ class UserBooksSeederTest extends TestCase
         Auth::logout();
 
         Office::within($mine, function () {
-            $this->assertSame(6, Party::count());
+            // (Staff on a salary bill are payees too: STAFF-…)
+            $this->assertSame(6, Party::where(fn ($q) => $q->whereNull('code')->orWhere('code', 'not like', 'STAFF-%'))->count());
             $this->assertSame(4, Invoice::ofType('income')->count());
             $this->assertSame(2, Invoice::ofType('expense')->ofKind('purchase')->count());
             $this->assertSame(3, Invoice::ofType('expense')->ofKind('expense')->count());
@@ -63,15 +64,13 @@ class UserBooksSeederTest extends TestCase
             $this->assertSame(3, Worker::count());
             $this->assertSame(3, StaffLeave::count());
 
-            // Paid and still owed, for both kinds of staff.
+            // Payrolls: last month's salary still owed; the helper's wages paid; the other helper not worked out yet.
             $owed = Worker::unpaidTotals();
             $manager = Worker::where('pay_type', 'monthly')->firstOrFail();
-            // Last month is due; on a month's last day, that month falls due too.
-            $lastDay = \App\Support\Bs::endOfMonth(today())->isSameDay(today());
-            $this->assertSame($lastDay ? 2 : 1, $owed[$manager->id]['months']);
-            $this->assertCount(2, $manager->entries()->whereNotNull('bs_month')->get());
-            $this->assertArrayHasKey(Worker::where('name', 'Ramesh Tamang')->value('id'), $owed->all());
-            $this->assertArrayHasKey(Worker::where('name', 'Kamal Magar')->value('id'), $owed->all());
+            $this->assertArrayHasKey($manager->id, $owed->all());
+            $this->assertArrayNotHasKey(Worker::where('name', 'Ramesh Tamang')->value('id'), $owed->all());
+            $this->assertSame(['paid'], \App\Models\Payroll::where('worker_id', Worker::where('name', 'Ramesh Tamang')->value('id'))->get()->pluck('state')->all());
+            $this->assertGreaterThan(0, Worker::where('name', 'Kamal Magar')->firstOrFail()->attendances()->count());
 
             // Every bill adds up.
             Invoice::with('lines')->get()->each(fn ($invoice) => $this->assertEqualsWithDelta($invoice->subtotal, $invoice->lines->sum('amount'), 0.01));

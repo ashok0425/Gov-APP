@@ -19,7 +19,7 @@ class StaffLeave extends Model
 
     use BelongsToOffice;
 
-    protected $fillable = ['worker_id', 'from_date', 'to_date', 'days', 'paid', 'reason', 'labour_entry_id', 'created_by'];
+    protected $fillable = ['worker_id', 'from_date', 'to_date', 'days', 'paid', 'reason', 'labour_entry_id', 'payroll_id', 'created_by'];
 
     protected $casts = [
         'from_date' => 'date',

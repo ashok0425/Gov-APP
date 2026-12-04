@@ -34,10 +34,16 @@ class OfficeRecordsTest extends TestCase
 
     public function test_the_four_pages_open_in_the_design(): void
     {
-        foreach (['letters', 'agreements', 'plans', 'writing'] as $module) {
+        foreach (['letters', 'agreements'] as $module) {
             $this->get(route("accounts.{$module}.index"))->assertOk()->assertSee('id="recForm"', false)->assertSee('admin/css/bills.css', false);
         }
-        $this->get(route('dashboard'))->assertOk()->assertSee(route('accounts.letters.index'), false);
+        // Document writing has its own writer page.
+        $this->get(route('accounts.writing.index'))->assertOk()->assertSee('id="docForm"', false)->assertSee('admin/css/bills.css', false);
+        // The work plan is built on the approved budget (PlanController); earlier plan records stay readable there.
+        $this->get(route('accounts.plans.index'))->assertOk()->assertSee('id="planForm"', false);
+        // Meetings, letters and agreements: one menu entry, कार्यालय अभिलेख, whose tabs link to each other.
+        $this->get(route('dashboard'))->assertOk()->assertSee(route('accounts.minutes.index'), false)->assertSee('Office Records');
+        $this->get(route('accounts.letters.index'))->assertSee(route('accounts.minutes.index'), false)->assertSee(route('accounts.agreements.index'), false);
     }
 
     public function test_letters_are_numbered_apart_for_incoming_and_outgoing(): void
@@ -64,18 +70,20 @@ class OfficeRecordsTest extends TestCase
         Storage::fake('public');
         $this->post(route('accounts.office-records.store', 'agreements'), [
             'title' => 'Road maintenance contract', 'reference' => 'AG-12', 'date' => today()->toDateString(),
-            'party' => 'Ward Office', 'second_party' => 'ABC Builders', 'start_date' => today()->toDateString(), 'end_date' => today()->addMonths(3)->toDateString(),
+            'party' => 'ABC Builders', 'start_date' => today()->toDateString(), 'end_date' => today()->addMonths(3)->toDateString(),
             'amount' => 450000, 'body' => 'Clause 3: materials', 'files' => [UploadedFile::fake()->create('contract.pdf', 100, 'application/pdf')],
         ])->assertSessionHasNoErrors();
         $agreement = OfficeRecord::ofModule('agreements')->firstOrFail();
-        $this->assertSame([450000.0, 'ABC Builders', 1], [$agreement->amount, $agreement->second_party, count($agreement->data['files'])]);
+        $this->assertSame([450000.0, 'ABC Builders', 1], [$agreement->amount, $agreement->party, count($agreement->data['files'])]);
         Storage::disk('public')->assertExists($agreement->data['files'][0]['path']);
 
         // An end before the start is refused; an edit keeps the file unless removed.
         $this->put(route('accounts.office-records.update', $agreement), ['title' => 'x', 'date' => today()->toDateString(), 'start_date' => today()->toDateString(), 'end_date' => today()->subDay()->toDateString()])
             ->assertSessionHasErrors('end_date');
-        $this->put(route('accounts.office-records.update', $agreement), ['title' => 'Road maintenance contract (revised)', 'date' => today()->toDateString(), 'amount' => 500000])->assertSessionHasNoErrors();
-        $this->assertSame([500000.0, 1], [$agreement->fresh()->amount, count($agreement->fresh()->data['files'])]);
+        // An edit says why; the reason stays with the record.
+        $this->put(route('accounts.office-records.update', $agreement), ['title' => 'Road maintenance contract (revised)', 'date' => today()->toDateString(), 'amount' => 500000])->assertSessionHasErrors('reason');
+        $this->put(route('accounts.office-records.update', $agreement), ['title' => 'Road maintenance contract (revised)', 'date' => today()->toDateString(), 'amount' => 500000, 'reason' => 'Rates revised'])->assertSessionHasNoErrors();
+        $this->assertSame([500000.0, 1, 'Rates revised'], [$agreement->fresh()->amount, count($agreement->fresh()->data['files']), $agreement->fresh()->data['events'][0]['reason']]);
 
         $this->delete(route('accounts.office-records.destroy', $agreement))->assertRedirect();
         $this->assertSoftDeleted($agreement);
@@ -90,13 +98,13 @@ class OfficeRecordsTest extends TestCase
         $this->post(route('accounts.office-records.store', 'plans'), ['title' => 'x', 'start_date' => today()->toDateString(), 'progress' => 140])->assertSessionHasErrors('progress');
 
         $this->post(route('accounts.office-records.store', 'writing'), [
-            'date' => today()->toDateString(), 'title' => 'Request for budget release', 'party' => 'Municipal Executive',
-            'body' => 'With respect, we request the release of the approved budget.', 'responsible' => 'Ram Thapa', 'signatory_post' => 'Ward Chair',
+            'show_letterhead' => '1', 'subject' => 'Request for budget release', 'party' => 'Municipal Executive',
+            'body' => 'With respect, we request the release of the approved budget.', 'responsible' => 'Ram Thapa', 'signatory_post' => 'Ward Chair', 'letter_number' => 'Letter No.: 12',
         ])->assertSessionHasNoErrors();
         $letter = OfficeRecord::ofModule('writing')->firstOrFail();
         $this->assertSame('Ward Chair', $letter->data['signatory_post']);
         $this->get(route('accounts.office-records.print', $letter))->assertOk()
-            ->assertSee('Request for budget release')->assertSee('Ram Thapa')->assertSee('Ward Chair')->assertSee($letter->number);
+            ->assertSee('Request for budget release')->assertSee('Ram Thapa')->assertSee('Ward Chair')->assertSee('Letter No.: 12');
     }
 
     public function test_switched_off_or_without_permission_it_is_closed(): void

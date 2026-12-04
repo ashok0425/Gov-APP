@@ -114,11 +114,9 @@ class StockAndPermissionsTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->assertSame(['2A', 'Hire shop staff'], [$minute->fresh()->number, $minute->fresh()->title]);
 
-        // Salary paid under it says "Decision 2A", not a bare number.
-        $worker = Worker::create(['name' => 'Ram', 'rate' => 800, 'status' => 1]);
-        $this->post(route('accounts.labour.mark'), ['date' => today()->toDateString(), 'marks' => [$worker->id => '1']]);
-        $this->post(route('accounts.labour.pay', $worker), ['minute_id' => $minute->id]);
-        $this->get(route('accounts.labour.payroll'))->assertOk()->assertSee('Decision 2A');
+        // Staff taken on under it show the decision as "2A · Hire shop staff", not a bare number.
+        $worker = Worker::create(['name' => 'Ram', 'rate' => 800, 'status' => 1, 'minute_id' => $minute->id]);
+        $this->getJson(route('accounts.labour.workers.show', $worker))->assertOk()->assertJsonPath('decision', '2A · Hire shop staff');
     }
 
     public function test_unpaid_member_dues_can_be_changed_or_taken_back(): void
@@ -154,8 +152,12 @@ class StockAndPermissionsTest extends TestCase
 
     public function test_every_part_of_the_books_has_view_add_edit_and_delete(): void
     {
-        foreach (['dues', 'labour', 'minutes', 'items', 'advances', 'registers'] as $group) {
+        foreach (['dues', 'minutes', 'items'] as $group) {
             $this->assertSame(['view', 'create', 'edit', 'delete'], Permissions::GROUPS[$group][2], $group);
+        }
+        // The office modules' approval requests (Support\Accounts\Approvals) are decided by "approve".
+        foreach (['labour', 'advances', 'registers'] as $group) {
+            $this->assertSame(['view', 'create', 'edit', 'delete', 'approve'], Permissions::GROUPS[$group][2], $group);
         }
         // Sales and purchases also have the owner's approval of corrections, stock of adjustments.
         foreach (['income', 'expense', 'stock', 'customers', 'payees'] as $group) {

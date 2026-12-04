@@ -23,7 +23,7 @@ class StockAdjustment extends Model
 
     protected $fillable = [
         'number', 'stock_product_id', 'kind', 'location', 'batch', 'date', 'before', 'after', 'delta', 'value_delta',
-        'reason', 'note', 'status', 'review_note', 'requested_by', 'decided_by', 'decided_at',
+        'reason', 'note', 'minute_id', 'agreement_id', 'reference_note', 'snapshot', 'status', 'review_note', 'requested_by', 'decided_by', 'decided_at',
     ];
 
     protected $casts = [
@@ -38,6 +38,28 @@ class StockAdjustment extends Model
     public function product()
     {
         return $this->belongsTo(StockProduct::class, 'stock_product_id')->withTrashed();
+    }
+
+    /** The meeting decision behind it, when one was linked. */
+    public function minute()
+    {
+        return $this->belongsTo(Minute::class)->withTrashed();
+    }
+
+    /** The agreement behind it, when one was linked. */
+    public function agreement()
+    {
+        return $this->belongsTo(OfficeRecord::class, 'agreement_id')->withTrashed();
+    }
+
+    /**
+     * What the product looked like when the request was made: its name,
+     * unit, whether it is kept in stock, and its counts. Approval is refused
+     * once this differs — the shelf has to be counted again.
+     */
+    public static function snapshotOf(StockProduct $product)
+    {
+        return sha1(json_encode([$product->name, $product->unit, (bool) $product->keep_stock, round((float) $product->quantity, 3), round((float) $product->damaged, 3)]));
     }
 
     public function requester()

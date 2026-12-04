@@ -12,7 +12,8 @@
 
         <link rel="shortcut icon" href="{{ cms('fevicon') ? getImage(cms('fevicon')) : asset('mobile/img/thumb-icon.png') }}" />
 
-        <title>{{ cms('meta_title') }}</title>
+        {{-- With no site title set, the reference's: "नेपाल कनेक्ट · <the page>" (the page's heading is added by the script below). --}}
+        <title>{{ cms('meta_title') ?: (str_starts_with(app()->getLocale(), 'ne') ? 'नेपाल कनेक्ट' : 'Nepal Connect') }}</title>
 
         {{-- fontawsome --}}
         <link
@@ -33,6 +34,8 @@
         <link href="{{ asset('admin/css/nc-skin.css') }}?v=6" rel="stylesheet" />
         {{-- The reference's frame: dark drawer menu, top bar, copyright footer. --}}
         <link href="{{ asset('admin/css/nc-shell.css') }}?v=6" rel="stylesheet" />
+        {{-- The shared building blocks: A4 preview, drafts, approval requests, period filter, validation summary. --}}
+        <link href="{{ asset('admin/css/nc-shared.css') }}?v=2" rel="stylesheet" />
         {{-- Nepali (BS) date picker, @sajanm/nepali-date-picker; above Bootstrap modals --}}
         <link href="{{ asset('vendor/nepali-datepicker/nepali.datepicker.v5.0.6.min.css') }}" rel="stylesheet" />
         {{-- select2: every dropdown searchable (admin/js/searchable.js) --}}
@@ -174,6 +177,10 @@
                     @include('layout.breadcrum')
                     <x-errormsg />
                     @yield('main-content')
+                    {{-- The reference's "दैनिक कारोबारसँगको जोडाइ" fold under each business screen. --}}
+                    @if (Request::is('accounts/pos*', 'accounts/sales*', 'accounts/purchases*', 'accounts/returns*', 'accounts/stock*', 'accounts/products*', 'accounts/units*', 'accounts/parties*') && \App\Models\Office::current())
+                        @include('accounts.partials.daily-links')
+                    @endif
                 </main>
                 <footer id="nc-copyright-footer" aria-label="Copyright"><span>&copy; {{ date('Y') }} Yald Moon Group Pvt.Ltd.</span><span>All Rights Reserved. | Nepal Connect</span></footer>
             </div>
@@ -215,9 +222,21 @@
         <script src="{{ asset('admin/js/bs-date.js') }}?v=1"></script>
         <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
         <script src="{{ asset('admin/js/searchable.js') }}?v=2"></script>
+        {{-- NC, NCPeriod, NCPreview, NCDrafts, the validation summary and the unsaved-work warning (before the pages' own scripts). --}}
+        <script src="{{ asset('admin/js/nc-shared.js') }}?v=1"></script>
         @stack('scripts')
         {{-- The Nepal Connect page structure: date under the title, the "+ new" bar, the records bar. --}}
-        <script src="{{ asset('admin/js/nc-skin.js') }}?v=4"></script>
+        <script src="{{ asset('admin/js/nc-skin.js') }}?v=5"></script>
+        @if (! cms('meta_title'))
+        <script>
+            /* The tab's name: "नेपाल कनेक्ट · <page heading>", as the reference's. */
+            (function () {
+                var h = document.querySelector('main.content h1');
+                var name = h && h.textContent.trim();
+                if (name && document.title.indexOf('·') < 0) document.title = document.title + ' · ' + name;
+            })();
+        </script>
+        @endif
         {{-- A popup form that came back with errors opens again. --}}
         @if (old('_modal'))
         <script>jQuery(function () { jQuery('#' + @json(old('_modal'))).modal('show'); });</script>
@@ -463,15 +482,12 @@
         if (sidebar) {
             sidebar.addEventListener('click', function (e) {
                 if (e.target.closest('#ncCloseMenu')) return close();
-                /* A group opens its entries and closes the others, as in the reference. */
+                /* A group opens or closes on its own; several may be open, as in the reference. */
                 var group = e.target.closest('.nc-group');
                 if (group) {
                     var opening = group.getAttribute('aria-expanded') !== 'true';
-                    sidebar.querySelectorAll('.nc-group').forEach(function (g) {
-                        var on = g === group && opening;
-                        g.setAttribute('aria-expanded', on ? 'true' : 'false');
-                        document.getElementById(g.getAttribute('aria-controls')).hidden = !on;
-                    });
+                    group.setAttribute('aria-expanded', opening ? 'true' : 'false');
+                    document.getElementById(group.getAttribute('aria-controls')).hidden = !opening;
                     return;
                 }
                 var link = e.target.closest('a[href]');

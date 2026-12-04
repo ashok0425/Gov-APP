@@ -62,10 +62,17 @@ class MembersBudgetsAssetsTest extends TestCase
     public function test_members_register_with_a_photo_and_unique_number(): void
     {
         $png = 'data:image/png;base64,'.base64_encode(UploadedFile::fake()->image('p.png', 30, 40)->get());
+        $today = today()->toDateString();
+        $decision = \App\Models\Minute::create(['number' => 'M7', 'date' => today(), 'title' => 'Admit members']);
+        // A new registration is dated today.
+        $this->post(route('accounts.members.store'), ['name' => 'Sita Thapa', 'membership_no' => 'M-001', 'joined_on' => '2026-07-17', 'status' => 'active'])
+            ->assertSessionHasErrors('joined_on');
         $this->post(route('accounts.members.store'), [
-            'name' => 'Sita Thapa', 'membership_no' => 'M-001', 'joined_on' => '2026-07-17', 'phone' => '9811111111',
-            'valid_until' => '2027-07-16', 'status' => 'active', 'photo' => $png, 'extra' => ['custom_ward' => '5'],
+            'name' => 'Sita Thapa', 'membership_no' => 'M-001', 'joined_on' => $today, 'phone' => '9811111111',
+            'valid_until' => today()->addYear()->toDateString(), 'status' => 'active', 'photo' => $png, 'extra' => ['custom_ward' => '5'],
+            'minute_id' => $decision->id, 'ref_note' => 'Letter 4',
         ])->assertSessionHasNoErrors()->assertRedirect(route('accounts.members.index'));
+        $this->assertSame([$decision->id, 'Letter 4'], [Member::first()->minute_id, Member::first()->ref_note]);
 
         $member = Member::first();
         $this->assertSame('M-001', $member->membership_no);
@@ -73,10 +80,10 @@ class MembersBudgetsAssetsTest extends TestCase
         Storage::disk('public')->assertExists($member->photo);
 
         // The number is the office's own: no two members share it.
-        $this->post(route('accounts.members.store'), ['name' => 'Ram', 'membership_no' => 'M-001', 'joined_on' => '2026-07-17', 'status' => 'active'])
+        $this->post(route('accounts.members.store'), ['name' => 'Ram', 'membership_no' => 'M-001', 'joined_on' => $today, 'status' => 'active'])
             ->assertSessionHasErrors('membership_no');
         // A photo that is not a picture is refused.
-        $this->post(route('accounts.members.store'), ['name' => 'Ram', 'membership_no' => 'M-002', 'joined_on' => '2026-07-17', 'status' => 'active', 'photo' => 'data:image/png;base64,aGVsbG8='])
+        $this->post(route('accounts.members.store'), ['name' => 'Ram', 'membership_no' => 'M-002', 'joined_on' => $today, 'status' => 'active', 'photo' => 'data:image/png;base64,aGVsbG8='])
             ->assertSessionHasErrors('photo');
 
         $this->put(route('accounts.members.update', $member), ['name' => 'Sita Thapa', 'membership_no' => 'M-001', 'joined_on' => '2026-07-17', 'status' => 'inactive', 'remove_photo' => 1])
@@ -163,7 +170,7 @@ class MembersBudgetsAssetsTest extends TestCase
         $this->post(route('accounts.assets.store'), ['name' => 'Laptop', 'date' => '2026-08-01', 'kind' => 'asset', 'cost' => 80000, 'quantity' => 1, 'unit' => 'pcs'])
             ->assertSessionHasNoErrors();
         $asset = Asset::first();
-        $this->assertSame('AS-001', $asset->code);
+        $this->assertSame('AST-0001', $asset->code);
         $act = fn ($action, $data) => $this->post(route('accounts.assets.act', [$asset, $action]), $data);
 
         // Registered only: nothing in the books, nothing to depreciate.

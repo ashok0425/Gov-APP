@@ -38,7 +38,7 @@ class ProductReturn extends Model
     protected $fillable = [
         'type', 'number', 'invoice_id', 'invoice_line_id', 'party_id', 'account_item_id', 'date', 'description', 'batch', 'expiry_date',
         'quantity', 'rate', 'amount', 'discount_amount', 'tax_amount', 'refunded', 'refund_method', 'money_account_id', 'refund_date', 'refund_reference',
-        'restock', 'condition', 'handling', 'reason', 'details', 'created_by',
+        'restock', 'condition', 'handling', 'reason', 'details', 'minute_id', 'agreement_id', 'reference_note', 'created_by',
     ];
 
     protected $casts = [
@@ -81,6 +81,18 @@ class ProductReturn extends Model
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** The minute-book decision the return was made under, if any. */
+    public function minute()
+    {
+        return $this->belongsTo(Minute::class)->withTrashed();
+    }
+
+    /** The agreement (an "agreements" office record) it was made under, if any. */
+    public function agreement()
+    {
+        return $this->belongsTo(OfficeRecord::class, 'agreement_id')->withTrashed();
     }
 
     public function getTypeLabelAttribute()

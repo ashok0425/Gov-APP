@@ -23,7 +23,7 @@
         h3{color:#741128;font-size:16px;margin:18px 0 6px}
         .meta{text-align:center;margin-bottom:10px}
         .item{margin:8px 0;padding-left:8px;border-left:3px solid #eadde3}
-        table{width:100%;border-collapse:collapse}th,td{border:1px solid #c9b8bf;padding:6px 9px;text-align:left}th{background:#f7eff2}
+        table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #c9b8bf;padding:6px 8px;text-align:left;overflow-wrap:anywhere;font-size:13.5px}th{background:#f7eff2}
         .sign{display:flex;justify-content:space-between;margin-top:60px;gap:30px}.sign span{flex:1;border-top:1px solid #444;text-align:center;padding-top:6px}
         .actions{max-width:794px;margin:16px auto 0;display:flex;gap:8px;justify-content:flex-end}
         .actions button{font:inherit;border:1px solid #741128;background:#741128;color:#fff;border-radius:8px;padding:8px 16px;cursor:pointer}
@@ -59,11 +59,11 @@
 
     <h3>{{ $t('उपस्थिति / हस्ताक्षर', 'Attendance / signatures') }}</h3>
     <table>
-        <tr><th style="width:50px">{{ $t('क्र.सं.', 'No.') }}</th><th>{{ $t('नाम', 'Name') }}</th><th>{{ $t('पद', 'Position') }}</th><th style="width:30%">{{ $t('हस्ताक्षर', 'Signature') }}</th></tr>
+        <tr><th style="width:50px">{{ $t('क्र.सं.', 'No.') }}</th><th>{{ $t('नाम', 'Name') }}</th><th>{{ $t('पद / भूमिका', 'Post / role') }}</th><th>{{ $t('ठेगाना', 'Address') }}</th><th>{{ $t('सम्पर्क नम्बर', 'Contact number') }}</th><th style="width:22%">{{ $t('हस्ताक्षर', 'Signature') }}</th></tr>
         @forelse ($minute->attendees ?? [] as $i => $a)
-            <tr><td>{{ $i + 1 }}</td><td>{{ $a['name'] }}</td><td>{{ $a['post'] }}</td><td></td></tr>
+            <tr><td>{{ $i + 1 }}</td><td>{{ $a['name'] }}</td><td>{{ $a['post'] ?? '' }}</td><td>{{ $a['address'] ?? '' }}</td><td>{{ $a['contact'] ?? '' }}</td><td></td></tr>
         @empty
-            @for ($i = 1; $i <= 8; $i++)<tr><td>{{ $i }}</td><td></td><td></td><td></td></tr>@endfor
+            @for ($i = 1; $i <= 8; $i++)<tr><td>{{ $i }}</td><td></td><td></td><td></td><td></td><td></td></tr>@endfor
         @endforelse
     </table>
     <div class="sign"><span>{{ $t('अध्यक्षको हस्ताक्षर', 'Chair signature') }}</span><span>{{ $t('सचिवको हस्ताक्षर', 'Secretary signature') }}</span></div>

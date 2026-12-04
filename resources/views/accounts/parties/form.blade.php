@@ -75,6 +75,15 @@
                         <option value="0" @selected(old('status', $party->status ?? true) == 0)>{{ __('Inactive') }}</option>
                     </select>
                 </div>
+                @if ($party->exists && $party->inUse())
+                    {{-- Already on bills: a change needs its reason (kept in the change history; staff's waits for approval). --}}
+                    <div class="mb-3 col-md-12">
+                        <label class="form-label">{{ __('Reason for change') }} *</label>
+                        <input type="text" name="request_reason" maxlength="255" class="form-control" value="{{ old('request_reason') }}">
+                        @error('request_reason')<small class="text-danger">{{ $message }}</small>@enderror
+                        @error('correction_reason')<small class="text-danger">{{ $message }}</small>@enderror
+                    </div>
+                @endif
             </div>
 
             <button type="submit" class="btn btn-primary">{{ __('Save') }}</button>

@@ -87,4 +87,21 @@ class InvoiceSetting extends Model
     {
         return $type === 'expense' ? $this->expense_prefix : $this->income_prefix;
     }
+
+    /** Each page's own series, as the reference numbers them. */
+    public const SIDE_PREFIXES = ['sales' => 'SAL-', 'purchases' => 'PUR-', 'income' => 'INC-', 'expenses' => 'EXP-'];
+
+    /**
+     * The prefix for a page's entries: its own series (SAL-, PUR-, INC-,
+     * EXP-) while the type's prefix is the untouched default; once the super
+     * admin sets a prefix for the type, that one, shared by the type's pages.
+     */
+    public function prefixForSide($side)
+    {
+        $type = in_array($side, ['purchases', 'expenses'], true) ? 'expense' : 'income';
+        $default = $type === 'expense' ? 'BILL-' : 'INV-';
+        $set = $this->prefixFor($type);
+
+        return $set !== null && $set !== '' && $set !== $default ? $set : (self::SIDE_PREFIXES[$side] ?? $set);
+    }
 }

@@ -19,11 +19,16 @@ class Voucher extends Model
 
     use Audited, BelongsToOffice;
 
+    /**
+     * type => [name, number prefix, hint]. Numbers run VCHR-00001 as in the
+     * Nepal Connect reference; vouchers numbered before (RV-001 …) keep
+     * their numbers.
+     */
     public const TYPES = [
-        'receipt' => ['Receipt voucher', 'RV-', 'Money received into cash or bank'],
-        'payment' => ['Payment voucher', 'PV-', 'Money paid out of cash or bank'],
-        'journal' => ['Journal voucher', 'JV-', 'Adjustment that moves no cash'],
-        'contra' => ['Contra voucher', 'CV-', 'Money moved between cash and bank'],
+        'receipt' => ['Receipt voucher', 'VCHR-', 'Money received into cash or bank'],
+        'payment' => ['Payment voucher', 'VCHP-', 'Money paid out of cash or bank'],
+        'journal' => ['Journal voucher', 'VCHJ-', 'Adjustment that moves no cash'],
+        'contra' => ['Transfer voucher', 'VCHT-', 'Money moved between cash and bank'],
     ];
 
     /** posted: in the books; draft: written down, posts nothing; reversed: taken back by an opposite voucher. */
@@ -31,6 +36,7 @@ class Voucher extends Model
 
     protected $fillable = [
         'type', 'party_id', 'status', 'number', 'date', 'narration', 'reference', 'attachment', 'attachment_name', 'files', 'amount', 'minute_id',
+        'agreement_id', 'reference_note',
         'reversal_of', 'reversal_reason', 'reversed_at', 'reversed_by', 'created_by',
     ];
 
@@ -94,6 +100,12 @@ class Voucher extends Model
         return $this->belongsTo(Minute::class);
     }
 
+    /** The signed agreement (an "agreements" office record) it was made under. */
+    public function agreement()
+    {
+        return $this->belongsTo(OfficeRecord::class, 'agreement_id');
+    }
+
     public function getTypeLabelAttribute()
     {
         return __(self::TYPES[$this->type][0] ?? $this->type);
@@ -101,11 +113,13 @@ class Voucher extends Model
 
     public static function nextNumber($type)
     {
-        $prefix = self::TYPES[$type][1] ?? 'V-';
-        $count = static::where('type', $type)->count() + 1;
+        $prefix = self::TYPES[$type][1] ?? 'VCHJ-';
+        // Next after the highest of this prefix, whatever the older numbers were.
+        $count = static::withTrashed()->where('number', 'like', $prefix.'%')->pluck('number')
+            ->map(fn ($n) => (int) substr($n, strlen($prefix)))->max() + 1;
 
         do {
-            $number = $prefix.str_pad($count++, 3, '0', STR_PAD_LEFT);
+            $number = $prefix.str_pad($count++, 5, '0', STR_PAD_LEFT);
         } while (static::withTrashed()->where('number', $number)->exists());
 
         return $number;

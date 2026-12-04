@@ -6,8 +6,18 @@
     $logo = ($logoUrl ?? null) ?: ($settings->logo ? getImage($settings->logo) : null);
     $logo = $logo ?: (cms('logo') ? getImage(cms('logo')) : null);
     $partyLabel = \App\Models\Party::label($isIncome ? 'customer' : 'supplier');
+    // Which page the bill belongs to: its signature lines and wording follow the reference's.
+    $billSide = \App\Http\Controllers\Accounts\BillController::isBill($invoice) ? \App\Http\Controllers\Accounts\BillController::sideOf($invoice) : null;
+    $ne = str_starts_with(app()->getLocale(), 'ne');
+    $signLines = [
+        'sales' => $ne ? ['तयार गर्ने', 'स्वीकृत गर्ने', 'सामान बुझ्ने', 'रकम बुझ्ने', 'रकम बुझाउने'] : ['Prepared by', 'Approved by', 'Goods received by', 'Amount received by', 'Amount paid by'],
+        'purchases' => $ne ? ['तयार गर्ने', 'स्वीकृत गर्ने', 'सामान बुझ्ने', 'भुक्तानी गर्ने', 'रकम बुझ्ने'] : ['Prepared by', 'Approved by', 'Goods received by', 'Paid by', 'Payment received by'],
+    ][$billSide] ?? [__('Received by'), __('Authorised signature')];
 @endphp
 <div class="acc-doc">
+    @if ($invoice->exists && $invoice->is_saved)
+        <div class="acc-preview-mark">{{ $ne ? 'जारी गर्न बाँकी — यो बिल अझै जारी भएको छैन।' : 'Awaiting issue — this bill has not been issued yet.' }}</div>
+    @endif
     <div class="doc-head">
         <div class="d-flex" style="gap:12px">
             @if ($logo)
@@ -26,7 +36,7 @@
             <table class="table table-sm table-borderless mb-0 ml-auto" style="width:auto">
                 <tr><td class="py-0 text-muted">{{ __('Number') }}</td><td class="py-0"><strong>{{ $invoice->number }}</strong></td></tr>
                 @if ($invoice->bill_number)
-                    <tr><td class="py-0 text-muted">{{ __('Supplier bill no.') }}</td><td class="py-0">{{ $invoice->bill_number }}</td></tr>
+                    <tr><td class="py-0 text-muted">{{ $billSide === 'sales' ? ($ne ? 'अर्डर/सन्दर्भ नं.' : 'Order / reference no.') : __('Supplier bill no.') }}</td><td class="py-0">{{ $invoice->bill_number }}</td></tr>
                 @endif
                 <tr><td class="py-0 text-muted">{{ __('Date') }}</td><td class="py-0">{{ bs_date($invoice->date) }}</td></tr>
                 @if ($invoice->due_date)
@@ -80,7 +90,7 @@
             @if ($invoice->tax_amount > 0)
                 {{-- A VAT bill shows what the tax was charged on, as the reference's bill does. --}}
                 <tr><td colspan="4" class="text-right">{{ __('Taxable amount') }}</td><td class="num">{{ money(round($invoice->total - $invoice->tax_amount, 2), false) }}</td></tr>
-                <tr><td colspan="4" class="text-right">{{ __('Tax / VAT') }} ({{ rtrim(rtrim(number_format($invoice->tax_percent, 2), '0'), '.') }}%)</td><td class="num">{{ money($invoice->tax_amount, false) }}</td></tr>
+                <tr><td colspan="4" class="text-right">{{ is_string($invoice->pos['tax'] ?? null) && $invoice->pos['tax'] !== '' ? $invoice->pos['tax'] : __('Tax / VAT').' ('.rtrim(rtrim(number_format($invoice->tax_percent, 2), '0'), '.').'%)' }}</td><td class="num">{{ money($invoice->tax_amount, false) }}</td></tr>
             @endif
             <tr class="font-weight-bold"><td colspan="4" class="text-right">{{ __('Total') }} ({{ $settings->currency }})</td><td class="num">{{ money($invoice->total, false) }}</td></tr>
             <tr><td colspan="4" class="text-right">{{ __('Paid') }}</td><td class="num">{{ money($invoice->paid, false) }}</td></tr>
@@ -120,9 +130,10 @@
     @endif
 
     @if ($settings->show_signature)
-        <div class="sign">
-            <div>{{ __('Received by') }}</div>
-            <div>{{ __('Authorised signature') }}</div>
+        <div class="sign" @if (count($signLines) > 2) style="gap:14px" @endif>
+            @foreach ($signLines as $sign)
+                <div>{{ $sign }}</div>
+            @endforeach
         </div>
     @endif
 

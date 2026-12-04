@@ -29,6 +29,15 @@
 .ncbud .draft-list summary{display:flex;justify-content:space-between;cursor:pointer;background:#fff;border:1px solid #eadde3;border-radius:11px;padding:11px 15px;color:#741128;font-weight:700}
 .ncbud .draft-list .archive-card{margin-top:8px}
 .ncbud .hint-line{color:#6c6068;font-size:14px;margin:0 0 12px}
+.ncbud .link-fold{border:1px dashed #dcc3cd;border-radius:10px;padding:10px 12px;margin:14px 0 4px}
+.ncbud .link-fold summary{cursor:pointer;color:#641920;font-weight:700}
+.ncbud .link-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.ncbud .revision{margin-top:18px;background:#fff;border:1px solid #eadde3;border-radius:14px;padding:12px 16px}
+.ncbud .revision>summary{cursor:pointer;color:#741128;font-weight:700;font-size:17px}
+.ncbud .revision .full{grid-column:1/-1}
+.ncbud .rev-history div{border-top:1px solid #eadde3;padding:7px 0;font-size:14px}
+.ncbud .rdate{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.ncbud .rdate .dp-mode{min-width:46px;border:1px solid #e3cfd7;background:#fff;border-radius:8px;color:#641920}
 @media(max-width:700px){.ncbud .brow{padding-right:40px}}
 </style>
 
@@ -91,7 +100,22 @@
                     <button type="button" class="add" id="addProgram"></button>
 
                     <div class="totals" id="totals"></div>
-                    <div class="form-errors" id="formErrors" role="alert">@if ($errors->any())@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach @endif</div>
+                    <details class="link-fold" id="linkFold">
+                        <summary id="linkSummary"></summary>
+                        @if (count($minutes))
+                        <div style="margin-top:10px"><label for="refMinute" id="lRefMinute"></label>
+                            <div class="link-row"><select id="refMinute" name="ref_minute_id"><option value=""></option>@foreach ($minutes as $m)<option value="{{ $m['id'] }}" data-print="{{ $m['print'] }}">{{ $m['label'] }}</option>@endforeach</select>
+                            <button type="button" data-link-view="refMinute" class="link-view"></button></div></div>
+                        @endif
+                        @if (count($agreements))
+                        <div style="margin-top:10px"><label for="refAgreement" id="lRefAgreement"></label>
+                            <div class="link-row"><select id="refAgreement" name="ref_agreement_id"><option value=""></option>@foreach ($agreements as $a)<option value="{{ $a['id'] }}" data-print="{{ $a['print'] }}">{{ $a['label'] }}</option>@endforeach</select>
+                            <button type="button" data-link-view="refAgreement" class="link-view"></button></div></div>
+                        @endif
+                        <div style="margin-top:10px"><label for="refNote" id="lRefNote"></label><textarea id="refNote" name="ref_note" rows="2" maxlength="500"></textarea></div>
+                        <p class="field-hint" id="linkHint"></p>
+                    </details>
+                    <div class="form-errors" id="formErrors" role="alert">@if ($errors->any() && ! old('_budget'))@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach @endif</div>
                     <div class="three">
                         <button type="submit" class="primary" id="save"></button>
                         <button type="submit" id="draftSave"></button>
@@ -109,7 +133,7 @@
                             <select id="linkedDecision" name="minute_id"><option value=""></option>@foreach ($minutes as $m)<option value="{{ $m['id'] }}" data-number="{{ $m['number'] }}" data-date="{{ $m['date'] }}">{{ $m['label'] }}</option>@endforeach</select>
                         </div>
                         <div><label for="decision" id="lDecision"></label><input id="decision" name="decision_no" maxlength="100" required></div>
-                        <div><label for="decisionDate" id="lDecisionDate"></label><input id="decisionDate" name="decision_date" type="date" required></div>
+                        <div><label id="lDecisionDate"></label><div class="rdate" data-date="decision"><input type="date" class="dp-ad" id="decisionDate" required aria-label="Decision date"><input type="text" class="dp-bs" hidden autocomplete="off" placeholder="२०८३-०८-१७"><button type="button" class="dp-mode">AD</button><input type="hidden" name="decision_date" class="dp-value"></div></div>
                         <div><label for="signedFile" id="lSigned"></label><input id="signedFile" name="signed" type="file" accept=".pdf,image/*" required></div>
                     </div>
                     <p class="field-hint" id="approveNote"></p>
@@ -117,6 +141,31 @@
                 </section>
             </form>
         </section>
+
+        @if ($can['approve'])
+        {{-- स्वीकृत बजेट संशोधन / रकमान्तर: by a signed meeting decision only; it changes the plan of the budget, not the cash. --}}
+        <details class="revision" id="revision">
+            <summary id="revTitle"></summary>
+            <p class="field-hint" id="revHint"></p>
+            <form id="revForm" method="POST">
+                @csrf
+                <div class="fields">
+                    <div><label for="revBudget" id="lRevBudget"></label><select id="revBudget" name="_budget" required data-no-search></select></div>
+                    <div><label for="revKind" id="lRevKind"></label><select id="revKind" name="kind" required data-no-search></select></div>
+                    <div><label for="revSource" id="lRevSource"></label><select id="revSource" name="source_program" data-no-search></select></div>
+                    <div><label for="revTarget" id="lRevTarget"></label><select id="revTarget" name="target_program" required data-no-search></select></div>
+                    <div><label for="revAmount" id="lRevAmount"></label><input id="revAmount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></div>
+                    <div><label id="lRevDate"></label><div class="rdate" data-date="revision"><input type="date" class="dp-ad" required aria-label="Revision date"><input type="text" class="dp-bs" hidden autocomplete="off" placeholder="२०८३-०८-१७"><button type="button" class="dp-mode">AD</button><input type="hidden" name="date" class="dp-value"></div></div>
+                    <div><label for="revDecision" id="lRevDecision"></label><select id="revDecision" name="minute_id" required><option value=""></option>@foreach ($decisions as $d)<option value="{{ $d['id'] }}" data-date="{{ $d['date'] }}">{{ $d['label'] }}</option>@endforeach</select></div>
+                    <div><label for="revFunding" id="lRevFunding"></label><input id="revFunding" name="funding_source" maxlength="255"></div>
+                    <div class="full"><label for="revReason" id="lRevReason"></label><textarea id="revReason" name="reason" rows="2" maxlength="2000" required></textarea></div>
+                </div>
+                <div class="form-errors" id="revErrors" role="alert">@if (old('_budget') && $errors->any())@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach @endif</div>
+                <div class="cart-actions" style="grid-template-columns:1fr;padding:12px 0 0"><button type="submit" class="primary" id="revSave"></button></div>
+            </form>
+            <div class="rev-history" id="revHistory"></div>
+        </details>
+        @endif
 
         <details class="draft-list" id="draftList">
             <summary><span id="draftTitle"></span><span id="draftCount"></span></summary>
@@ -152,7 +201,9 @@
 'use strict';
 const DATA = {
     records: @json($records),
+    kinds: @json($kinds),
     can: @json($can),
+    revise: @json(request()->boolean('revise')),
     old: @json($oldInput ?: null),
     open: @json($open),
     openNew: @json(request()->boolean('new')),
@@ -172,6 +223,25 @@ const statusLabel = s => STATUS[s] ? t(STATUS[s][0], STATUS[s][1]) : s;
 document.body.classList.add('ncpos-page');
 if (window.matchMedia('(min-width: 992px)').matches) document.getElementById('sidebar')?.classList.add('collapsed');
 function bsOf(ad) { try { return ad && window.NepaliFunctions ? NepaliFunctions.AD2BS(ad, 'YYYY-MM-DD', 'YYYY-MM-DD') : ''; } catch (e) { return ''; } }
+function adOf(bs) { try { const v = NepaliFunctions.ConvertToNumber(String(bs)).trim(), m = v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/); if (!m) return ''; const b = m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2), ad = NepaliFunctions.BS2AD(b, 'YYYY-MM-DD', 'YYYY-MM-DD'); return ad && NepaliFunctions.AD2BS(ad, 'YYYY-MM-DD', 'YYYY-MM-DD') === b ? ad : ''; } catch (e) { return ''; } }
+/* Dates: AD or BS, always posted as AD (the pattern of the office-records page). */
+const dates = {};
+document.querySelectorAll('#ncbud .rdate[data-date]').forEach(box => {
+    const ad = box.querySelector('.dp-ad'), bs = box.querySelector('.dp-bs'), mode = box.querySelector('.dp-mode'), value = box.querySelector('.dp-value');
+    let m = 'AD';
+    const api = {
+        set(v) { value.value = v || ''; ad.value = v || ''; bs.value = v ? bsOf(v) : ''; },
+        get() { return value.value; },
+        mode(x) { m = x; ad.hidden = x !== 'AD'; bs.hidden = x !== 'BS'; mode.textContent = x; },
+    };
+    ad.oninput = ad.onchange = () => { value.value = ad.value; bs.value = bsOf(ad.value); };
+    const fromBs = () => { const v = adOf(bs.value); if (v || !bs.value.trim()) { value.value = v; ad.value = v; } };
+    bs.onchange = bs.onblur = fromBs;
+    if (window.jQuery && jQuery.fn.NepaliDatePicker) { try { bs.NepaliDatePicker({dateFormat: 'YYYY-MM-DD', language: 'nepali', onSelect: () => setTimeout(fromBs)}); } catch (e) {} }
+    mode.onclick = () => api.mode(m === 'AD' && window.NepaliFunctions ? 'BS' : 'AD');
+    api.mode('AD');
+    dates[box.dataset.date] = api;
+});
 
 /* The form's three lists, kept here and drawn as rows with their input names. */
 const blank = () => ({incomes: [{name: 'वन पैदावार बिक्री', amount: 0}], sectors: [{name: 'वन संरक्षण', amount: 0}], programs: []});
@@ -242,7 +312,15 @@ $('addIncome').onclick = () => { form.incomes.push({name: '', amount: 0}); drawR
 $('addSector').onclick = () => { form.sectors.push({name: '', amount: 0}); drawRows(); };
 $('addProgram').onclick = () => {
     if (!form.sectors.length) { $('formErrors').textContent = t('पहिले क्षेत्र थप्नुहोस्।', 'Add a sector first.'); return; }
-    form.programs.push({name: '', amount: 0, sector: form.sectors.length - 1}); drawRows();
+    // With more than one sector, ask which (as the reference does).
+    let sector = 0;
+    if (form.sectors.length > 1) {
+        const chosen = prompt(t('कार्यक्रम कुन क्षेत्रमा थप्ने?', 'Which sector is the program for?') + '\n' + form.sectors.map((s, i) => (i + 1) + '. ' + (s.name || t('क्षेत्र ', 'Sector ') + (i + 1))).join('\n'), '1');
+        if (chosen === null) return;
+        sector = Number(window.NepaliFunctions ? NepaliFunctions.ConvertToNumber(String(chosen)) : chosen) - 1;
+        if (!Number.isInteger(sector) || sector < 0 || sector >= form.sectors.length) { $('formErrors').textContent = t('सही क्षेत्र नम्बर छान्नुहोस्।', 'Choose a valid sector number.'); return; }
+    }
+    form.programs.push({name: '', amount: 0, sector}); drawRows();
     $('programRows').lastElementChild?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
 };
 
@@ -256,6 +334,10 @@ function load(r) {
     $('budgetTitle').value = r ? r.title : 'वार्षिक बजेट';
     $('opening').value = r ? r.opening : 0;
     $('description').value = r ? (r.description || '') : '';
+    for (const [id, k] of [['refMinute', 'ref_minute_id'], ['refAgreement', 'ref_agreement_id'], ['refNote', 'ref_note']]) if ($(id)) { $(id).value = r ? (r[k] ?? '') : ''; $(id).disabled = locked(); }
+    if (window.jQuery) jQuery('#refMinute, #refAgreement').trigger('change.select2');
+    $('linkFold').open = !!(r && (r.ref_minute_id || r.ref_agreement_id || r.ref_note));
+    if (dates.decision) dates.decision.set('');
     $('editBanner').hidden = !r;
     for (const id of ['year', 'budgetTitle', 'opening', 'description', 'addIncome', 'addSector', 'addProgram', 'save', 'draftSave']) $(id).disabled = locked() || (r ? !DATA.can.edit : !DATA.can.create);
     $('approveForm').hidden = !(r && r.status !== 'approved' && DATA.can.approve);
@@ -267,12 +349,65 @@ $('cancelEdit').onclick = () => { load(null); openForm(false); };
 $('save').onclick = () => { $('draftFlag').value = '0'; };
 $('draftSave').onclick = () => { $('draftFlag').value = '1'; };
 $('printDraft').onclick = () => { if (!current) { $('formErrors').textContent = t('पहिले बजेट सेभ गर्नुहोस्।', 'Save the budget first.'); return; } window.open(current.print, '_blank'); };
-$('linkedDecision').onchange = () => { const o = $('linkedDecision').selectedOptions[0]; if (o && o.value) { $('decision').value = o.dataset.number || $('decision').value; $('decisionDate').value = o.dataset.date || ''; } };
+$('linkedDecision').onchange = () => { const o = $('linkedDecision').selectedOptions[0]; if (o && o.value) { $('decision').value = o.dataset.number || $('decision').value; dates.decision.set(o.dataset.date || ''); } };
+document.querySelectorAll('[data-link-view]').forEach(b => b.onclick = () => { const o = $(b.dataset.linkView).selectedOptions[0]; if (o && o.dataset.print) window.open(o.dataset.print, '_blank'); });
 $('approveForm').onsubmit = e => {
     const f = $('signedFile').files[0];
     if (f && f.size > 3 * 1024 * 1024) { e.preventDefault(); alert(t('फाइल ३ MB भन्दा सानो राख्नुहोस्।', 'Keep the file under 3 MB.')); return; }
+    if (!dates.decision.get()) { e.preventDefault(); alert(t('बैठक निर्णय मिति राख्नुहोस्।', 'Enter the meeting decision date.')); return; }
     if (!confirm(t('हस्ताक्षरित कागजात र बजेटको विवरण मिलेको पुष्टि गर्नुहुन्छ?', 'Do you confirm the signed document matches the budget?'))) e.preventDefault();
 };
+
+/* स्वीकृत बजेट संशोधन / रकमान्तर */
+const approvedBudgets = () => DATA.records.filter(r => r.status === 'approved');
+const KIND = k => DATA.kinds[k] ? t(DATA.kinds[k][0], DATA.kinds[k][1]) : k;
+function revPrograms() {
+    if (!$('revForm')) return;
+    const b = DATA.records.find(r => String(r.id) === $('revBudget').value);
+    for (const id of ['revSource', 'revTarget']) {
+        const v = $(id).value;
+        $(id).replaceChildren(new Option(t('— छान्नुहोस् —', '— Select —'), ''), ...(b ? b.programs.map((p, i) => new Option(p.name + ' · ' + cash(p.amount), i)) : []));
+        $(id).value = v;
+    }
+    $('revForm').action = b ? b.revise : '';
+    const name = i => b && b.programs[i] ? b.programs[i].name : '#' + i;
+    $('revHistory').innerHTML = b && b.revisions.length ? '<h3 style="color:#741128;font-size:16px;margin:12px 0 4px">' + t('संशोधन इतिहास', 'Revision history') + '</h3>' + [...b.revisions].reverse().map(r => '<div><strong>' + esc(r.no) + '</strong> · ' + esc(r.bs || r.date) + ' · ' + esc(KIND(r.kind)) + ' · ' + cash(r.amount)
+        + '<br><small>' + esc((r.source !== null ? name(r.source) + ' → ' : '') + name(r.target)) + (r.decision ? ' · ' + t('निर्णय: ', 'Decision: ') + esc(r.decision) : '') + (r.funding ? ' · ' + t('थप स्रोत: ', 'Extra source: ') + esc(r.funding) : '') + (r.by ? ' · ' + esc(r.by) : '') + '</small><br>' + esc(r.reason) + '</div>').join('') : '';
+}
+function revKind() { if (!$('revForm')) return; const tr = $('revKind').value === 'transfer'; $('revSource').disabled = !tr; $('revSource').required = tr; if (!tr) $('revSource').value = ''; }
+function paintRevision() {
+    if (!$('revForm')) return;
+    const keep = $('revBudget').value, A = approvedBudgets();
+    $('revision').hidden = !A.length;
+    $('revBudget').replaceChildren(new Option(t('— छान्नुहोस् —', '— Select —'), ''), ...A.map(b => new Option((b.year || '—') + ' · ' + b.title, b.id)));
+    $('revBudget').value = keep || (A.length === 1 ? A[0].id : '');
+    const k = $('revKind').value;
+    $('revKind').replaceChildren(...Object.keys(DATA.kinds).map(x => new Option(KIND(x), x)));
+    $('revKind').value = k || 'transfer';
+    $('revTitle').textContent = t('स्वीकृत बजेट संशोधन / रकमान्तर', 'Approved budget revision / transfer');
+    $('revHint').textContent = t('हस्ताक्षरयुक्त बैठक निर्णयअनुसार मात्र। यसले बजेटको योजना बदल्छ; नगद कारोबार चढाउँदैन।', 'Only by a signed meeting decision. It changes the budget plan; it posts no cash entry.');
+    $('lRevBudget').textContent = t('स्वीकृत वार्षिक बजेट *', 'Approved annual budget *'); $('lRevKind').textContent = t('संशोधन प्रकार *', 'Revision type *');
+    $('lRevSource').textContent = t('रकमान्तर गर्ने स्रोत कार्यक्रम', 'Source program (transfer)'); $('lRevTarget').textContent = t('संशोधन गर्ने कार्यक्रम *', 'Program to revise *');
+    $('lRevAmount').textContent = t('संशोधन रकम *', 'Revision amount *'); $('lRevDate').textContent = t('संशोधन मिति *', 'Revision date *');
+    $('lRevDecision').textContent = t('हस्ताक्षरयुक्त बैठक निर्णय *', 'Signed meeting decision *'); $('revDecision').options[0].textContent = t('— छान्नुहोस् —', '— Select —');
+    $('lRevFunding').textContent = t('थप अनुमानित स्रोत — आवश्यक भए', 'Additional estimated funding source — if needed'); $('lRevReason').textContent = t('संशोधनको कारण *', 'Reason for the revision *');
+    $('revSave').textContent = t('संशोधन सुरक्षित गर्नुहोस्', 'Save revision');
+    revPrograms(); revKind();
+}
+if ($('revForm')) {
+    dates.revision.set(today());
+    $('revBudget').onchange = revPrograms;
+    $('revKind').onchange = revKind;
+    $('revForm').onsubmit = e => {
+        const err = m => { e.preventDefault(); $('revErrors').textContent = m; };
+        if (!$('revBudget').value) return err(t('स्वीकृत बजेट छान्नुहोस्।', 'Choose the approved budget.'));
+        if (!dates.revision.get()) return err(t('संशोधनको मिति मिलाउनुहोस्।', 'Check the revision date.'));
+        const d = $('revDecision').selectedOptions[0];
+        if (d && d.dataset.date && dates.revision.get() < d.dataset.date) return err(t('संशोधनको मिति बैठक निर्णयभन्दा अघि हुन मिल्दैन।', 'The revision date cannot be before the meeting decision.'));
+        if ($('revKind').value === 'transfer' && $('revSource').value === $('revTarget').value) return err(t('स्रोत र लक्ष्य कार्यक्रम फरक हुनुपर्छ।', 'The source and target programs must differ.'));
+        if (!confirm(t('बैठक निर्णयअनुसार यो संशोधन सुरक्षित गर्ने?', 'Save this revision as the meeting decided?'))) e.preventDefault();
+    };
+}
 
 function paintForm() {
     $('lYear').textContent = t('आर्थिक वर्ष *', 'Fiscal year *'); $('lTitle').textContent = t('बजेटको शीर्षक', 'Budget title');
@@ -292,7 +427,14 @@ function paintForm() {
     $('approveHint').textContent = t('बैठकबाट पारित र सहीछाप भएको अन्तिम प्रति मात्र अपलोड गर्नुहोस्।', 'Upload only the final copy passed by the meeting, signed and stamped.');
     $('lLinked').textContent = t('अभिलेखमा भएको स्वीकृत बैठक निर्णय — भए मात्र', 'Meeting decision in the minute book — optional');
     $('linkedDecision').options[0].textContent = t('— छान्नुहोस् —', '— Select —');
-    $('lDecision').textContent = t('बैठक निर्णय नम्बर *', 'Meeting decision number *'); $('lDecisionDate').textContent = t('बैठक निर्णय मिति (AD) *', 'Meeting decision date (AD) *');
+    $('lDecision').textContent = t('बैठक निर्णय नम्बर *', 'Meeting decision number *'); $('lDecisionDate').textContent = t('बैठक निर्णय मिति *', 'Meeting decision date *');
+    $('linkSummary').textContent = t('आवश्यक भए निर्णय वा सम्झौता जोड्नुहोस्।', 'Link a decision or agreement if needed.');
+    if ($('lRefMinute')) { $('lRefMinute').textContent = t('बैठक / निर्णय खोज्नुहोस्', 'Find a meeting / decision'); $('refMinute').options[0].textContent = t('— नजोड्ने / खाली छोड्ने —', '— Do not link / leave empty —'); }
+    if ($('lRefAgreement')) { $('lRefAgreement').textContent = t('सम्झौता खोज्नुहोस्', 'Find an agreement'); $('refAgreement').options[0].textContent = t('— नजोड्ने / खाली छोड्ने —', '— Do not link / leave empty —'); }
+    document.querySelectorAll('#ncbud .link-view').forEach(b => b.textContent = t('हेर्नुहोस्', 'View'));
+    $('lRefNote').textContent = t('यस सन्दर्भको विवरण — भएमा', 'Note on this reference — if any');
+    $('refNote').placeholder = t('जस्तै: सम्झौता नं. १२ को बुँदा ३ अनुसार।', 'E.g. Under clause 3 of agreement no. 12.');
+    $('linkHint').textContent = t('निर्णय वा सम्झौता नछानी विवरण मात्रै लेख्न वा सबै खाली छोड्न पनि मिल्छ।', 'You may write only the note, or leave all of this empty.');
     $('lSigned').textContent = t('सहीछाप भएको बजेट PDF वा फोटो *', 'Signed budget — PDF or photo *');
     $('approveNote').textContent = t('अपलोड गरेको कागजात र सफ्टवेयरको रकम मिलेको हुनुपर्छ। स्वीकृत भएपछि बजेट परिवर्तन गर्न मिल्दैन।', 'The uploaded copy must match the figures here. Once approved the budget cannot be changed.');
     $('approve').textContent = t('स्वीकृत बजेट सुरक्षित गर्नुहोस्', 'Save the approved budget');
@@ -320,6 +462,7 @@ function card(r) {
     return '<article class="archive-card"><header><strong>' + esc((r.year || '—') + ' · ' + r.title) + '</strong><small>' + esc(r.updated_bs) + '</small></header>'
         + '<div class="archive-metrics"><div><small>' + t('अनुमानित आम्दानी', 'Estimated income') + '</small><strong>' + cash(r.available) + '</strong></div><div><small>' + t('क्षेत्रगत बाँडफाँट', 'Allocated') + '</small><strong>' + cash(r.allocated) + '</strong></div><div><small>' + t('कार्यक्रम', 'Programs') + '</small><strong>' + r.programs.length + '</strong></div></div>'
         + (r.decision_no ? '<small>' + t('निर्णय नं. ', 'Decision no. ') + esc(r.decision_no) + ' · ' + esc(r.decision_bs || '') + '</small>' : '')
+        + (r.revisions.length ? '<br><small>' + t('संशोधन: ', 'Revisions: ') + r.revisions.length + ' · ' + t('पछिल्लो ', 'latest ') + esc(r.revisions[r.revisions.length - 1].bs) + '</small>' : '')
         + (r.status === 'approved' && r.programs.length ? '<div class="field-hint" style="margin-top:6px">' + r.programs.map((p, i) => { const a = r.actuals[i] || {income: 0, spent: 0}; return '<div>' + esc(p.name) + ': ' + t('बजेट ', 'Budget ') + cash(p.amount) + ' · ' + t('खर्च ', 'Spent ') + cash(a.spent) + ' · ' + t('खर्चपछि बाँकी बजेट ', 'Budget left after spending ') + cash(Number(p.amount || 0) - a.spent) + (a.income ? ' · ' + t('आम्दानी ', 'Income ') + cash(a.income) : '') + '</div>'; }).join('') + '</div>' : '')
         + '<footer><span class="badge-pos ' + (r.status === 'approved' ? 'paid' : r.status === 'incomplete' ? 'overdue' : '') + '">' + esc(statusLabel(r.status)) + '</span><div>'
         + '<button type="button" data-view="' + r.id + '">' + t('हेर्नुहोस्', 'View') + '</button> '
@@ -367,7 +510,7 @@ $('previewAll').onclick = () => {
 $('previewClose').onclick = () => $('previewDialog').close();
 $('previewPrint').onclick = () => { const w = window.open('', '_blank'); if (!w) return; w.document.write('<!doctype html><meta charset="utf-8"><title>Budgets</title><style>body{font-family:Arial,sans-serif;padding:30px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:8px;text-align:left}</style>' + $('previewBody').innerHTML); w.document.close(); setTimeout(() => w.print(), 300); };
 
-function render() { document.documentElement.lang = lang; paintTop(); paintForm(); drawRows(); paintRecords(); }
+function render() { document.documentElement.lang = lang; paintTop(); paintForm(); drawRows(); paintRecords(); paintRevision(); }
 $('language').onchange = () => { lang = $('language').value; render(); fetch(DATA.localeUrl + '/' + lang, {credentials: 'same-origin', redirect: 'manual'}); };
 
 load(DATA.records.find(r => r.id === DATA.open) || null);
@@ -378,10 +521,19 @@ if (DATA.old && DATA.old.title !== undefined) {
     if (!r || r.status !== 'approved') {
         form = {incomes: DATA.old.incomes ? Object.values(DATA.old.incomes) : [], sectors: DATA.old.sectors ? Object.values(DATA.old.sectors) : [], programs: DATA.old.programs ? Object.values(DATA.old.programs).map(p => ({...p, sector: +p.sector || 0})) : []};
         $('year').value = DATA.old.fiscal_year || ''; $('budgetTitle').value = DATA.old.title || ''; $('opening').value = DATA.old.opening || 0; $('description').value = DATA.old.description || '';
+        for (const [id, k] of [['refMinute', 'ref_minute_id'], ['refAgreement', 'ref_agreement_id'], ['refNote', 'ref_note']]) if ($(id)) $(id).value = DATA.old[k] || '';
     }
     openForm(true);
 } else if (DATA.open || DATA.openNew) openForm(true);
 render();
+if ($('revForm') && DATA.old && DATA.old.reason !== undefined && DATA.old._budget) {
+    // Back from a revision with an error: the revision as it was sent.
+    $('revBudget').value = DATA.old._budget; $('revKind').value = DATA.old.kind || 'transfer'; revPrograms(); revKind();
+    $('revSource').value = DATA.old.source_program ?? ''; $('revTarget').value = DATA.old.target_program ?? '';
+    for (const [id, k] of [['revAmount', 'amount'], ['revDecision', 'minute_id'], ['revFunding', 'funding_source'], ['revReason', 'reason']]) $(id).value = DATA.old[k] ?? '';
+    dates.revision.set(DATA.old.date || today());
+    $('revision').open = true; $('revision').scrollIntoView({block: 'start'});
+} else if ($('revForm') && DATA.revise) { $('revBudget').value = DATA.open || $('revBudget').value; revPrograms(); $('revision').open = true; }
 })();
 </script>
 @endpush

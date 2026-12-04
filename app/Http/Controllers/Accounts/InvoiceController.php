@@ -194,12 +194,19 @@ class InvoiceController extends Controller
     }
 
     /** The print copy: the same invoice, without the admin around it. */
-    public function print(Invoice $invoice)
+    public function print(Request $request, Invoice $invoice)
     {
         $this->allow('view');
 
-        $invoice->load(['party', 'lines', 'payments']);
+        $invoice->load(['party', 'lines.item', 'payments.moneyAccount', 'creator']);
         $settings = InvoiceSetting::current();
+
+        // Income and expenses print as the reference's receipt, with the signatures picked on the page.
+        if (BillController::isBill($invoice) && in_array(BillController::sideOf($invoice), ['income', 'expenses'], true)) {
+            $signs = array_values(array_intersect(explode(',', (string) $request->query('sign', 'prepared,checked,paid,received')), ['prepared', 'checked', 'paid', 'received']));
+
+            return view('accounts.bills.receipt', compact('invoice', 'settings', 'signs'));
+        }
 
         return view('accounts.invoices.print', compact('invoice', 'settings'));
     }
@@ -216,6 +223,11 @@ class InvoiceController extends Controller
         $existing = $request->filled('invoice_id') ? Invoice::find($request->input('invoice_id')) : null;
 
         $data = $request->only(['party_id', 'date', 'due_date', 'discount', 'tax_percent', 'note']);
+        // Several taxes (Sales / Purchases) come as their amount.
+        if (is_numeric($request->input('tax_amount'))) {
+            $data['tax_amount'] = (float) $request->input('tax_amount');
+        }
+        $side = array_key_exists((string) $request->input('side'), BillController::SIDES) ? $request->input('side') : null;
         $data['date'] = $data['date'] ?? today()->toDateString();
         $data['lines'] = collect($request->input('lines', []))
             ->filter(fn ($line) => ! empty($line['account_item_id']) || trim($line['description'] ?? '') !== '')
@@ -224,7 +236,8 @@ class InvoiceController extends Controller
         [$attributes, $lines] = $this->compute($data);
 
         $invoice = new Invoice(['type' => $type] + $attributes);
-        $invoice->number = $existing?->number ?? Invoice::nextNumber($type)[1];
+        $invoice->kind = $side ? BillController::SIDES[$side][1] : null;
+        $invoice->number = $existing?->number ?? Invoice::nextNumber($type, $side)[1];
         $invoice->paid = $existing?->paid ?? min((float) $request->input('paid_now', 0), $attributes['total']);
         $invoice->setRelation('party', Party::find($data['party_id'] ?? null));
         $invoice->setRelation('lines', $lines->map(fn ($line) => new \App\Models\InvoiceLine($line)));
@@ -433,7 +446,8 @@ class InvoiceController extends Controller
         $subtotal = round($lines->sum('amount'), 2);
         $discount = min(round((float) ($data['discount'] ?? 0), 2), $subtotal);
         $taxPercent = (float) ($data['tax_percent'] ?? 0);
-        $taxAmount = round(($subtotal - $discount) * $taxPercent / 100, 2);
+        // Several taxes, or a compound one (Sales / Purchases), come as their exact amount.
+        $taxAmount = isset($data['tax_amount']) ? round((float) $data['tax_amount'], 2) : round(($subtotal - $discount) * $taxPercent / 100, 2);
 
         return [[
             'party_id' => ($data['party_id'] ?? null) ?: null,
@@ -485,7 +499,8 @@ class InvoiceController extends Controller
             'remove_attachments' => 'nullable|array',
             'remove_attachments.*' => 'integer',
             'new_attachments' => 'nullable|array|max:20',
-            'new_attachments.*.file' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:5120',
+            // Pictures, or a PDF (the reference's "प्रमाण छान्नुहोस्"), 5 MB each.
+            'new_attachments.*.file' => 'nullable|file|mimes:jpeg,png,jpg,gif,webp,pdf|max:5120',
             'new_attachments.*.name' => 'nullable|string|max:255',
         ], [
             'lines.required' => __('Add at least one line.'),

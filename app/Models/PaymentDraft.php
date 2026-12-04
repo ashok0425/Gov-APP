@@ -10,7 +10,7 @@ class PaymentDraft extends Model
 {
     use BelongsToOffice;
 
-    protected $fillable = ['type', 'invoice_id', 'party_id', 'date', 'amount', 'method', 'money_account_id', 'reference', 'note', 'attachment', 'attachment_name', 'created_by'];
+    protected $fillable = ['type', 'invoice_id', 'party_id', 'date', 'amount', 'method', 'money_account_id', 'reference', 'note', 'attachment', 'attachment_name', 'minute_id', 'agreement_id', 'reference_note', 'created_by'];
 
     protected $casts = ['date' => 'date', 'amount' => 'float'];
 

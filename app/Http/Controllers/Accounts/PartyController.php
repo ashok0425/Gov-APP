@@ -61,8 +61,11 @@ class PartyController extends Controller
         $role = $type === 'supplier' && array_key_exists((string) $request->query('role'), Party::ROLES) ? $request->query('role') : null;
         $parties = Party::ofType($type)->withBalance()->when($role, fn ($q) => $q->where('role', $role))->orderByDesc('id')->get();
         $used =$this->usedIds($parties->modelKeys());
-        $corrections = PartyCorrection::with(['party:id,name,code,type', 'requester:id,name', 'decider:id,name'])
+        $allCorrections = PartyCorrection::with(['party:id,name,code,type', 'requester:id,name', 'decider:id,name'])
             ->whereIn('party_id', Party::withTrashed()->ofType($type)->pluck('id'))->latest('id')->get();
+        // An approver's own change saved straight away is history, not a request.
+        $corrections = $allCorrections->reject(fn ($c) => $c->direct)->values();
+        $why = $allCorrections->filter(fn ($c) => $c->audit_log_id)->keyBy('audit_log_id');
         $history = AuditLog::with('user:id,name')->where('subject_type', 'Party')->where('action', 'updated')
             ->whereIn('subject_id', $parties->modelKeys())->latest('id')->limit(300)->get();
 
@@ -73,7 +76,7 @@ class PartyController extends Controller
                 'pan' => $p->tax_number, 'note' => $p->note, 'active' => (bool) $p->status, 'credit' => $p->credit_limit,
                 'opening' => abs((float) $p->opening_balance), 'direction' => $p->opening_balance < 0 ? 'advance' : 'due',
                 'openingDate' => $p->opening_date?->toDateString(), 'openingDue' => $p->opening_due_date?->toDateString(),
-                'balance' => $p->balance, 'used' => in_array($p->id, $used, true), 'created' => $p->created_at?->toDateString(), 'bs' => $p->created_at ? bs_date($p->created_at) : '',
+                'balance' => $p->balance, 'returnCredit' => max(0, round((float) $p->returned - (float) $p->refunded_later, 2)), 'used' => in_array($p->id, $used, true), 'created' => $p->created_at?->toDateString(), 'bs' => $p->created_at ? bs_date($p->created_at) : '',
                 'pending' => $corrections->contains(fn ($c) => $c->party_id === $p->id && $c->status === 'pending'),
                 'show' => route('accounts.parties.show', $p), 'update' => route('accounts.parties.update', $p), 'destroy' => route('accounts.parties.destroy', $p),
             ])->values(),
@@ -83,9 +86,13 @@ class PartyController extends Controller
                 'by' => $c->requester?->name, 'decidedBy' => $c->decider?->name, 'note' => $c->review_note, 'at' => $c->created_at?->toDateString(),
                 'approve' => route('accounts.parties.corrections.approve', $c), 'reject' => route('accounts.parties.corrections.reject', $c),
             ])->values(),
+            // Each change with why it was made, who asked for it and who approved it.
             'history' => $history->map(fn ($h) => [
-                'party' => $parties->firstWhere('id', $h->subject_id)?->name, 'code' => $parties->firstWhere('id', $h->subject_id)?->code,
-                'at' => $h->created_at?->toDateTimeString(), 'by' => $h->user?->name, 'changes' => $h->changes,
+                'partyId' => $h->subject_id, 'party' => $parties->firstWhere('id', $h->subject_id)?->name, 'code' => $parties->firstWhere('id', $h->subject_id)?->code,
+                'at' => $h->created_at?->toDateTimeString(), 'changes' => $h->changes,
+                'reason' => $why->get($h->id)?->reason,
+                'by' => $why->get($h->id)?->requester?->name ?? $h->user?->name,
+                'approvedBy' => ($c = $why->get($h->id)) && ! $c->direct ? $c->decider?->name : null,
             ])->values(),
             'can' => [
                 'create' => $user->can("{$group}:create"), 'edit' => $user->can("{$group}:edit"),
@@ -210,12 +217,15 @@ class PartyController extends Controller
         // A party's side never changes; its invoices are already filed by it.
         $data = collect($this->validated($request, $party))->except('type')->all();
 
+        $inUse = $party->inUse();
+        $original = $this->snapshot($party);
+        $proposed = collect($data)->only(array_keys($original))->map(fn ($v) => is_bool($v) ? (int) $v : $v)->all() + $original;
+        $changed = $proposed != $original;
+        $reason = trim((string) $request->input('request_reason')) ?: trim((string) $request->input('correction_reason'));
+
         // Already on bills: the change waits for approval, unless the one asking may approve.
-        if ($party->inUse() && ! Auth::user()->can($this->moduleFor($party->type).':approve')) {
-            $original = $this->snapshot($party);
-            $proposed = collect($data)->only(array_keys($original))->map(fn ($v) => is_bool($v) ? (int) $v : $v)->all() + $original;
-            if ($proposed != $original) {
-                $reason = trim((string) $request->input('request_reason'));
+        if ($inUse && ! Auth::user()->can($this->moduleFor($party->type).':approve')) {
+            if ($changed) {
                 if ($reason === '') {
                     throw ValidationException::withMessages(['request_reason' => __('Enter a correction-request reason.')]);
                 }
@@ -224,10 +234,25 @@ class PartyController extends Controller
                 }
                 PartyCorrection::create(['party_id' => $party->id, 'original' => $original, 'proposed' => $proposed, 'reason' => $reason, 'requested_by' => Auth::id()]);
 
-                return $this->toList($party->type, __('Correction request sent. The details change only after approval.'));
+                return $this->toList($party->type, __('Correction request sent. The details change only after approval.'), 'warning');
             }
         }
-        $party->update($data);
+
+        // The approver's own change to a record in use applies at once, but
+        // still with its reason, so the change history says why.
+        if ($inUse && $changed && $reason === '') {
+            throw ValidationException::withMessages(['request_reason' => __('Enter the reason for this change.')]);
+        }
+        DB::transaction(function () use ($party, $data, $inUse, $changed, $original, $proposed, $reason) {
+            $party->update($data);
+            if ($inUse && $changed) {
+                PartyCorrection::create([
+                    'party_id' => $party->id, 'original' => $original, 'proposed' => $proposed, 'reason' => mb_substr($reason, 0, 255),
+                    'status' => 'approved', 'direct' => true, 'requested_by' => Auth::id(), 'decided_by' => Auth::id(), 'decided_at' => now(),
+                    'audit_log_id' => $this->lastChange($party),
+                ]);
+            }
+        });
 
         if ($request->input('from') === 'list') {
             return $this->toList($party->type, __(':name saved', ['name' => $party->name]));
@@ -269,7 +294,7 @@ class PartyController extends Controller
         }
         DB::transaction(function () use ($party, $correction, $request) {
             $party->update($correction->proposed);
-            $correction->update(['status' => 'approved', 'review_note' => trim((string) $request->input('note')) ?: null, 'decided_by' => Auth::id(), 'decided_at' => now()]);
+            $correction->update(['audit_log_id' => $this->lastChange($party), 'status' => 'approved', 'review_note' => trim((string) $request->input('note')) ?: null, 'decided_by' => Auth::id(), 'decided_at' => now()]);
         });
 
         return $this->toList($party->type, __('Correction approved and applied.'));
@@ -281,7 +306,7 @@ class PartyController extends Controller
         abort_unless($correction->status === 'pending', 404);
         $correction->update(['status' => 'rejected', 'review_note' => trim((string) $request->input('note')) ?: null, 'decided_by' => Auth::id(), 'decided_at' => now()]);
 
-        return $this->toList($correction->party->type, __('Request rejected. The details are unchanged.'));
+        return $this->toList($correction->party->type, __('Request rejected. The details are unchanged.'), 'error');
     }
 
     // ------------------------------------------------------------------
@@ -322,9 +347,17 @@ class PartyController extends Controller
             ->unique()->map(fn ($id) => (int) $id)->values()->all();
     }
 
-    protected function toList($type, $message)
+    protected function toList($type, $message, $kind = 'success')
     {
-        return redirect()->route('accounts.parties.index', ['type' => $type])->with(['alert-type' => 'success', 'message' => $message]);
+        return redirect()->route('accounts.parties.index', ['type' => $type])->with(['alert-type' => $kind, 'message' => $message]);
+    }
+
+    /** The audit line the party's last save wrote, if it changed anything. */
+    protected function lastChange(Party $party)
+    {
+        return $party->wasChanged()
+            ? AuditLog::where('subject_type', 'Party')->where('subject_id', $party->id)->where('action', 'updated')->latest('id')->value('id')
+            : null;
     }
 
     /**

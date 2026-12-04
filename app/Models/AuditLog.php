@@ -33,6 +33,21 @@ class AuditLog extends Model
         'Voucher' => 'Voucher',
         'LedgerAccount' => 'Ledger account',
         'InvoiceSetting' => 'Organization setup',
+        'MoneyAccount' => 'Money account',
+        'BankReconciliation' => 'Bank reconciliation',
+        'TaxRate' => 'Tax rate',
+        'Unit' => 'Unit',
+        'StockAdjustment' => 'Stock adjustment',
+        'Member' => 'Member',
+        'Advance' => 'Advance / deposit',
+        'Asset' => 'Asset',
+        'Budget' => 'Budget',
+        'BudgetRevision' => 'Budget revision',
+        'OfficeRecord' => 'Office record',
+        'RegisterEntry' => 'Register entry',
+        'Payroll' => 'Payroll',
+        'ApprovalRequest' => 'Approval request',
+        'OfficeDraft' => 'Draft',
     ];
 
     protected $fillable = ['office_id', 'user_id', 'action', 'subject_type', 'subject_id', 'label', 'changes', 'created_at'];

@@ -22,7 +22,7 @@ class Member extends Model
     public const STATUSES = ['active' => ['सक्रिय', 'Active'], 'inactive' => ['निष्क्रिय', 'Inactive']];
 
     protected $fillable = [
-        'membership_no', 'name', 'joined_on', 'phone', 'address', 'valid_until', 'status', 'description', 'photo', 'extra', 'created_by',
+        'membership_no', 'name', 'joined_on', 'phone', 'address', 'valid_until', 'status', 'description', 'photo', 'extra', 'created_by', 'minute_id', 'agreement_id', 'ref_note',
     ];
 
     protected $casts = [

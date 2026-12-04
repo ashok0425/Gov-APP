@@ -60,6 +60,56 @@
 
             @include('offices.bill-settings', ['settings' => $settings])
 
+            {{-- Set here only: the office sees the photos on its POS counter but cannot change them. --}}
+            <fieldset class="border rounded p-3 mb-3" id="posBannerSettings">
+                <legend class="w-auto px-2 mb-0" style="font-size:0.95rem">{{ __('POS photo banner') }}</legend>
+                <small class="text-muted d-block mb-2">{{ __('Up to 3 photos shown as a slider above the POS counter. With none, the counter shows its maroon design.') }}</small>
+                @php $banners = array_values((array) ($office->pos_banners ?? [])); @endphp
+                <div class="row">
+                    @for ($slot = 0; $slot < \App\Http\Controllers\OfficeController::POS_BANNERS; $slot++)
+                        <div class="mb-3 col-md-4">
+                            <label class="form-label">{{ __('Photo :n', ['n' => $slot + 1]) }}</label>
+                            <div class="file-upload-wrapper" data-text="{{ __('Select your file!') }}">
+                                <input name="pos_banners[{{ $slot }}]" type="file" accept="image/*" class="file-upload-field">
+                            </div>
+                            @error('pos_banners.'.$slot)<small class="text-danger d-block">{{ $message }}</small>@enderror
+                            @if (! empty($banners[$slot]))
+                                <div class="mt-2">
+                                    <img src="{{ getImage($banners[$slot]) }}" alt="" style="height:48px;max-width:110px;object-fit:cover;border-radius:6px">
+                                    <label class="ml-2 mb-0 small"><input type="checkbox" name="remove_pos_banners[]" value="{{ $slot }}"> {{ __('Remove') }}</label>
+                                </div>
+                            @endif
+                        </div>
+                    @endfor
+                </div>
+            </fieldset>
+
+            {{-- Document writing's letterhead: set here only; the office prints with it but cannot change it. --}}
+            <fieldset class="border rounded p-3 mb-3" id="letterheadSettings">
+                <legend class="w-auto px-2 mb-0" style="font-size:0.95rem">लेटरहेड — कागजात लेखन / Letterhead — document writing</legend>
+                <small class="text-muted d-block mb-2">लोगो र संस्थाको विवरण माथिको व्यवसाय विवरणबाट आउँछ। तयार लेटरहेड राखे नाम / ठेगानाको सट्टा त्यही छापिन्छ। / The logo and details come from the business details above. A designed letterhead, when set, prints in place of the name and address.</small>
+                <div class="row">
+                    <div class="mb-3 col-md-6">
+                        <label class="form-label">तयार लेटरहेड — PNG/JPG/WebP, ८०० KB सम्म / Designed letterhead — PNG/JPG/WebP, up to 800 KB</label>
+                        <div class="file-upload-wrapper" data-text="{{ __('Select your file!') }}">
+                            <input name="letterhead_image" type="file" accept="image/png,image/jpeg,image/webp" class="file-upload-field">
+                        </div>
+                        @error('letterhead_image')<small class="text-danger d-block">{{ $message }}</small>@enderror
+                        @if ($office->letterhead_image)
+                            <div class="mt-2">
+                                <img src="{{ asset('storage/'.$office->letterhead_image) }}" alt="" style="height:48px;max-width:260px;object-fit:contain;border:1px solid #eee;border-radius:6px">
+                                <label class="ml-2 mb-0 small"><input type="checkbox" name="remove_letterhead_image" value="1"> {{ __('Remove') }}</label>
+                            </div>
+                        @endif
+                    </div>
+                    <div class="mb-3 col-md-6">
+                        <label class="form-label">फुटर / Footer</label>
+                        <input type="text" name="letterhead_footer" class="form-control" maxlength="500" value="{{ old('letterhead_footer', $office->letterhead_footer) }}">
+                        @error('letterhead_footer')<small class="text-danger d-block">{{ $message }}</small>@enderror
+                    </div>
+                </div>
+            </fieldset>
+
             @unless ($office->exists)
                 <fieldset class="border rounded p-3 mb-3">
                     <legend class="w-auto px-2 mb-0" style="font-size:0.95rem">{{ __('Subscription') }}</legend>

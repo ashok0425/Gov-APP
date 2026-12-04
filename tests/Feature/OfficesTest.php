@@ -225,9 +225,9 @@ class OfficesTest extends TestCase
         $this->get(route('accounts.settings.edit'))->assertForbidden();
 
         // The menu offers what they may open, and only that.
-        $this->get(route('accounts.labour.workers'))->assertOk()
-            ->assertDontSee('By the day')
-            ->assertDontSee('Daily attendance')
+        // (Staff, attendance and payroll are one page; daily wage is not offered.)
+        $this->get(route('accounts.labour.index'))->assertOk()
+            ->assertSee('dayWork: false', false)
             ->assertDontSee(route('accounts.invoices.index', ['type' => 'income']), false)
             ->assertDontSee(route('accounts.stock.index'), false);
 
@@ -242,7 +242,7 @@ class OfficesTest extends TestCase
         $decision = \App\Models\Minute::withoutGlobalScope('office')->firstOrFail();
         $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'pay_type' => 'daily', 'rate' => 800])->assertSessionHasErrors('minute_id');
         $this->post(route('accounts.labour.workers.store'), ['name' => 'Ram', 'pay_type' => 'daily', 'minute_id' => $decision->id, 'rate' => 800])->assertSessionHasNoErrors();
-        $this->get(route('accounts.labour.workers'))->assertOk()->assertSee('By the day')->assertSee('Decision 5');
+        $this->get(route('accounts.labour.index'))->assertOk()->assertSee('dayWork: true', false)->assertSee('"pay_type":"daily"', false)->assertSee('Hire weeders');
 
         // Income seen but not added: no new-income button, and posting is refused.
         $this->signIn($this->root)->put(route('offices.users.update', [$forest, $clerk]), [

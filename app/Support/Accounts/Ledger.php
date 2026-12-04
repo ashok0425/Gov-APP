@@ -44,13 +44,60 @@ class Ledger
     /** stock product id => average cost */
     protected ?array $costs = null;
 
+    /** Products not kept in stock (keep_stock off), as id => true: bought as expense, sold without a cost of goods. */
+    protected ?array $untracked = null;
+
     protected ?Collection $all = null;
+
+    /**
+     * The transaction the postings being made belong to ("invoice:12",
+     * "payment:4", "voucher:9"...): the reports' cash flow classifies money
+     * by transaction. Set by each source while it posts.
+     */
+    protected ?string $ref = null;
+
+    /** ref => cash-flow class a transaction has by its nature (an asset bought or sold: investing). */
+    protected array $hints = [];
 
     public function __construct()
     {
         LedgerAccount::ensureSystem();
+        \App\Models\MoneyAccount::ensureLedgers();
         $this->accounts = LedgerAccount::orderBy('code')->get()->keyBy('id');
         $this->ids = $this->accounts->whereNotNull('system')->mapWithKeys(fn ($a) => [$a->system => $a->id])->all();
+        $this->moneyLedgers = $this->accounts->whereNotNull('money_account_id')->mapWithKeys(fn ($a) => [$a->money_account_id => $a->id])->all();
+    }
+
+    /** money account id => its own ledger account id (cash & bank: each registered account keeps its balance). */
+    protected array $moneyLedgers = [];
+
+    /** Kinds of the money accounts, loaded once. */
+    protected ?array $moneyKinds = null;
+
+    /** Every ledger money sits in: cash, bank and QR, and each registered cash / bank account's own. */
+    public function moneyIds()
+    {
+        return array_values(array_unique(array_merge(
+            collect(LedgerAccount::MONEY)->map(fn ($k) => $this->id($k))->filter()->all(),
+            array_values($this->moneyLedgers)
+        )));
+    }
+
+    /**
+     * Where money paid by $method lands: the named cash / bank account's own
+     * ledger when it has one of the matching sort (cash with a cash account,
+     * the rest with a bank or wallet), else the general cash / bank / QR one.
+     */
+    public function moneyFor($method, $moneyAccountId = null)
+    {
+        $key = LedgerAccount::keyForMethod($method);
+        if (! $moneyAccountId || ! isset($this->moneyLedgers[$moneyAccountId])) {
+            return $key;
+        }
+        $this->moneyKinds ??= \App\Models\MoneyAccount::pluck('kind', 'id')->all();
+        $kind = $this->moneyKinds[$moneyAccountId] ?? null;
+
+        return ($key === 'cash') === ($kind === 'cash') ? (int) $this->moneyLedgers[$moneyAccountId] : $key;
     }
 
     public function id($key)
@@ -164,11 +211,12 @@ class Ledger
     public function balanceSheet(Carbon $asOf)
     {
         $rows = $this->balances(null, $asOf);
-        $side = fn ($type, $sign) => $rows->filter(fn ($r) => $r['account']->type === $type)
+        // In the class the reports put each account in (its own type unless set otherwise).
+        $side = fn ($type, $sign) => $rows->filter(fn ($r) => $r['account']->report_group === $type)
             ->map(fn ($r) => ['account' => $r['account'], 'amount' => round($sign * $r['closing'], 2)])
             ->filter(fn ($r) => abs($r['amount']) > 0.004)->values();
 
-        $profit = -$rows->filter(fn ($r) => in_array($r['account']->type, ['income', 'expense'], true))->sum('closing');
+        $profit = -$rows->filter(fn ($r) => in_array($r['account']->report_group, ['income', 'expense'], true))->sum('closing');
 
         $assets = $side('asset', 1);
         $liabilities = $side('liability', -1);
@@ -187,7 +235,7 @@ class Ledger
     /** Money in and out of cash, bank and QR in a period, by where it came from. */
     public function cashFlow(Period $period)
     {
-        $money = collect(LedgerAccount::MONEY)->map(fn ($k) => $this->id($k))->filter()->all();
+        $money = $this->moneyIds();
         $opening = 0.0;
         $in = [];
         $out = [];
@@ -226,6 +274,14 @@ class Ledger
     }
 
     /** What one unit of each stock product cost on average, from its purchases. */
+    /** Is this stock product kept in stock (so bought into inventory and costed when sold)? */
+    public function tracked($productId)
+    {
+        $this->untracked ??= \App\Models\StockProduct::where('keep_stock', false)->pluck('id')->flip()->all();
+
+        return $productId && ! isset($this->untracked[$productId]);
+    }
+
     public function averageCosts()
     {
         if ($this->costs !== null) {
@@ -236,6 +292,7 @@ class Ledger
             ->join('account_items', 'account_items.id', '=', 'invoice_lines.account_item_id')
             ->join('invoices', 'invoices.id', '=', 'invoice_lines.invoice_id')
             ->where('invoices.type', 'expense')->where('invoices.kind', 'purchase')->whereNull('invoices.deleted_at')
+            ->where('invoices.stage', '<>', \App\Models\Invoice::SAVED)
             ->whereNotNull('account_items.stock_product_id')
             ->groupBy('account_items.stock_product_id')
             ->selectRaw('account_items.stock_product_id as product, SUM(invoice_lines.amount) as amount, SUM(invoice_lines.quantity) as qty')
@@ -267,6 +324,321 @@ class Ledger
     }
 
     // ------------------------------------------------------------------
+    // प्रतिवेदन (Reports): the financial statements as the Nepal Connect
+    // reference draws them — trial balance, income & expenditure, profit &
+    // loss, balance sheet, cash flow — each as head + rows, with what does
+    // not add up as issues. Accounts sit in their report class (report_group)
+    // and cash is what the office counts as cash (is_cash_equivalent).
+
+    public const STATEMENTS = ['trial', 'income-expenditure', 'profit-loss', 'balance-sheet', 'cash-flow'];
+
+    /** Accounts used in operating cash flow whatever their class (control and tax accounts). */
+    public const OPERATING_ACCOUNTS = ['receivable', 'payable', 'inventory', 'supplies', 'tax', 'tds_payable', 'advance_tax'];
+
+    /** Accounts whose money movement is investing. */
+    public const INVESTING_ACCOUNTS = ['fixed_assets', 'depreciation_acc'];
+
+    /**
+     * Per account: opening (opening balances and everything before $from),
+     * the period's debit and credit, closing on $to — signed debit − credit.
+     */
+    public function reportBalances(?Carbon $from, Carbon $to)
+    {
+        $rows = $this->accounts->map(fn ($a) => ['account' => $a, 'opening' => 0.0, 'debit' => 0.0, 'credit' => 0.0, 'closing' => 0.0]);
+
+        foreach ($this->postings($to) as $p) {
+            if (! $rows->has($p['account_id'])) {
+                continue;
+            }
+            $row = $rows->get($p['account_id']);
+            if (! $p['date'] || ($from && $p['date']->lt($from))) {
+                $row['opening'] += $p['debit'] - $p['credit'];
+            } else {
+                $row['debit'] += $p['debit'];
+                $row['credit'] += $p['credit'];
+            }
+            $row['closing'] += $p['debit'] - $p['credit'];
+            $rows->put($p['account_id'], $row);
+        }
+
+        return $rows->map(function ($row) {
+            foreach (['opening', 'debit', 'credit', 'closing'] as $k) {
+                $row[$k] = round($row[$k], 2);
+            }
+
+            return $row;
+        });
+    }
+
+    /**
+     * One statement: ['head' => [...], 'rows' => [[...]], 'issues' => [[ne, en]], ...].
+     * $to is the end date (today for "all periods"); $from null is "from the opening".
+     */
+    public function financialStatement($kind, ?Carbon $from, Carbon $to, $ne = true)
+    {
+        $l = fn ($n, $e) => $ne ? $n : $e;
+        $name = fn ($a) => __($a->name);
+
+        return match ($kind) {
+            'trial' => $this->trialStatement($from, $to, $l, $name),
+            'income-expenditure' => $this->incomeStatement($from, $to, $l, $name, false),
+            'profit-loss' => $this->incomeStatement($from, $to, $l, $name, true),
+            'balance-sheet' => $this->balanceStatement($to, $l, $name),
+            'cash-flow' => $this->cashFlowStatement($from, $to, $l),
+        };
+    }
+
+    protected function trialStatement($from, $to, $l, $name)
+    {
+        $rows = $this->reportBalances($from, $to)
+            ->filter(fn ($r) => $r['opening'] || $r['debit'] || $r['credit'] || $r['closing'])
+            ->map(fn ($r) => [$name($r['account']), max(0, $r['opening']), max(0, -$r['opening']), $r['debit'], $r['credit'], max(0, $r['closing']), max(0, -$r['closing'])])
+            ->values()->all();
+        $totals = [];
+        for ($i = 1; $i <= 6; $i++) {
+            $totals[] = round(array_sum(array_column($rows, $i)), 2);
+        }
+        $rows[] = array_merge([$l('जम्मा', 'Total')], $totals);
+        $issues = abs($totals[4] - $totals[5]) > 0.005 ? [['अन्तिम सन्तुलन परीक्षण मिलेन', 'Closing trial balance does not balance']] : [];
+
+        return [
+            'head' => [$l('खाता', 'Account'), $l('सुरु डेबिट', 'Opening Dr'), $l('सुरु क्रेडिट', 'Opening Cr'), $l('अवधिको डेबिट', 'Period Dr'), $l('अवधिको क्रेडिट', 'Period Cr'), $l('अन्तिम डेबिट', 'Closing Dr'), $l('अन्तिम क्रेडिट', 'Closing Cr')],
+            'money' => [1, 2, 3, 4, 5, 6], 'rows' => $rows, 'issues' => $issues, 'strong' => [count($rows) - 1],
+        ];
+    }
+
+    /** Income & expenditure ($profit false) or profit & loss ($profit true): what was earned and spent, as booked. */
+    protected function incomeStatement($from, $to, $l, $name, $profit)
+    {
+        $incomes = $costs = $expenses = [];
+        foreach ($this->reportBalances($from, $to) as $r) {
+            $delta = round($r['debit'] - $r['credit'], 2);
+            if (abs($delta) < 0.005) {
+                continue;
+            }
+            $a = $r['account'];
+            if ($a->report_group === 'income') {
+                $incomes[] = [$name($a), -$delta, $a->system];
+            } elseif ($a->report_group === 'expense') {
+                if ($a->system === 'cogs') {
+                    $costs[] = [$name($a), $delta, $a->system];
+                } else {
+                    $expenses[] = [$name($a), $delta, $a->system];
+                }
+            }
+        }
+        $sum = fn ($rows) => round(array_sum(array_column($rows, 1)), 2);
+        $income = $sum($incomes);
+        $cost = $sum($costs);
+        $expense = round($cost + $sum($expenses), 2);
+        $rows = [];
+        $strong = [];
+
+        if ($profit) {
+            $isSales = fn ($r) => in_array($r[2], ['sales', 'sales_returns'], true);
+            $sales = array_values(array_filter($incomes, $isSales));
+            $other = array_values(array_filter($incomes, fn ($r) => ! $isSales($r)));
+            foreach ($sales as $r) {
+                $rows[] = [$l('बिक्री आम्दानी', 'Sales revenue'), $r[0], $r[1]];
+            }
+            $strong[] = count($rows);
+            $rows[] = [$l('खुद बिक्री', 'Net sales'), '', $sum($sales)];
+            foreach ($costs as $r) {
+                $rows[] = [$l('बिक्रीको लागत', 'Cost of sales'), $r[0], $r[1]];
+            }
+            $strong[] = count($rows);
+            $rows[] = [$l('सकल नाफा / नोक्सान', 'Gross profit / loss'), '', round($sum($sales) - $cost, 2)];
+            foreach ($other as $r) {
+                $rows[] = [$l('अन्य आम्दानी', 'Other income'), $r[0], $r[1]];
+            }
+        } else {
+            foreach ($incomes as $r) {
+                $rows[] = [$l('आम्दानी', 'Income'), $r[0], $r[1]];
+            }
+        }
+        $strong[] = count($rows);
+        $rows[] = [$l('जम्मा आम्दानी', 'Total income'), '', $income];
+        foreach ($profit ? $expenses : array_merge($costs, $expenses) as $r) {
+            $rows[] = [$l('खर्च', 'Expense'), $r[0], $r[1]];
+        }
+        $strong[] = count($rows);
+        $rows[] = [$l('जम्मा खर्च', 'Total expenses'), '', $expense];
+        $strong[] = count($rows);
+        $rows[] = [$profit ? $l('खुद नाफा / नोक्सान', 'Net profit / loss') : $l('बचत / घाटा', 'Surplus / deficit'), '', round($income - $expense, 2)];
+
+        return [
+            'head' => [$l('विवरण', 'Section'), $l('खाता', 'Account'), $l('रकम', 'Amount')],
+            'money' => [2], 'rows' => $rows, 'issues' => [], 'strong' => $strong, 'net' => round($income - $expense, 2),
+        ];
+    }
+
+    /** What is owned against what is owed and the funds, on $to; the income & expenditure result to date sits in the funds. */
+    protected function balanceStatement($to, $l, $name)
+    {
+        $sections = ['asset' => [], 'liability' => [], 'equity' => []];
+        $accumulated = 0.0;
+        foreach ($this->reportBalances(null, $to) as $r) {
+            $a = $r['account'];
+            if (in_array($a->report_group, ['income', 'expense'], true)) {
+                $accumulated -= $r['closing'];
+                continue;
+            }
+            if (isset($sections[$a->report_group]) && abs($r['closing']) > 0.004) {
+                $sections[$a->report_group][] = [$name($a), $a->report_group === 'asset' ? $r['closing'] : -$r['closing']];
+            }
+        }
+        $sum = fn ($rows) => round(array_sum(array_column($rows, 1)), 2);
+        $assets = $sum($sections['asset']);
+        $liabilities = $sum($sections['liability']);
+        $equity = round($sum($sections['equity']) + $accumulated, 2);
+        $difference = round($assets - $liabilities - $equity, 2);
+        $rows = [];
+        $strong = [];
+        foreach ([['asset', 'सम्पत्ति', 'Assets', $assets], ['liability', 'दायित्व', 'Liabilities', $liabilities], ['equity', 'पूँजी / कोष', 'Capital / funds', $equity]] as [$kind, $ne, $en, $total]) {
+            foreach ($sections[$kind] as $r) {
+                $rows[] = [$l($ne, $en), $r[0], $r[1]];
+            }
+            if ($kind === 'equity') {
+                $rows[] = [$l($ne, $en), $l('सञ्चित आय–व्ययको नतिजा', 'Accumulated income/expenditure result'), round($accumulated, 2)];
+            }
+            $strong[] = count($rows);
+            $rows[] = [$l($ne.' जम्मा', 'Total '.$en), '', $total];
+        }
+        $strong[] = count($rows);
+        $rows[] = [$l('दायित्व + पूँजी / कोष', 'Liabilities + equity'), '', round($liabilities + $equity, 2)];
+        $rows[] = [$l('मिलानको फरक', 'Difference'), '', $difference];
+        $issues = abs($difference) > 0.005 ? [['वासलातको फरक: '.$difference, 'Balance sheet difference: '.$difference]] : [];
+
+        return [
+            'head' => [$l('विवरण', 'Section'), $l('खाता', 'Account'), $l('रकम', 'Amount')],
+            'money' => [2], 'rows' => $rows, 'issues' => $issues, 'strong' => $strong,
+            'difference' => $difference, 'total_assets' => $assets, 'total_claims' => round($liabilities + $equity, 2),
+        ];
+    }
+
+    /** The cash-flow class an account's money movement falls in by default. */
+    public function accountFlow(LedgerAccount $a)
+    {
+        if ($a->cash_flow_class) {
+            return $a->cash_flow_class;
+        }
+        if ($a->report_group === 'equity') {
+            return 'financing';
+        }
+        if (in_array($a->system, self::INVESTING_ACCOUNTS, true)) {
+            return 'investing';
+        }
+        if (in_array($a->system, self::OPERATING_ACCOUNTS, true) || in_array($a->report_group, ['income', 'expense'], true)) {
+            return 'operating';
+        }
+
+        return 'unclassified';
+    }
+
+    /**
+     * Every transaction in the period that moved cash (as the office counts
+     * cash) against something else: its net cash change, its class — set
+     * by hand for this very transaction, or worked out from the accounts on
+     * the other side — and whether a class set by hand went stale.
+     */
+    public function cashTransactions(?Carbon $from, Carbon $to)
+    {
+        $rules = \App\Models\ReportCashFlow::all()->keyBy('ref');
+        $out = collect();
+
+        $dated = $this->postings($to)->filter(fn ($p) => $p['date'] && (! $from || $p['date']->gte($from)));
+        foreach ($dated->groupBy(fn ($p) => $p['ref'] ?? '') as $ref => $lines) {
+            $cash = $lines->filter(fn ($p) => $this->accounts->get($p['account_id'])?->is_cash_equivalent);
+            if ($cash->isEmpty()) {
+                continue;
+            }
+            $other = $lines->reject(fn ($p) => $this->accounts->get($p['account_id'])?->is_cash_equivalent);
+            if ($other->isEmpty()) {
+                continue;
+            }
+            $net = round($cash->sum(fn ($p) => $p['debit'] - $p['credit']), 2);
+            if (abs($net) < 0.005) {
+                continue;
+            }
+
+            $fingerprint = md5(json_encode([$lines->first()['date']->toDateString(), $lines->map(fn ($p) => [$p['account_id'], $p['debit'], $p['credit']])->sortBy(fn ($x) => implode('|', $x))->values()->all()]));
+            $flows = $other->map(fn ($p) => $this->accountFlow($this->accounts->get($p['account_id'])))->unique();
+            $automatic = $this->hints[$ref] ?? ($flows->count() === 1 ? $flows->first() : 'unclassified');
+            $rule = $rules->get($ref);
+            $fresh = $rule && $rule->fingerprint === $fingerprint;
+            $category = $fresh ? $rule->category : $automatic;
+            $parts = null;
+            if ($category === 'split') {
+                $parts = collect(\App\Models\ReportCashFlow::CATEGORIES)->mapWithKeys(fn ($k) => [$k => round((float) ($rule->parts[$k] ?? 0), 2)])->all();
+                if (abs(array_sum($parts) - $net) > 0.005) {
+                    [$category, $parts] = ['unclassified', null];
+                }
+            } elseif (! in_array($category, \App\Models\ReportCashFlow::CATEGORIES, true)) {
+                $category = 'unclassified';
+            }
+
+            $out->push([
+                'ref' => $ref, 'date' => $lines->first()['date'], 'label' => $lines->first()['label'], 'url' => $lines->first()['url'],
+                'net' => $net, 'category' => $category, 'parts' => $parts, 'automatic' => $automatic,
+                'fingerprint' => $fingerprint, 'rule' => $fresh ? $rule : null, 'stale' => $rule && ! $fresh,
+            ]);
+        }
+
+        return $out->sortBy(fn ($t) => $t['date']->timestamp)->values();
+    }
+
+    protected function cashFlowStatement($from, $to, $l)
+    {
+        $totals = ['operating' => 0.0, 'investing' => 0.0, 'financing' => 0.0, 'unclassified' => 0.0];
+        $transactions = $this->cashTransactions($from, $to);
+        foreach ($transactions as $t) {
+            if ($t['parts']) {
+                foreach ($t['parts'] as $k => $v) {
+                    $totals[$k] += $v;
+                }
+            } else {
+                $totals[$t['category']] += $t['net'];
+            }
+        }
+        $totals = array_map(fn ($v) => round($v, 2), $totals);
+        $cash = $this->reportBalances($from, $to)->filter(fn ($r) => $r['account']->is_cash_equivalent);
+        $opening = round($cash->sum('opening'), 2);
+        $closing = round($cash->sum('closing'), 2);
+        $net = round(array_sum($totals), 2);
+        $difference = round($closing - $opening - $net, 2);
+        $unknown = $transactions->filter(fn ($t) => $t['category'] === 'unclassified' || $t['stale']);
+
+        $issues = [];
+        if ($unknown->isNotEmpty()) {
+            $which = $unknown->map(fn ($t) => $t['label'])->implode(', ');
+            $issues[] = ['नगदप्रवाहको वर्गीकरण छान्नुहोस्: '.$which, 'Cash-flow classification required: '.$which];
+        }
+        if (abs($difference) > 0.005) {
+            $issues[] = ['नगदप्रवाह मिलानको फरक: '.$difference, 'Cash-flow reconciliation difference: '.$difference];
+        }
+
+        $rows = [
+            [$l('सुरुको नगद / बैंक / नगदसरह', 'Opening cash / equivalents'), $opening],
+            [$l('सञ्चालनबाट नगद प्रवाह', 'Operating activities'), $totals['operating']],
+            [$l('लगानीबाट नगद प्रवाह', 'Investing activities'), $totals['investing']],
+            [$l('वित्तीय व्यवस्थाबाट नगद प्रवाह', 'Financing activities'), $totals['financing']],
+        ];
+        if ($unknown->isNotEmpty()) {
+            $rows[] = [$l('वर्गीकरण बाँकी नगद प्रवाह', 'Classification pending'), $totals['unclassified']];
+        }
+        $rows[] = [$l('खुद परिवर्तन', 'Net change'), $net];
+        $rows[] = [$l('अन्तिम नगद / बैंक / नगदसरह', 'Closing cash / equivalents'), $closing];
+        $rows[] = [$l('मिलानको फरक', 'Reconciliation difference'), $difference];
+
+        return [
+            'head' => [$l('विवरण', 'Description'), $l('रकम', 'Amount')],
+            'money' => [1], 'rows' => $rows, 'issues' => $issues, 'strong' => [0, count($rows) - 3, count($rows) - 2],
+            'opening' => $opening, 'closing' => $closing, 'net' => $net, 'difference' => $difference, 'totals' => $totals,
+            'transactions' => $transactions,
+        ];
+    }
+
+    // ------------------------------------------------------------------
 
     protected function build()
     {
@@ -288,6 +660,7 @@ class Ledger
                 'label' => $label,
                 'group' => $group,
                 'url' => $url,
+                'ref' => $this->ref,
             ]);
         };
         $pair = function ($date, $dr, $cr, $amount, $label, $group, $url = null) use ($add) {
@@ -295,6 +668,7 @@ class Ledger
             $add($date, $cr, 0, $amount, $label, $group, $url);
         };
 
+        $this->ref = 'opening';
         $this->openings($pair);
         $this->invoices($add, $pair);
         $this->payments($pair);
@@ -302,6 +676,7 @@ class Ledger
         $this->stockMoves($pair);
         $this->vouchers($add);
         $this->assets($add, $pair);
+        $this->ref = null;
 
         return $out->sortBy(fn ($p) => $p['date']?->timestamp ?? 0)->values();
     }
@@ -319,6 +694,10 @@ class Ledger
             $label = $asset->code.' — '.$asset->name;
 
             foreach ($live as $e) {
+                $this->ref = 'asset-event:'.$e->id;
+                if ($asset->kind !== 'supply' && $e->action === 'dispose') {
+                    $this->hints[$this->ref] = 'investing';
+                }
                 switch ($e->action) {
                     case 'acquire':
                         if ($e->basis === 'opening') {
@@ -332,7 +711,7 @@ class Ledger
                         $pair($e->date, 'supplies_used', 'supplies', round($e->quantity * $asset->unitCost(), 2), $label, 'Supplies used', $url);
                         break;
                     case 'dispose':
-                        $money = LedgerAccount::keyForMethod($e->method);
+                        $money = $this->moneyFor($e->method, $e->money_account_id);
                         $carried = $asset->kind === 'supply' ? $asset->bookValue() : $asset->cost;
                         $written = $asset->kind === 'supply' ? 0.0 : $asset->depreciated();
                         $add($e->date, $money, $e->amount, 0, $label, 'Asset disposal', $url);
@@ -375,6 +754,7 @@ class Ledger
 
         Invoice::with(['party:id,name', 'lines.item:id,stock_product_id'])->orderBy('date')->chunk(200, function ($invoices) use ($add, $pair, $costs, $assetBills) {
             foreach ($invoices as $invoice) {
+                $this->ref = 'invoice:'.$invoice->id;
                 $url = route('accounts.invoices.show', $invoice);
                 $label = $invoice->number.($invoice->party ? ' — '.$invoice->party->name : '');
                 $net = $invoice->total - $invoice->tax_amount;
@@ -382,11 +762,13 @@ class Ledger
                 if ($invoice->type === 'income') {
                     $group = $invoice->kind === 'other' ? 'Other income' : 'Sales';
                     $add($invoice->date, 'receivable', $invoice->total, 0, $label, $group, $url);
-                    $add($invoice->date, $invoice->kind === 'other' ? 'other_income' : 'sales', 0, $net, $label, $group, $url);
+                    // A booked audit recovery may name the account it is credited to (else Other income).
+                    $credit = (int) ($invoice->pos['credit_account'] ?? 0);
+                    $add($invoice->date, $credit && $this->accounts->has($credit) ? $credit : ($invoice->kind === 'other' ? 'other_income' : 'sales'), 0, $net, $label, $group, $url);
                     $add($invoice->date, 'tax', 0, $invoice->tax_amount, $label, $group, $url);
 
                     // What the goods sold cost us.
-                    $cost = $invoice->lines->sum(fn ($line) => $line->item?->stock_product_id
+                    $cost = $invoice->lines->sum(fn ($line) => $this->tracked($line->item?->stock_product_id)
                         ? $line->quantity * ($costs[$line->item->stock_product_id] ?? 0) : 0);
                     $pair($invoice->date, 'cogs', 'inventory', round($cost, 2), $label, 'Cost of goods', $url);
                     // Tax we pay ourselves on this income.
@@ -411,11 +793,11 @@ class Ledger
                 $add($invoice->date, 'payable', 0, $invoice->total, $label, $group, $url);
                 $add($invoice->date, 'tax', $invoice->tax_amount, 0, $label, $group, $url);
 
-                // A purchase stocks what is kept in stock; the rest is spent.
+                // A purchase stocks what is kept in stock; the rest (services, products not kept in stock) is spent.
                 $stocked = 0.0;
                 if ($invoice->kind === 'purchase' && $invoice->subtotal > 0) {
                     $share = $net / $invoice->subtotal;
-                    $stocked = round($invoice->lines->filter(fn ($l) => $l->item?->stock_product_id)->sum('amount') * $share, 2);
+                    $stocked = round($invoice->lines->filter(fn ($l) => $this->tracked($l->item?->stock_product_id))->sum('amount') * $share, 2);
                 }
                 $add($invoice->date, 'inventory', $stocked, 0, $label, $group, $url);
                 $add($invoice->date, $invoice->kind === 'salary' ? 'salary' : 'expense', $net - $stocked, 0, $label, $group, $url);
@@ -427,9 +809,17 @@ class Ledger
 
     protected function payments(callable $pair)
     {
-        Payment::with(['party:id,name', 'invoice:id,number'])->orderBy('date')->chunk(500, function ($payments) use ($pair) {
+        // Paying for a fixed asset is investing, not running the place.
+        $fixedAssetBills = AssetEvent::where('action', 'acquire')->whereNotNull('invoice_id')
+            ->whereHas('asset', fn ($q) => $q->withTrashed()->where('kind', '!=', 'supply'))->pluck('invoice_id')->flip()->all();
+
+        Payment::with(['party:id,name', 'invoice:id,number'])->orderBy('date')->chunk(500, function ($payments) use ($pair, $fixedAssetBills) {
             foreach ($payments as $payment) {
-                $money = LedgerAccount::keyForMethod($payment->method);
+                $this->ref = 'payment:'.$payment->id;
+                if ($payment->invoice_id && isset($fixedAssetBills[$payment->invoice_id])) {
+                    $this->hints[$this->ref] = 'investing';
+                }
+                $money = $this->moneyFor($payment->method, $payment->money_account_id);
                 $label = ($payment->invoice?->number ?? __('Payment')).($payment->party ? ' — '.$payment->party->name : '');
                 $url = $payment->invoice_id ? route('accounts.invoices.show', $payment->invoice_id) : null;
 
@@ -454,9 +844,10 @@ class Ledger
         $costs = $this->averageCosts();
 
         foreach (ProductReturn::with(['party:id,name', 'item:id,stock_product_id'])->get() as $return) {
+            $this->ref = 'return:'.$return->id;
             $label = $return->number.' — '.$return->description;
-            $product = $return->item?->stock_product_id;
-            $money = LedgerAccount::keyForMethod($return->refund_method);
+            $product = $this->tracked($return->item?->stock_product_id) ? $return->item->stock_product_id : null;
+            $money = $this->moneyFor($return->refund_method, $return->money_account_id);
 
             // The bill's tax comes back with the goods.
             $tax = (float) $return->tax_amount;
@@ -476,7 +867,8 @@ class Ledger
 
         // Money paid / received back on a return after its day.
         foreach (\App\Models\ReturnRefund::all() as $refund) {
-            $money = LedgerAccount::keyForMethod($refund->method);
+            $this->ref = 'refund:'.$refund->id;
+            $money = $this->moneyFor($refund->method, $refund->money_account_id);
             $label = $refund->return_number.' — '.__('Refund');
             if ($refund->type === 'sales') {
                 $pair($refund->date, 'receivable', $money, $refund->amount, $label, 'Refunds paid');
@@ -492,6 +884,7 @@ class Ledger
 
         // Damaged stock is already written off: its count moves nothing in the books.
         foreach (StockMove::with('product:id,name')->whereNull('invoice_id')->whereNull('return_id')->where('location', '!=', 'damaged')->get() as $move) {
+            $this->ref = 'stock:'.$move->id;
             $value = round(abs($move->quantity) * ($costs[$move->stock_product_id] ?? 0), 2);
             $label = ($move->product?->name ?? '').' — '.($move->note ?: __('Stock adjustment'));
 
@@ -502,6 +895,7 @@ class Ledger
 
         // What the stock is worth, corrected by an approved value adjustment.
         foreach (\App\Models\StockAdjustment::with('product:id,name')->where('kind', 'value')->where('status', 'approved')->get() as $adjustment) {
+            $this->ref = 'adjustment:'.$adjustment->id;
             $label = ($adjustment->product?->name ?? '').' — '.$adjustment->number.' '.$adjustment->reason;
             $pair($adjustment->date, 'inventory', 'stock_loss', $adjustment->value_delta, $label, 'Stock adjustment');
         }
@@ -509,7 +903,7 @@ class Ledger
 
     protected function vouchers(callable $add)
     {
-        $money = collect(LedgerAccount::MONEY)->map(fn ($k) => $this->id($k))->all();
+        $money = $this->moneyIds();
 
         VoucherEntry::with('voucher')->get()->each(function ($entry) use ($add, $money) {
             $voucher = $entry->voucher;
@@ -517,6 +911,7 @@ class Ledger
             if (! $voucher || $voucher->status === 'draft') {
                 return;
             }
+            $this->ref = 'voucher:'.$voucher->id;
             $group = match ($voucher->type) {
                 'contra' => 'Transfers',
                 'receipt' => 'Other receipts',

@@ -1,71 +1,131 @@
 @extends('layout.master')
+{{--
+    खाता सूची (chart of accounts) in the Nepal Connect design: each account
+    by its type with its balance today, its own ledger a click away, the
+    trial balance, and add / edit in a dialog.
+--}}
 @php
-    $drcr = fn ($n) => abs($n) < 0.005 ? '—' : money(abs($n), false).' '.($n > 0 ? __('Dr') : __('Cr'));
+    $t = fn ($ne, $en) => str_starts_with(app()->getLocale(), 'ne') ? $ne : $en;
+    $types = ['asset' => ['सम्पत्ति', 'Asset'], 'liability' => ['दायित्व', 'Liability'], 'equity' => ['पूँजी / कोष', 'Capital / fund'], 'income' => ['आम्दानी', 'Income'], 'expense' => ['खर्च', 'Expense']];
+    $drcr = fn ($n) => abs($n) < 0.005 ? '—' : money(abs($n), false).' '.($n > 0 ? $t('डे.', 'Dr') : $t('क्रे.', 'Cr'));
+    $all = $groups->flatten();
+    $mine = old('_modal');
 @endphp
 @section('main-content')
-<div class="container-fluid p-0">
-    <div class="lg-head">
+@include('accounts.ledger.style')
+<div class="ncpos ncbill nclg">
+    <section class="pos-intro">
         <div>
-            <h1>{{ __('Ledger & accounts') }}</h1>
-            <div class="lg-sub">{{ __('Chart of accounts and general ledger') }}</div>
+            <h1>{{ $t('खाता तथा लेखा', 'Ledger & accounts') }}</h1>
+            <p>{{ $t('खाता सूची, प्रत्येक खाताको बही र ट्रायल ब्यालेन्स', 'Chart of accounts, each account\'s ledger and the trial balance') }}</p>
         </div>
-        <div class="lg-actions">
-            <a href="{{ route('accounts.ledger.trial') }}" class="btn btn-outline-primary">{{ __('Trial balance') }}</a>
+        <div class="top-actions">
+            <a href="{{ route('accounts.ledger.trial') }}">{{ $t('ट्रायल ब्यालेन्स', 'Trial balance') }}</a>
             @can('ledger:create')
-                <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#accountModal"><i class="fas fa-plus"></i> {{ __('Add account') }}</button>
+                <button type="button" class="primary" data-open="accountNew">＋ {{ $t('नयाँ खाता', 'New account') }}</button>
             @endcan
         </div>
-    </div>
+    </section>
 
-    <div class="lg-card">
-        <h3 class="lg-title">{{ __('Chart of accounts') }}</h3>
-        <div class="lg-wrap">
-            <table class="lg-table">
-                <thead><tr><th>{{ __('Account code') }}</th><th>{{ __('Account name') }}</th><th>{{ __('Account type') }}</th><th>{{ __('Normal balance') }}</th><th class="num">{{ __('Balance today') }}</th><th></th></tr></thead>
-                @foreach (\App\Models\LedgerAccount::TYPES as $type => $typeLabel)
-                    @continue(! isset($groups[$type]))
-                    <tbody>
-                        <tr><th colspan="6" class="bg-light">{{ __($typeLabel) }}</th></tr>
-                        @foreach ($groups[$type] as $account)
-                            <tr class="{{ $account->status ? '' : 'text-muted' }}">
-                                <td>{{ $account->code }}</td>
-                                <td><a href="{{ route('accounts.ledger.show', $account) }}">{{ __($account->name) }}</a>
-                                    @if ($account->system)<span class="lg-pill grey">{{ __('System') }}</span>@endif
-                                    @if (! $account->status)<span class="lg-pill red">{{ __('Off') }}</span>@endif
-                                </td>
-                                <td>{{ $account->type_label }}</td>
-                                <td>{{ $account->debit_normal ? __('Debit') : __('Credit') }}</td>
-                                <td class="num">{{ $drcr($balances[$account->id]['closing'] ?? 0) }}</td>
-                                <td class="text-right" style="white-space:nowrap">
-                                    @can('ledger:edit')
-                                        <button type="button" class="btn btn-sm btn-outline-primary" data-toggle="modal" data-target="#editAccount{{ $account->id }}"><i class="fas fa-edit"></i></button>
-                                    @endcan
-                                    @if (! $account->system)
-                                        @can('ledger:delete')
-                                            <a href="{{ route('accounts.ledger.destroy', $account) }}" class="btn btn-sm btn-outline-danger delete_btn"><i class="fas fa-trash"></i></a>
-                                        @endcan
-                                    @endif
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                @endforeach
-            </table>
+    <div class="wrapb">
+        <div class="metrics">
+            <div class="metric"><label>{{ $t('जम्मा खाता', 'Accounts') }}</label><strong>{{ $all->count() }}</strong></div>
+            <div class="metric"><label>{{ $t('प्रयोगमा', 'In use') }}</label><strong>{{ $all->where('status', true)->count() }}</strong></div>
+            <div class="metric"><label>{{ $t('सिस्टम खाता', 'System accounts') }}</label><strong>{{ $all->whereNotNull('system')->count() }}</strong></div>
         </div>
+
+        <section class="bcard">
+            <h2 class="sec">{{ $t('खाता सूची', 'Chart of accounts') }}</h2>
+            <div class="scroll">
+                <table class="led">
+                    <thead><tr><th>{{ $t('खाता कोड', 'Account code') }}</th><th>{{ $t('खाताको नाम', 'Account name') }}</th><th>{{ $t('खाताको प्रकार', 'Account type') }}</th><th>{{ $t('सामान्य पक्ष', 'Normal side') }}</th><th class="n">{{ $t('आजसम्मको मौज्दात', 'Balance today') }}</th><th></th></tr></thead>
+                    @foreach ($types as $type => [$ne, $en])
+                        @continue(! isset($groups[$type]))
+                        <tbody>
+                            <tr class="group"><th colspan="6">{{ $t($ne, $en) }}</th></tr>
+                            @foreach ($groups[$type] as $account)
+                                <tr class="{{ $account->status ? '' : 'muted' }}">
+                                    <td>{{ $account->code }}</td>
+                                    <td><a href="{{ route('accounts.ledger.show', $account) }}">{{ __($account->name) }}</a>
+                                        @if ($account->system)<span class="pill">{{ $t('सिस्टम', 'System') }}</span>@endif
+                                        @if (! $account->status)<span class="pill red">{{ $t('बन्द', 'Off') }}</span>@endif
+                                    </td>
+                                    <td>{{ $t($ne, $en) }}</td>
+                                    <td>{{ $account->debit_normal ? $t('डेबिट (बायाँ)', 'Debit (left)') : $t('क्रेडिट (दायाँ)', 'Credit (right)') }}</td>
+                                    <td class="n">{{ $drcr($balances[$account->id]['closing'] ?? 0) }}</td>
+                                    <td class="n">
+                                        @can('ledger:edit')
+                                            <button type="button" class="rowbtn" data-open="account{{ $account->id }}">{{ $t('सच्याउनुहोस्', 'Edit') }}</button>
+                                        @endcan
+                                        @if (! $account->system)
+                                            @can('ledger:delete')
+                                                <a href="{{ route('accounts.ledger.destroy', $account) }}" class="rowbtn delete_btn">{{ $t('हटाउनुहोस्', 'Delete') }}</a>
+                                            @endcan
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    @endforeach
+                </table>
+            </div>
+        </section>
+        <p class="notice">{{ $t('दोहोरो लेखा: हरेक सुरक्षित कारोबारमा डेबिट र क्रेडिट बराबर हुन्छ। बिक्री, खरिद, भुक्तानी, फिर्ता र मौज्दात मिलान आफैँ सिस्टम खातामा चढ्छन्; भौचरले अन्य खातामा चढाउँछ।', 'Double entry: every posted entry has equal debits and credits. Sales, purchases, payments, returns and stock adjustments post to the system accounts by themselves; vouchers post to any other account.') }}</p>
     </div>
-    <div class="lg-notice">{{ __('Double entry: every posted entry has equal debits and credits. Sales, purchases, payments, returns and stock adjustments post to the system accounts by themselves; vouchers post to any other account.') }}</div>
 </div>
 
-@can('ledger:create')
-<x-acc-modal id="accountModal" :title="__('Add account')" :action="route('accounts.ledger.store')">
-    @include('accounts.ledger.fields', ['account' => new \App\Models\LedgerAccount(['type' => 'expense']), 'prefix' => 'accountModal'])
-</x-acc-modal>
-@endcan
-@can('ledger:edit')
-    @foreach ($groups->flatten() as $account)
-        <x-acc-modal :id="'editAccount'.$account->id" :title="__('Edit :name', ['name' => __($account->name)])" :action="route('accounts.ledger.update', $account)" method="PUT">
-            @include('accounts.ledger.fields', ['account' => $account, 'prefix' => 'editAccount'.$account->id])
-        </x-acc-modal>
-    @endforeach
-@endcan
+@php
+    $forms = collect();
+    if (auth()->user()->can('ledger:create')) {
+        $forms->push(['accountNew', new \App\Models\LedgerAccount(['type' => 'expense']), route('accounts.ledger.store'), 'POST', $t('＋ नयाँ खाता', '＋ New account')]);
+    }
+    if (auth()->user()->can('ledger:edit')) {
+        foreach ($all as $account) {
+            $forms->push(['account'.$account->id, $account, route('accounts.ledger.update', $account), 'PUT', $t('खाता सच्याउनुहोस्: ', 'Edit account: ').__($account->name)]);
+        }
+    }
+@endphp
+@foreach ($forms as [$id, $account, $action, $method, $title])
+    @php $own = $mine === $id; @endphp
+    <dialog id="{{ $id }}" class="ncpos-dlg nclg-dlg">
+        <form method="POST" action="{{ $action }}">
+            @csrf
+            @if ($method === 'PUT') @method('PUT') @endif
+            <input type="hidden" name="_modal" value="{{ $id }}">
+            <h2>{{ $title }}</h2>
+            <label for="{{ $id }}-code">{{ $t('खाता कोड', 'Account code') }}{{ $account->exists ? ' *' : '' }}</label>
+            <input id="{{ $id }}-code" name="code" maxlength="20" value="{{ $own ? old('code') : $account->code }}" @if ($account->exists) required @else placeholder="{{ $t('खाली छोडे स्वतः बन्छ', 'Left empty, one is given') }}" @endif>
+            <label for="{{ $id }}-name">{{ $t('खाताको नाम *', 'Account name *') }}</label>
+            <input id="{{ $id }}-name" name="name" maxlength="255" required value="{{ $own ? old('name') : $account->name }}">
+            <label for="{{ $id }}-type">{{ $t('खाताको प्रकार', 'Account type') }}</label>
+            <select id="{{ $id }}-type" name="type" data-no-search @disabled($account->system)>
+                @foreach ($types as $key => [$ne, $en])
+                    <option value="{{ $key }}" @selected(($own ? old('type') : $account->type) === $key)>{{ $t($ne, $en) }}</option>
+                @endforeach
+            </select>
+            <label for="{{ $id }}-open">{{ $t('सुरु मौज्दात', 'Opening balance') }}</label>
+            <input id="{{ $id }}-open" type="number" step="0.01" name="opening_balance" value="{{ $own ? old('opening_balance') : ($account->opening_balance ?: '') }}">
+            <small class="field-hint">{{ $t('खाताको सामान्य पक्षमा; अर्को पक्ष सुरु मौज्दात पूँजीमा जान्छ।', 'On its normal side; the other side goes to opening balance equity.') }}</small>
+            @if ($account->exists && ! $account->system)
+                <input type="hidden" name="status" value="0">
+                <label style="font-weight:400"><input type="checkbox" name="status" value="1" style="width:auto" @checked($account->status)> {{ $t('प्रयोगमा', 'In use') }}</label>
+            @endif
+            @if ($own && $errors->any())<div class="form-errors">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
+            <div class="dialog-actions"><button type="button" data-close>{{ $t('रद्द गर्नुहोस्', 'Cancel') }}</button><button type="submit" class="primary">{{ $t('सुरक्षित गर्नुहोस्', 'Save') }}</button></div>
+        </form>
+    </dialog>
+@endforeach
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    document.body.classList.add('ncpos-page');
+    document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => document.getElementById(b.dataset.open)?.showModal());
+    document.querySelectorAll('dialog [data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+    // Back with an error: the dialog it came from, open again.
+    const again = @json($mine);
+    if (again && document.getElementById(again)) document.getElementById(again).showModal();
+})();
+</script>
+@endpush

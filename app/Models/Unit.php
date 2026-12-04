@@ -14,8 +14,8 @@ class Unit extends Model
 
     use Audited, BelongsToOffice;
 
-    /** What a new office starts with. */
-    public const DEFAULTS = ['pcs', 'packet', 'kg', 'gram', 'litre', 'ml', 'bottle', 'carton', 'dozen', 'sack', 'box', 'metre'];
+    /** What a new office starts with, as the Nepal Connect design lists them. */
+    public const DEFAULTS = ['केजी', 'लिटर', 'थान', 'प्याकेट', 'बोरा'];
 
     protected $fillable = ['name', 'active', 'description'];
 

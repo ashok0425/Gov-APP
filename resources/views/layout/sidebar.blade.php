@@ -63,42 +63,51 @@
     if ($office) {
         // व्यापार व्यवस्थापन / Business Operations
         $add('business', $sees('pos', 'pos'), Request::is('accounts/pos*'), route('accounts.pos.index'), 'fas fa-cash-register', 'पीओएस', 'POS');
-        $add('business', $sees('income', 'income'), Request::is('accounts/sales*') || ($onInvoices && $acctType === 'income' && $acctKind !== 'other'), route('accounts.bills.sales'), 'fas fa-shopping-cart', 'बिक्री व्यवस्थापन', 'Sales Management');
-        $add('business', $sees('expense', 'expense'), Request::is('accounts/purchases*') || ($onInvoices && $acctType === 'expense' && $acctKind === 'purchase'), route('accounts.bills.purchases'), 'fas fa-shopping-bag', 'खरिद व्यवस्थापन', 'Purchase Management');
-        $add('business', $sees('returns', 'returns'), Request::is('accounts/returns*'), route('accounts.returns.index'), 'fas fa-undo-alt', 'खरिद / बिक्री फिर्ता', 'Purchase / Sales Returns');
-        $add('business', $sees('inventory', 'stock'), Request::is('accounts/stock*'), $sees('inventory', 'stock') ? route('accounts.stock.index') : '', 'fas fa-cube', 'स्टक व्यवस्थापन', 'Stock Management');
-        $add('business', $sees('inventory', 'stock'), Request::is('accounts/products*', 'accounts/units*'), $sees('inventory', 'stock') ? route('accounts.products.index') : '', 'fas fa-tag', 'सामान / वर्ग / एकाइ', 'Items / Categories / Units');
+        $add('business', $sees('income', 'income'), Request::is('accounts/sales*') || ($onInvoices && $acctType === 'income' && $acctKind !== 'other'), route('accounts.bills.sales'), 'fas fa-shopping-cart', 'बिक्री व्यवस्थापन', 'Sales');
+        $add('business', $sees('expense', 'expense'), Request::is('accounts/purchases*') || ($onInvoices && $acctType === 'expense' && $acctKind === 'purchase'), route('accounts.bills.purchases'), 'fas fa-shopping-bag', 'खरिद व्यवस्थापन', 'Purchases');
+        $add('business', $sees('returns', 'returns'), Request::is('accounts/returns*'), route('accounts.returns.index'), 'fas fa-undo-alt', 'खरिद / बिक्री फिर्ता', 'Returns');
+        $add('business', $sees('inventory', 'stock'), Request::is('accounts/stock*'), $sees('inventory', 'stock') ? route('accounts.stock.index') : '', 'fas fa-cube', 'स्टक व्यवस्थापन', 'Stock');
+        $add('business', $sees('inventory', 'stock'), Request::is('accounts/products*', 'accounts/units*'), $sees('inventory', 'stock') ? route('accounts.products.index') : '', 'fas fa-tag', 'सामान / वर्ग / एकाइ', 'Items');
         // Products make their own sales and purchase items: no items screens beside them.
         $showItems = $sees('categories', 'items') && ! \App\Models\Office::usesProducts();
         $add('business', $showItems && $uses('income'), $onItems && $itemsType !== 'expense', route('accounts.items.index', ['type' => 'income']), 'fas fa-tags', 'बिक्री सामान', 'Sales items');
         $add('business', $showItems && $uses('expense'), $onItems && $itemsType === 'expense', route('accounts.items.index', ['type' => 'expense']), 'fas fa-boxes', 'खरिद सामान', 'Purchase items');
-        $add('business', $sees('customers', 'customers'), $onParties && $partyType !== 'supplier', route('accounts.parties.index', ['type' => 'customer']), 'fas fa-user-friends', 'ग्राहक व्यवस्थापन', 'Customer Management');
-        $add('business', $sees('payees', 'payees'), $onParties && $partyType === 'supplier', route('accounts.parties.index', ['type' => 'supplier']), 'fas fa-truck', 'आपूर्तिकर्ता व्यवस्थापन', 'Supplier Management');
+        $add('business', $sees('customers', 'customers'), $onParties && $partyType !== 'supplier', route('accounts.parties.index', ['type' => 'customer']), 'fas fa-user-friends', 'ग्राहक व्यवस्थापन', 'Customers');
+        $add('business', $sees('payees', 'payees'), $onParties && $partyType === 'supplier', route('accounts.parties.index', ['type' => 'supplier']), 'fas fa-truck', 'आपूर्तिकर्ता व्यवस्थापन', 'Suppliers');
 
         // दैनिक कारोबार / Daily Transactions
         $add('daily', $sees('other_income', 'income'), Request::is('accounts/income*') || ($onInvoices && $acctType === 'income' && $acctKind === 'other'), route('accounts.bills.income'), 'fas fa-wallet', 'आम्दानी', 'Income');
         $add('daily', $sees('expense', 'expense'), Request::is('accounts/expenses*') || ($onInvoices && $acctType === 'expense' && $acctKind !== 'purchase'), route('accounts.bills.expenses'), 'fas fa-money-bill-wave', 'खर्चहरू', 'Expenses');
         $add('daily', $sees('receivables', 'receivables') && $uses('income'), Request::is('accounts/receivables') && request('side') !== 'payable', route('accounts.receivables.index', ['side' => 'receivable']), 'fas fa-sign-in-alt', 'लिन बाँकी', 'Receivables');
         $add('daily', $sees('receivables', 'receivables') && $uses('expense'), Request::is('accounts/receivables') && request('side') === 'payable', route('accounts.receivables.index', ['side' => 'payable']), 'fas fa-sign-out-alt', 'तिर्न बाँकी', 'Payables');
-        $add('daily', $sees('cash_bank', 'cash'), Request::is('accounts/cash*'), route('accounts.cash.index'), 'fas fa-university', 'नगद / बैंक', 'Cash / Bank');
+        $add('daily', $sees('cash_bank', 'cash'), Request::is('accounts/cash*'), route('accounts.cash.index'), 'fas fa-university', 'नगद / बैंक', 'Cash & Bank');
         $add('daily', $sees('vouchers', 'vouchers'), Request::is('accounts/vouchers*'), route('accounts.vouchers.index'), 'fas fa-file-invoice', 'भौचर', 'Vouchers');
 
         // कार्यालय व्यवस्थापन / Office Management
         foreach ([
-            'members' => ['members', 'fas fa-id-card', 'सदस्य व्यवस्थापन', 'Member Management'],
+            'members' => ['members', 'fas fa-id-card', 'सदस्य व्यवस्थापन', 'Members'],
             'member_dues' => ['dues', 'fas fa-hand-holding-usd', 'सदस्य शुल्क', 'Member Dues'],
-            'labour' => ['labour', 'fas fa-user-tie', 'कर्मचारी, हाजिरी / तलब', 'Staff, Attendance / Payroll'],
-            'minutes' => ['minutes', 'fas fa-book', 'बैठक / निर्णय', 'Meetings / Decisions'],
-            'letters' => ['letters', 'fas fa-envelope-open-text', 'दर्ता / चलानी', 'Correspondence'],
-            'agreements' => ['agreements', 'fas fa-file-signature', 'कागजात / सम्झौता', 'Documents / Agreements'],
+            'labour' => ['labour', 'fas fa-user-tie', 'कर्मचारी, हाजिरी / तलब', 'Staff & Payroll'],
+            // कार्यालय अभिलेख: meetings, letters and agreements, one page with three tabs.
+            'office_records' => ['office_records', 'fas fa-book', 'कार्यालय अभिलेख', 'Office Records'],
+            // योजना तथा बजेट: the annual budget and the work plan, one entry with two tabs (budgets/tabs).
             'budgets' => ['budgets', 'fas fa-calculator', 'योजना तथा बजेट', 'Planning & Budget'],
-            'plans' => ['plans', 'fas fa-tasks', 'कार्ययोजना', 'Work Plan'],
-            'assets' => ['assets', 'fas fa-cubes', 'सम्पत्ति / जिन्सी', 'Assets / Inventory'],
-            'advances' => ['advances', 'fas fa-exchange-alt', 'पेश्की / धरौटी', 'Advances / Deposits'],
-            'registers' => ['registers', 'fas fa-clipboard-check', 'लेखापरीक्षण / बेरुजु', 'Audit / Observations'],
+            'assets' => ['assets', 'fas fa-cubes', 'सम्पत्ति / जिन्सी', 'Assets & Supplies'],
+            'advances' => ['advances', 'fas fa-exchange-alt', 'पेश्की / धरौटी', 'Advances & Deposits'],
+            'registers' => ['registers', 'fas fa-clipboard-check', 'लेखापरीक्षण / बेरुजु', 'Audit'],
             'funds' => ['funds', 'fas fa-percentage', 'कोष बाँडफाँट', 'Fund Split'],
             'writing' => ['writing', 'fas fa-pen-nib', 'कागजात लेखन / प्रिन्ट', 'Document Writing / Print'],
         ] as $module => [$path, $icon, $neLabel, $enLabel]) {
+            if ($module === 'office_records') {
+                $recordsUrl = \App\Support\Accounts\OfficeRecordsHub::firstUrl();
+                $add('office', (bool) $recordsUrl, Request::is('accounts/minutes*', 'accounts/letters*', 'accounts/agreements*'), $recordsUrl, $icon, $neLabel, $enLabel);
+                continue;
+            }
+            if ($module === 'budgets') {
+                $planningUrl = $sees('budgets', 'budgets') ? route('accounts.budgets.index') : ($sees('plans', 'plans') ? route('accounts.plans.index') : '');
+                $add('office', (bool) $planningUrl, Request::is('accounts/budgets*', 'accounts/plans*'), $planningUrl, $icon, $neLabel, $enLabel);
+                continue;
+            }
             $add('office', $sees($module, $path), Request::is("accounts/{$path}*"), $sees($module, $path) ? route("accounts.{$path}.index") : '', $icon, $neLabel, $enLabel);
         }
 
@@ -172,7 +181,8 @@
 
             @foreach ($titles as $key => [$icon, $neTitle, $enTitle])
                 @continue(empty($groups[$key]['items']) && ! ($key === 'acct_settings' && $user->isSuperAdmin()))
-                @php $open = $openGroup === $key; @endphp
+                {{-- The page's group is open, and Business too, as the reference starts. --}}
+                @php $open = $openGroup === $key || ($key === 'business' && ! $onBusinesses); @endphp
                 @if ($key === $firstAccounting)
                     <div class="nc-system">{{ $l('लेखा प्रणाली', 'Accounting System') }}</div>
                 @endif

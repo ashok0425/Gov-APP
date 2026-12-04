@@ -12,15 +12,18 @@ use App\Models\InvoiceSetting;
 use App\Models\Minute;
 use App\Models\MoneyAccount;
 use App\Models\Office;
+use App\Models\OfficeRecord;
 use App\Models\Party;
 use App\Models\Payment;
 use App\Models\TaxRate;
+use App\Support\Accounts\Ledger;
 use App\Support\Accounts\Period;
 use App\Support\Accounts\Stock;
 use App\Support\Bs;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -50,6 +53,23 @@ class BillController extends InvoiceController
     public const METHODS = ['cash' => 'cash', 'bank' => 'bank', 'wallet' => 'online', 'cheque' => null, 'other' => 'other'];
 
     protected const RECORDS = 500;
+
+    /**
+     * The headings the reference always offers on Income and Expenses, besides
+     * the office's own: made as items the first time one is used.
+     */
+    public const HEADINGS = [
+        'income' => [
+            'sales_income' => ['बिक्री आम्दानी', 'Sales income'],
+            'stock_gain' => ['स्टक मिलान लाभ', 'Stock adjustment gain'],
+        ],
+        'expenses' => [
+            'non_stock_purchase' => ['गैरस्टक खरिद खर्च', 'Non-stock purchase expense'],
+            'cost_of_sales' => ['बिक्रीको लागत', 'Cost of sales'],
+            'sales_returns' => ['बिक्री फिर्ता', 'Sales returns'],
+            'stock_loss' => ['स्टक मिलान हानि', 'Stock adjustment loss'],
+        ],
+    ];
 
     public function __construct()
     {
@@ -94,11 +114,13 @@ class BillController extends InvoiceController
         [$type, $kind, $partyType, $taxSide] = self::SIDES[$side];
         $user = Auth::user();
 
-        $bills = Invoice::with(['party', 'lines.item.stockProduct', 'payments.moneyAccount', 'minute', 'attachments'])
+        // Bills saved but not issued yet are listed here, and only here.
+        $bills = Invoice::withSaved()->with(['party', 'lines.item.stockProduct', 'payments.moneyAccount', 'minute', 'attachments', 'issuer:id,name', 'creator:id,name'])
             ->ofType($type)->ofKind($kind ?? 'sale')
             ->orderByDesc('date')->orderByDesc('id')
             ->limit(self::RECORDS)->get();
         $pending = BillCorrection::pending()->whereIn('invoice_id', $bills->pluck('id'))->pluck('invoice_id')->all();
+        $corrected = BillCorrection::where('status', 'approved')->whereIn('invoice_id', $bills->pluck('id'))->pluck('invoice_id')->unique()->all();
 
         $batches = $side === 'sales' ? Stock::batches() : collect();
         $items = AccountItem::with(['stockProduct.items.category', 'category'])
@@ -109,26 +131,30 @@ class BillController extends InvoiceController
             ->whereHas('invoice', fn ($q) => $q->ofType($type)->ofKind($kind ?? 'sale'))
             ->latest('id')->limit(200)->get();
 
-        [, $nextNumber] = Invoice::nextNumber($type);
+        [, $nextNumber] = Invoice::nextNumber($type, $side);
+        $agreements = Office::uses('agreements') ? OfficeRecord::ofModule('agreements')->latest('date')->get(['id', 'title', 'reference', 'date', 'summary']) : null;
 
         return view('accounts.bills.index', [
             'side' => $side,
             'type' => $type,
             'nextNumber' => $nextNumber,
             'metrics' => $this->metrics($type, $kind),
-            'bills' => $bills->map(fn ($bill) => $this->billData($bill, in_array($bill->id, $pending, true)))->values(),
+            'bills' => $bills->map(fn ($bill) => $this->billData($bill, in_array($bill->id, $pending, true), in_array($bill->id, $corrected, true)))->values(),
             'items' => $items->map(fn ($item) => $this->itemData($item, $side, $batches))->values(),
             'categories' => AccountCategory::ofType($type)->active()->orderBy('name')->get(['id', 'name']),
-            'parties' => Party::ofType($partyType)->active()->orderBy('name')->get(['id', 'name', 'code', 'phone', 'address'])
-                ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'code' => $p->code, 'phone' => $p->phone, 'address' => $p->address])->values(),
+            'parties' => Party::ofType($partyType)->active()->orderBy('name')->get(['id', 'name', 'code', 'phone', 'address', 'tax_number'])
+                ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'code' => $p->code, 'phone' => $p->phone, 'address' => $p->address, 'pan' => $p->tax_number])->values(),
             'taxes' => TaxRate::inForce($taxSide)->orderBy('name')->get()->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'rate' => $t->rate])->values(),
-            'accounts' => MoneyAccount::active()->orderBy('kind')->orderBy('name')->get()->filter->usable
+            // A bank account money is posted to needs its bank, holder and number (the reference's "complete" bank details).
+            'accounts' => MoneyAccount::active()->orderBy('kind')->orderBy('name')->get()->filter(fn ($a) => $a->usable && $a->complete)
                 ->map(fn ($a) => ['id' => $a->id, 'kind' => $a->kind, 'name' => $a->label])->values(),
             'decisions' => Office::uses('minutes')
                 ? Minute::orderByDesc('date')->orderByDesc('id')->get(['id', 'number', 'title', 'date', 'summary'])
                     ->map(fn ($m) => ['id' => $m->id, 'number' => $m->number, 'title' => $m->title, 'summary' => $m->summary,
                         'date' => $m->date?->toDateString(), 'bs' => $m->date ? bs_date($m->date) : null])->values()
                 : null,
+            'agreements' => $agreements?->map(fn ($a) => ['id' => $a->id, 'title' => $a->title, 'number' => $a->reference, 'summary' => $a->summary,
+                'date' => $a->date?->toDateString(), 'bs' => $a->date ? bs_date($a->date) : null])->values(),
             'corrections' => $corrections->map(fn ($c) => $this->correctionData($c))->values(),
             'can' => [
                 'create' => $user->can("{$type}:create"),
@@ -136,6 +162,10 @@ class BillController extends InvoiceController
                 'approve' => $user->can("{$type}:approve"),
                 'parties' => $user->can(($partyType === 'customer' ? 'customers' : 'payees').':create'),
                 'items' => $user->can('items:create'),
+                // New goods are made the products page's way when the office keeps products.
+                'products' => Office::usesProducts() && $user->can('stock:create'),
+                'returns' => Office::uses('returns') && $user->can('returns:create'),
+                'receivables' => Office::uses('receivables') && $user->can('receivables:view'),
                 'settings' => $user->can('settings:edit'),
             ],
             'settings' => InvoiceSetting::current(),
@@ -144,7 +174,8 @@ class BillController extends InvoiceController
                     ->map(fn ($d) => ['id' => $d->id, 'status' => $d->status, 'data' => $d->data, 'by' => $d->creator?->name, 'at' => $d->updated_at?->toDateString(),
                         'reason' => $d->cancel_reason, 'cancelledBy' => $d->canceller?->name, 'cancel' => route('accounts.bill-drafts.cancel', $d)])->values()
                 : [],
-            'programs' => in_array($side, ['income', 'expenses'], true) ? self::programs() : [],
+            'programs' => in_array($side, ['income', 'expenses', 'purchases'], true) ? self::programs() : [],
+            'headings' => collect(self::HEADINGS[$side] ?? [])->map(fn ($h, $key) => ['key' => 'fixed:'.$key, 'ne' => $h[0], 'en' => $h[1]])->values(),
         ]);
     }
 
@@ -191,26 +222,26 @@ class BillController extends InvoiceController
         return $this->backTo($draft->side, __('Unfinished entry cancelled. Balances are unchanged.'));
     }
 
+    /**
+     * A new bill. A sale or purchase is saved first ("जारी गर्न बाँकी"): it
+     * touches neither stock nor money until it is issued (issue=1 issues it
+     * at once). Income and expenses are kept at once, as before.
+     */
     public function store(Request $request)
     {
         $side = $this->side($request);
         [$type, $kind] = self::SIDES[$side];
         $this->allow('create');
+        $staged = self::staged($side);
 
-        $simple = $this->simple($request, $side);
-        $meta = $this->prepare($request, $side);
-        if ($simple) {
-            $request->merge(['tax_percent' => $simple['tax_percent']]);
-            $meta['pos'] = $simple['pos'] + $meta['pos'];
-        }
-        $data = $this->validated($request, $type);
-        $this->checkAccount($meta, (float) ($data['paid_now'] ?? 0));
+        [$data, $meta, $simple] = $this->gather($request, $side);
         if ($side === 'sales') {
-            $data['lines'] = $this->allocateLines($data['lines']);
+            // Refused now if the stock is not there; the batches are taken when it is issued.
+            $this->allocateLines($data['lines']);
         }
 
-        $invoice = DB::transaction(function () use ($data, $type, $kind, $request, $meta, $simple) {
-            [$sequence, $number] = Invoice::nextNumber($type);
+        $invoice = DB::transaction(function () use ($data, $type, $kind, $side, $request, $meta, $simple, $staged) {
+            [$sequence, $number] = Invoice::nextNumber($type, $side);
 
             $invoice = new Invoice([
                 'type' => $type,
@@ -218,28 +249,21 @@ class BillController extends InvoiceController
                 'sequence' => $sequence,
                 'number' => $number,
                 'created_by' => Auth::id(),
+                'stage' => $staged ? Invoice::SAVED : Invoice::ISSUED,
             ]);
-            $invoice->pos = $meta['pos'];
+            $invoice->pos = $this->withPay($meta, $data, $staged);
             $this->fill($invoice, $data);
-            $invoice->syncStock();
 
-            $paidNow = $meta['cheque'] ? 0 : min((float) ($data['paid_now'] ?? 0), $invoice->total);
-            if ($paidNow > 0) {
-                $invoice->payments()->create([
-                    'type' => $type,
-                    'party_id' => $invoice->party_id,
-                    'date' => $invoice->date,
-                    'amount' => $paidNow,
-                    'method' => $data['payment_method'] ?? 'cash',
-                    'money_account_id' => $meta['account']?->id,
-                    'reference' => $data['payment_reference'] ?? null,
-                    'created_by' => Auth::id(),
+            if (! $staged) {
+                $invoice->syncStock();
+                $this->book($invoice, $meta['cheque'], (float) ($data['paid_now'] ?? 0), [
+                    'method' => $data['payment_method'] ?? 'cash', 'account_id' => $meta['account']?->id, 'reference' => $data['payment_reference'] ?? null,
                 ]);
+                if ($simple) {
+                    $this->syncWithheld($invoice, $simple);
+                }
+                $invoice->refreshPaid();
             }
-            if ($simple) {
-                $this->syncWithheld($invoice, $simple);
-            }
-            $invoice->refreshPaid();
             $this->attach($invoice, $request, $data);
 
             // A draft completed: it is done with.
@@ -250,12 +274,287 @@ class BillController extends InvoiceController
             return $invoice;
         });
 
+        if ($staged && $request->boolean('issue')) {
+            $this->issueBill($invoice);
+        }
+
         return redirect()->route('accounts.bills.'.$side, $request->input('after') === 'new' ? ['new' => 1] : [])
             ->with([
                 'alert-type' => 'success',
-                'message' => __(':number saved', ['number' => $invoice->number]),
+                'message' => $invoice->is_saved
+                    ? __(':number saved — not issued yet', ['number' => $invoice->number])
+                    : __(':number saved', ['number' => $invoice->number]),
                 'saved_bill' => $invoice->id,
             ]);
+    }
+
+    /** A sale or purchase not issued yet, corrected freely — no reason, no approval. */
+    public function update(Request $request, Invoice $invoice)
+    {
+        $side = $this->side($request);
+        $this->allow('create');
+        abort_unless($this->isBill($invoice) && $invoice->is_saved, 404);
+
+        [$data, $meta] = $this->gather($request, $side);
+        if ($side === 'sales') {
+            $this->allocateLines($data['lines']);
+        }
+
+        DB::transaction(function () use ($invoice, $data, $meta, $request) {
+            $invoice->pos = $this->withPay($meta, $data, true) + array_intersect_key($invoice->pos ?? [], array_flip(['history']));
+            $this->fill($invoice, $data);
+            $this->attach($invoice, $request, $data);
+        });
+
+        if ($request->boolean('issue')) {
+            $this->issueBill($invoice);
+        }
+
+        return redirect()->route('accounts.bills.'.$side)->with([
+            'alert-type' => 'success',
+            'message' => $invoice->is_saved ? __(':number saved — not issued yet', ['number' => $invoice->number]) : __(':number issued', ['number' => $invoice->number]),
+            'saved_bill' => $invoice->id,
+        ]);
+    }
+
+    /**
+     * "मस्यौदा हटाउनुहोस्": a bill saved but not issued yet is still a draft —
+     * nothing in the money or the stock — so it can be deleted (the reference
+     * lets a draft go, after "यो मस्यौदा हटाउने?"). Issued bills cannot.
+     */
+    public function discard(Request $request, Invoice $invoice)
+    {
+        $side = $this->side($request);
+        $this->allow('create');
+        abort_unless($this->isBill($invoice), 404);
+        if (! $invoice->is_saved) {
+            throw ValidationException::withMessages(['issue' => __(':number is already issued.', ['number' => $invoice->number])]);
+        }
+        DB::transaction(fn () => $invoice->delete());
+
+        return redirect()->route('accounts.bills.'.$side)->with([
+            'alert-type' => 'success', 'message' => $invoice->number.' — '.__('Draft deleted'),
+        ]);
+    }
+
+    /** "बिल जारी गर्नुहोस्": the saved bill now moves the stock and the money, and is locked. */
+    public function issue(Request $request, Invoice $invoice)
+    {
+        $side = $this->side($request);
+        $this->allow('create');
+        abort_unless($this->isBill($invoice) && self::staged($side), 404);
+        if (! $invoice->is_saved) {
+            throw ValidationException::withMessages(['issue' => __(':number is already issued.', ['number' => $invoice->number])]);
+        }
+
+        $this->issueBill($invoice);
+
+        return redirect()->route('accounts.bills.'.$side)->with([
+            'alert-type' => 'success',
+            'message' => __(':number issued', ['number' => $invoice->number]),
+            'saved_bill' => $invoice->id,
+            'issued_bill' => $invoice->id,
+        ]);
+    }
+
+    /**
+     * What is still owed on an issued bill, paid (purchases: "बाँकी रकम
+     * तिर्नुहोस्") or received: amount, date, how, into / from which
+     * account, reference and note.
+     */
+    public function pay(Request $request, Invoice $invoice)
+    {
+        $side = $this->side($request);
+        $this->allow('create');
+        abort_unless($this->isBill($invoice) && ! $invoice->is_saved, 404);
+
+        $data = $request->validate([
+            'amount' => 'required|numeric|min:0.01',
+            'date' => 'required|date|before_or_equal:today',
+            'method' => ['required', Rule::in(array_keys(self::METHODS))],
+            'money_account_id' => 'nullable|integer',
+            'reference' => 'nullable|string|max:100',
+            'note' => 'nullable|string|max:255',
+        ], [
+            'amount.required' => __('Enter the amount.'),
+            'method.required' => __('Pick how it was paid.'),
+        ]);
+        if ($data['amount'] > $invoice->due + 0.001) {
+            throw ValidationException::withMessages(['amount' => __('Only :due is due on this invoice.', ['due' => money($invoice->due)])]);
+        }
+        $account = ! empty($data['money_account_id']) ? MoneyAccount::active()->find($data['money_account_id']) : null;
+        $this->checkAccount(['method' => $data['method'], 'account' => $account], (float) $data['amount'], false, $invoice->type === 'expense');
+        if ($data['method'] === 'cheque' && blank($data['reference'] ?? null)) {
+            throw ValidationException::withMessages(['reference' => __('Enter the cheque number.')]);
+        }
+
+        DB::transaction(function () use ($invoice, $data, $account) {
+            $invoice->payments()->create([
+                'type' => $invoice->type,
+                'party_id' => $invoice->party_id,
+                'date' => $data['date'],
+                'amount' => round((float) $data['amount'], 2),
+                'method' => self::METHODS[$data['method']] ?? 'cheque',
+                'money_account_id' => $account?->id,
+                'reference' => $data['reference'] ?? null,
+                'note' => $data['note'] ?? null,
+                'created_by' => Auth::id(),
+            ]);
+            $invoice->refreshPaid();
+        });
+
+        return redirect()->route('accounts.bills.'.$side)->with([
+            'alert-type' => 'success', 'message' => __('Payment recorded'), 'saved_bill' => $invoice->id,
+        ]);
+    }
+
+    /** The page's items again (after a product is added the products page's way). */
+    public function items(Request $request, $side)
+    {
+        $this->allow('view');
+        [$type] = self::SIDES[$side];
+        $batches = $side === 'sales' ? Stock::batches() : collect();
+
+        return response()->json(AccountItem::with(['stockProduct.items.category', 'category'])
+            ->active()->whereHas('category', fn ($q) => $q->ofType($type)->active())
+            ->orderBy('name')->get()->map(fn ($item) => $this->itemData($item, $side, $batches))->values());
+    }
+
+    /** Sales and purchases are saved first and issued after; income and expenses are kept at once. */
+    public static function staged($side)
+    {
+        return in_array($side, ['sales', 'purchases'], true);
+    }
+
+    /**
+     * The form checked and turned into what the invoice screens take, with
+     * the page's own rules: on a sale or purchase the amount paid now must be
+     * written (0 = all on credit), and credit needs a named customer or
+     * supplier. Returns [data, meta, simple].
+     */
+    protected function gather(Request $request, $side)
+    {
+        [$type] = self::SIDES[$side];
+        $staged = self::staged($side);
+        if ($staged) {
+            $request->validate(['paid_now' => 'required|numeric|min:0'], [
+                'paid_now.required' => $side === 'sales' ? __('Enter the amount received, or press "Full amount".') : __('Enter the amount paid, or press "Full amount".'),
+            ]);
+        }
+
+        $simple = $this->simple($request, $side);
+        $meta = $this->prepare($request, $side);
+        if ($simple) {
+            $request->merge(['tax_percent' => $simple['tax_percent']]);
+            $meta['pos'] = $simple['pos'] + $meta['pos'];
+        }
+        $data = $this->validated($request, $type);
+        if ($meta['tax_amount'] !== null) {
+            $data['tax_amount'] = $meta['tax_amount'];
+        }
+        $this->checkAccount($meta, (float) ($data['paid_now'] ?? 0), ! $staged && $simple !== null, $type === 'expense');
+
+        if ($staged && empty($data['party_id'])) {
+            [$attributes] = $this->compute($data);
+            if ((float) ($data['paid_now'] ?? 0) + 0.001 < $attributes['total'] || $meta['cheque']) {
+                throw ValidationException::withMessages(['party_id' => $side === 'sales'
+                    ? __('Choose the customer for a credit sale.')
+                    : __('Choose the supplier for a credit purchase.')]);
+            }
+        }
+
+        return [$data, $meta, $simple];
+    }
+
+    /** The bill's extras, with — on a bill not issued yet — the money to book when it is. */
+    protected function withPay(array $meta, array $data, $staged)
+    {
+        $pos = $meta['pos'];
+        if (! $staged) {
+            return $pos;
+        }
+        $pos['pay'] = [
+            'amount' => round((float) ($data['paid_now'] ?? 0), 2),
+            'method' => $data['payment_method'] ?? null,
+            'account_id' => $meta['account']?->id,
+            'reference' => $data['payment_reference'] ?? null,
+            'cheque' => (bool) $meta['cheque'],
+        ];
+        // Nothing waits on a cheque until the bill is issued.
+        $pos['cheque'] = 0;
+
+        return $pos;
+    }
+
+    /** Money handed over with the bill: booked, or — a cheque — noted until it clears. */
+    protected function book(Invoice $invoice, $cheque, float $amount, array $pay)
+    {
+        $amount = min($amount, $invoice->total);
+        if ($cheque || $amount <= 0) {
+            return;
+        }
+        $invoice->payments()->create([
+            'type' => $invoice->type,
+            'party_id' => $invoice->party_id,
+            'date' => $invoice->date,
+            'amount' => $amount,
+            'method' => $pay['method'] ?? 'cash',
+            'money_account_id' => $pay['account_id'] ?? null,
+            'reference' => $pay['reference'] ?? null,
+            'created_by' => Auth::id(),
+        ]);
+    }
+
+    /**
+     * Issues a saved sale or purchase: a sale's lines go out soonest expiry
+     * first (as the stock stands now), the stock moves, the money handed
+     * over is booked, and from now on it changes only through a correction.
+     */
+    protected function issueBill(Invoice $invoice)
+    {
+        $side = self::sideOf($invoice);
+
+        DB::transaction(function () use ($invoice, $side) {
+            $invoice->refresh();
+            $pos = $invoice->pos ?? [];
+            $pay = $pos['pay'] ?? [];
+
+            if ($side === 'sales') {
+                $lines = $invoice->lines()->get()->map(fn ($l) => [
+                    'id' => $l->id, 'account_item_id' => $l->account_item_id, 'description' => $l->description,
+                    'quantity' => (float) $l->quantity, 'rate' => (float) $l->rate, 'batch' => $l->batch, 'expiry_date' => $l->expiry_date?->toDateString(),
+                ])->all();
+                $this->fill($invoice, ['lines' => $this->allocateLines($lines)] + $this->header($invoice));
+            }
+
+            unset($pos['pay']);
+            $cheque = ! empty($pay['cheque']);
+            if ($cheque) {
+                $pos['cheque'] = round(min((float) ($pay['amount'] ?? 0), $invoice->total), 2);
+            }
+            $invoice->pos = $pos;
+            $invoice->stage = Invoice::ISSUED;
+            $invoice->issued_at = now();
+            $invoice->issued_by = Auth::id();
+            $invoice->save();
+
+            $invoice->syncStock();
+            $this->book($invoice, $cheque, (float) ($pay['amount'] ?? 0), $pay);
+            $invoice->refreshPaid();
+        });
+
+        return $invoice;
+    }
+
+    /** A bill's header as the invoice screens fill it. */
+    protected function header(Invoice $invoice)
+    {
+        return [
+            'party_id' => $invoice->party_id, 'bill_number' => $invoice->bill_number, 'minute_id' => $invoice->minute_id,
+            'date' => $invoice->date->toDateString(), 'due_date' => $invoice->due_date?->toDateString(), 'note' => $invoice->note,
+            'discount' => $invoice->discount, 'tax_percent' => $invoice->tax_percent,
+            'tax_amount' => ! empty(($invoice->pos ?? [])['taxes']) ? $invoice->tax_amount : null,
+        ];
     }
 
     /**
@@ -268,6 +567,10 @@ class BillController extends InvoiceController
         $side = $this->side($request);
         $this->allow('edit');
         abort_unless($this->isBill($invoice), 404);
+        // Not issued yet: corrected freely, without a reason (update).
+        if ($invoice->is_saved) {
+            throw ValidationException::withMessages(['reason' => __(':number is not issued yet: correct it directly.', ['number' => $invoice->number])]);
+        }
 
         $request->validate(['reason' => 'required|string|max:300'], ['reason.required' => __('Write why the bill is being corrected.')]);
         if (BillCorrection::pending()->where('invoice_id', $invoice->id)->exists()) {
@@ -281,6 +584,11 @@ class BillController extends InvoiceController
         }
         $data = $this->validated($request, $invoice->type, $invoice);
         $data['reference_note'] = $meta['pos']['reference_note'];
+        // The page's links and taxes, kept with the bill as corrected.
+        $data['links'] = array_intersect_key($meta['pos'], array_flip(['agreement_id', 'agreement_label', 'budget', 'taxes', 'tax']));
+        if ($meta['tax_amount'] !== null) {
+            $data['tax_amount'] = $meta['tax_amount'];
+        }
         if ($simple) {
             $data['simple'] = $simple;
         }
@@ -408,7 +716,9 @@ class BillController extends InvoiceController
         // Still not below what has been paid on it since.
         $subtotal = collect($data['lines'])->sum(fn ($l) => round($l['quantity'] * $l['rate'], 2));
         $discount = min((float) ($data['discount'] ?? 0), $subtotal);
-        $total = round(($subtotal - $discount) * (1 + ($data['tax_percent'] ?? 0) / 100), 2);
+        $total = isset($data['tax_amount'])
+            ? round($subtotal - $discount + $data['tax_amount'], 2)
+            : round(($subtotal - $discount) * (1 + ($data['tax_percent'] ?? 0) / 100), 2);
         // Tax deducted at source follows the corrected amount; money paid does not.
         $paid = $invoice->paid;
         if (! empty($data['simple'])) {
@@ -421,11 +731,14 @@ class BillController extends InvoiceController
         DB::transaction(function () use ($invoice, $data, $correction, $note) {
             $pos = $invoice->pos ?? [];
             $pos['reference_note'] = $data['reference_note'] ?? ($pos['reference_note'] ?? '');
+            if (array_key_exists('links', $data)) {
+                $pos = array_diff_key($pos, array_flip(['agreement_id', 'agreement_label', 'budget', 'taxes', 'tax'])) + $data['links'];
+            }
             if (! empty($data['simple'])) {
                 $pos = $data['simple']['pos'] + $pos;
             }
             $invoice->pos = $pos;
-            $this->fill($invoice, collect($data)->except('simple')->all());
+            $this->fill($invoice, collect($data)->except(['simple', 'links'])->all());
             $invoice->syncStock();
             if (! empty($data['simple'])) {
                 $this->syncWithheld($invoice, $data['simple']);
@@ -441,9 +754,15 @@ class BillController extends InvoiceController
 
     /**
      * Turns the page's own fields into what the invoice screens take:
-     * discount in % becomes an amount, the tax rate picked becomes its
-     * percentage, the method becomes the one booked. Returns what the bill
-     * keeps besides (cheque, account, reference description).
+     * discount in % becomes an amount, the taxes picked become their amount
+     * (and the percentage they come to), the method becomes the one booked.
+     * Returns what the bill keeps besides (cheque, account, reference
+     * description, agreement, budget programme, taxes).
+     *
+     * Taxes: one or more of the office's rates in force, each on the net
+     * amount or compound (on the net plus the taxes before it), as the
+     * reference's "＋ कर छान्नुहोस्" has them. An older form's single
+     * tax_rate_id is one tax on the net amount.
      */
     protected function prepare(Request $request, $side)
     {
@@ -466,13 +785,30 @@ class BillController extends InvoiceController
             throw ValidationException::withMessages(['discount' => __('The discount must be less than the subtotal.')]);
         }
 
-        $taxRate = null;
-        if ($request->filled('tax_rate_id')) {
-            $taxRate = TaxRate::inForce($taxSide)->find($request->input('tax_rate_id'));
-            if (! $taxRate) {
+        $picked = collect($request->input('taxes', []))->filter(fn ($t) => ! empty($t['id']))->values();
+        if ($picked->isEmpty() && $request->filled('tax_rate_id')) {
+            $picked = collect([['id' => $request->input('tax_rate_id'), 'basis' => 'net']]);
+        }
+        $net = max(0, round($subtotal - min($discount, $subtotal), 2));
+        $taxes = [];
+        $taxTotal = 0.0;
+        foreach ($picked as $row) {
+            $rate = TaxRate::inForce($taxSide)->find($row['id']);
+            if (! $rate) {
                 throw ValidationException::withMessages(['tax_rate_id' => __('That tax rate is not in force today.')]);
             }
+            if (collect($taxes)->contains('id', $rate->id)) {
+                throw ValidationException::withMessages(['tax_rate_id' => __(':tax is picked twice.', ['tax' => $rate->label])]);
+            }
+            $basis = ($row['basis'] ?? 'net') === 'compound' ? 'compound' : 'net';
+            $base = $basis === 'compound' ? $net + $taxTotal : $net;
+            $amount = round($base * $rate->rate / 100, 2);
+            $taxes[] = ['id' => $rate->id, 'name' => $rate->name, 'rate' => (float) $rate->rate, 'basis' => $basis, 'amount' => $amount];
+            $taxTotal = round($taxTotal + $amount, 2);
         }
+        // One tax on the net amount is a plain percentage; more, or compound, keep their exact amount.
+        $exact = count($taxes) > 1 || ($taxes[0]['basis'] ?? 'net') === 'compound';
+        $percent = count($taxes) === 1 && ! $exact ? $taxes[0]['rate'] : ($net > 0 ? round($taxTotal / $net * 100, 2) : 0);
 
         $method = $request->input('method');
         if (! array_key_exists((string) $method, self::METHODS)) {
@@ -489,9 +825,30 @@ class BillController extends InvoiceController
 
         $account = $request->filled('money_account_id') ? MoneyAccount::active()->find($request->input('money_account_id')) : null;
 
+        // The agreement it was made under (an "agreements" office record), when the office keeps them.
+        $agreement = null;
+        if ($request->filled('agreement_id') && Office::uses('agreements')) {
+            $record = OfficeRecord::ofModule('agreements')->find($request->input('agreement_id'));
+            if (! $record) {
+                throw ValidationException::withMessages(['agreement_id' => __('Select an agreement from the list.')]);
+            }
+            $agreement = $record;
+        }
+
+        // A purchase may belong to a programme of an approved budget (income and expenses: simple()).
+        $budget = null;
+        if ($side === 'purchases' && $request->filled('budget_program')) {
+            $found = collect(self::programs())->firstWhere('key', $request->input('budget_program'));
+            if (! $found) {
+                throw ValidationException::withMessages(['budget_program' => __('Select a program from an approved budget.')]);
+            }
+            [$budgetId, $index] = array_map('intval', explode(':', $found['key']));
+            $budget = ['budget_id' => $budgetId, 'program' => $index, 'label' => $found['label']];
+        }
+
         $request->merge([
             'discount' => $discount,
-            'tax_percent' => $taxRate ? $taxRate->rate : 0,
+            'tax_percent' => $percent,
             'payment_method' => $method ? (self::METHODS[$method] ?? 'cheque') : null,
         ]);
 
@@ -499,14 +856,20 @@ class BillController extends InvoiceController
             'account' => $account,
             'method' => $method,
             'cheque' => $cheque,
+            'tax_amount' => $exact ? $taxTotal : null,
             'pos' => array_filter([
                 'method' => $paid > 0 ? $method : 'credit',
-                'tax' => $taxRate?->label,
+                'tax' => $taxes ? implode(' + ', array_map(fn ($t) => $t['name'].' '.($t['rate'] + 0).'%'.($t['basis'] === 'compound' ? ' ('.__('compound').')' : ''), $taxes)) : null,
+                'taxes' => $taxes ?: null,
                 'account' => $account?->label,
                 'account_id' => $account?->id,
                 'cheque' => $cheque ? round($paid, 2) : 0,
                 'reference' => trim((string) $request->input('payment_reference')),
                 'reference_note' => trim((string) $request->input('reference_note')),
+                // As the POS keeps it: pos.agreement_id, with its label for the records.
+                'agreement_id' => $agreement?->id,
+                'agreement_label' => $agreement ? trim(($agreement->reference ? $agreement->reference.' · ' : '').$agreement->title) : null,
+                'budget' => $budget,
             ], fn ($v) => $v !== null),
         ];
     }
@@ -534,7 +897,16 @@ class BillController extends InvoiceController
         }
         [$type] = self::SIDES[$side];
 
+        // One of the reference's own headings: the item is made the first time.
+        $fixed = str_starts_with((string) $request->input('source'), 'fixed:') ? substr($request->input('source'), 6) : null;
+        if ($fixed !== null && isset(self::HEADINGS[$side][$fixed])) {
+            $category = AccountCategory::firstOrCreate(['type' => $type, 'name' => 'मुख्य शीर्षक'], ['status' => 1]);
+            $item = AccountItem::firstOrCreate(['account_category_id' => $category->id, 'name' => self::HEADINGS[$side][$fixed][0]], ['rate' => 0, 'status' => 1]);
+            $request->merge(['source' => $item->id]);
+        }
+
         $data = $request->validate([
+            'party_id' => 'required',
             'source' => ['required', $this->ours('account_items')],
             'description' => 'nullable|string|max:255',
             'amount' => 'required|numeric|min:0.01',
@@ -546,6 +918,7 @@ class BillController extends InvoiceController
             'received' => 'nullable|numeric|min:0',
             'budget_program' => 'nullable|string|max:40',
         ], [
+            'party_id.required' => $type === 'income' ? __('Choose who paid this income.') : __('Choose who was paid.'),
             'source.required' => $type === 'income' ? __('Pick where the income came from.') : __('Pick what the money was spent on.'),
             'receipt_state.required' => __('Say whether the money has changed hands.'),
             'tax_rate.required_unless' => __('Enter the tax rate.'),
@@ -636,14 +1009,37 @@ class BillController extends InvoiceController
         $existing ? $existing->update($values) : $invoice->payments()->create($values + ['created_by' => Auth::id()]);
     }
 
-    /** Bank, wallet and cheque name the office's own account the money went to. */
-    protected function checkAccount(array $meta, float $paid)
+    /**
+     * Bank, wallet and cheque name the office's own account the money went
+     * to. On Income / Expenses ($free) cash names a cash account too, when
+     * the office keeps one ("रकम जम्मा भएको खाता *"); a cash account may be
+     * named on any bill. Money paid out in cash cannot be more than that cash
+     * account holds ("नगद मौज्दात अपुग छ।").
+     */
+    protected function checkAccount(array $meta, float $paid, $free = false, $out = false)
     {
+        if ($paid > 0 && $meta['method'] === 'cash' && $meta['account']) {
+            if ($meta['account']->kind !== 'cash') {
+                throw ValidationException::withMessages(['money_account_id' => __('Pick the account the money is received into.')]);
+            }
+            if ($out) {
+                $ledger = new Ledger;
+                $id = $ledger->moneyFor('cash', $meta['account']->id);
+                $cash = is_int($id) ? (float) ($ledger->balances()->get($id)['closing'] ?? 0) : null;
+                if ($cash !== null && $cash < $paid - 0.004) {
+                    throw ValidationException::withMessages(['money_account_id' => 'नगद मौज्दात अपुग छ। / Insufficient cash balance (Rs. '.money(max(0, $cash)).').']);
+                }
+            }
+        }
+        if ($free && $paid > 0 && $meta['method'] === 'cash' && MoneyAccount::active()->where('kind', 'cash')->exists()
+            && (! $meta['account'] || $meta['account']->kind !== 'cash')) {
+            throw ValidationException::withMessages(['money_account_id' => __('Pick the account the money is received into.')]);
+        }
         if ($paid <= 0 || ! in_array($meta['method'], ['bank', 'wallet', 'cheque'], true)) {
             return;
         }
         $kind = $meta['method'] === 'wallet' ? 'wallet' : 'bank';
-        if (! $meta['account'] || ! $meta['account']->usable || $meta['account']->kind !== $kind) {
+        if (! $meta['account'] || ! $meta['account']->usable || ! $meta['account']->complete || $meta['account']->kind !== $kind) {
             throw ValidationException::withMessages(['money_account_id' => __('Pick the account the money is received into.')]);
         }
     }
@@ -661,7 +1057,7 @@ class BillController extends InvoiceController
 
         foreach ($lines as $line) {
             $item = $items->get($line['account_item_id'] ?? null);
-            if (! $item || ! $item->stockProduct) {
+            if (! $item || ! $item->stockProduct || $item->stockProduct->keep_stock === false) {
                 $out[] = $line;
                 continue;
             }
@@ -710,7 +1106,9 @@ class BillController extends InvoiceController
     protected function itemData(AccountItem $item, $side, $batches)
     {
         $stock = $item->stockProduct;
-        $lots = $stock && $side === 'sales' ? Stock::saleable($stock, $batches) : [];
+        // A product not kept in stock is billed like a service: no stock figure, never out of stock.
+        $tracked = $stock && $stock->keep_stock !== false;
+        $lots = $tracked && $side === 'sales' ? Stock::saleable($stock, $batches) : [];
 
         return [
             'id' => $item->id,
@@ -720,8 +1118,9 @@ class BillController extends InvoiceController
             'rate' => (float) $item->rate,
             'category' => $item->account_category_id,
             'categoryName' => $item->category?->name,
-            'stock' => $stock ? ($side === 'sales' ? round(collect($lots)->sum('quantity'), 3) : (float) $stock->quantity) : null,
+            'stock' => $tracked ? ($side === 'sales' ? round(collect($lots)->sum('quantity'), 3) : (float) $stock->quantity) : null,
             'lots' => collect($lots)->filter(fn ($l) => $l['batch'])->values(),
+            'track' => $tracked && $stock->track_expiry,
         ];
     }
 
@@ -738,11 +1137,13 @@ class BillController extends InvoiceController
         ];
     }
 
-    protected function billData(Invoice $bill, $pending)
+    protected function billData(Invoice $bill, $pending, $corrected = false)
     {
         $pos = $bill->pos ?? [];
         $payment = $bill->payments->first();
+        $pay = $pos['pay'] ?? null;
         $status = $bill->status === 'paid' ? 'paid' : ($bill->is_overdue ? 'overdue' : $bill->status);
+        $side = self::sideOf($bill);
 
         return [
             'id' => $bill->id,
@@ -758,13 +1159,25 @@ class BillController extends InvoiceController
             'subtotal' => $bill->subtotal, 'discount' => $bill->discount, 'tax_percent' => $bill->tax_percent, 'tax' => $bill->tax_amount,
             'total' => $bill->total, 'paid' => $bill->paid, 'due' => $bill->due, 'status' => $status,
             'source' => $bill->source,
+            'stage' => $bill->stage ?? Invoice::ISSUED,
+            'issuedAt' => $bill->issued_at ? bs_date($bill->issued_at).' '.$bill->issued_at->format('H:i') : null,
+            'issuedBy' => $bill->issuer?->name,
+            'createdBy' => $bill->creator?->name,
+            'corrected' => $corrected,
+            // Not issued yet: what will be booked when it is.
+            'pay' => $pay,
+            'paidNow' => $pay ? (float) $pay['amount'] : null,
             'method' => $pos['method'] ?? $payment?->method ?? 'credit',
+            'accountId' => $pos['account_id'] ?? $payment?->money_account_id,
             'account' => $pos['account'] ?? $payment?->moneyAccount?->label,
             'cheque' => (float) ($pos['cheque'] ?? 0),
             'chequeStatus' => $pos['cheque_status'] ?? null,
             'reference' => $pos['reference'] ?? $payment?->reference,
             'referenceNote' => $pos['reference_note'] ?? '',
             'taxName' => $pos['tax'] ?? null,
+            'taxes' => $pos['taxes'] ?? null,
+            'agreementId' => $pos['agreement_id'] ?? null, 'agreement' => $pos['agreement_label'] ?? null,
+            'partyCode' => $bill->party?->code, 'partyPhone' => $bill->party?->phone, 'partyAddress' => $bill->party?->address, 'partyPan' => $bill->party?->tax_number,
             'taxMode' => $pos['tax_mode'] ?? null, 'taxRate' => (float) ($pos['tax_rate'] ?? 0),
             'withheld' => (float) ($pos['withheld'] ?? 0), 'withholdingType' => $pos['withholding_type'] ?? null, 'withholdingRef' => $pos['withholding_reference'] ?? null,
             'selfTax' => (float) ($pos['self_tax'] ?? 0), 'receiptState' => $pos['receipt_state'] ?? null,
@@ -776,9 +1189,17 @@ class BillController extends InvoiceController
                 'category' => $l->account_category_id,
             ])->values(),
             'attachments' => $bill->attachments->count(),
+            'files' => $bill->attachments->map(fn ($a) => ['name' => $a->name, 'url' => $a->url])->values(),
+            'payments' => $bill->payments->map(fn ($p) => [
+                'date' => $p->date?->toDateString(), 'bs' => $p->date ? bs_date($p->date) : null, 'amount' => (float) $p->amount,
+                'method' => $p->method, 'account' => $p->moneyAccount?->label, 'reference' => $p->reference, 'note' => $p->note,
+            ])->values(),
             'pending' => $pending,
             'show' => route('accounts.invoices.show', $bill),
             'print' => route('accounts.invoices.print', $bill),
+            'returns' => in_array($side, ['sales', 'purchases'], true) && \Illuminate\Support\Facades\Route::has('accounts.returns.index')
+                ? route('accounts.returns.index', ['bill' => $bill->id, 'side' => $side === 'sales' ? 'sales' : 'purchase']) : null,
+            'dues' => route('accounts.receivables.index', $side === 'sales' || $side === 'income' ? [] : ['side' => 'payable']),
         ];
     }
 
@@ -800,7 +1221,7 @@ class BillController extends InvoiceController
             'decidedAt' => $c->decided_at?->format('Y-m-d H:i'),
             'note' => $c->decision_note,
             'before' => $c->before,
-            'afterTotal' => round(($subtotal - $discount) * (1 + ($after['tax_percent'] ?? 0) / 100), 2),
+            'afterTotal' => isset($after['tax_amount']) ? round($subtotal - $discount + $after['tax_amount'], 2) : round(($subtotal - $discount) * (1 + ($after['tax_percent'] ?? 0) / 100), 2),
             'afterLines' => collect($after['lines'] ?? [])->map(fn ($l) => ['name' => ($l['description'] ?? '') ?: (AccountItem::find($l['account_item_id'] ?? 0)?->name ?? ''), 'qty' => (float) $l['quantity'], 'rate' => (float) $l['rate']])->values(),
             'approve' => route('accounts.bill-corrections.approve', $c),
             'reject' => route('accounts.bill-corrections.reject', $c),

@@ -154,6 +154,8 @@ class Office extends Model
         'modules' => 'array',
         'status' => 'boolean',
         'expires_on' => 'date',
+        // Up to three photos for the POS banner, set by the super admin (paths on the public disk).
+        'pos_banners' => 'array',
     ];
 
     /** Days before expiry when the office starts being warned. */

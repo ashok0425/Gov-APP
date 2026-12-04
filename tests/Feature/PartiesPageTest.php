@@ -57,8 +57,11 @@ class PartiesPageTest extends TestCase
         $this->add(['name' => 'Gita', 'phone' => '', 'code' => 'cus-0001'])->assertSessionHasErrors('code');
 
         // Editing keeps the ID and the opening balance; a customer in use can't be deleted.
-        $this->put(route('accounts.parties.update', $sita), ['type' => 'customer', 'from' => 'list', 'name' => 'Sita Thapa', 'phone' => '9811111111', 'code' => 'X', 'opening_balance' => 9999, 'address' => 'Dhulikhel', 'status' => 1])
-            ->assertSessionHasNoErrors();
+        // Even the approver's own change to a customer in use needs its reason, kept in the history.
+        $edit = ['type' => 'customer', 'from' => 'list', 'name' => 'Sita Thapa', 'phone' => '9811111111', 'code' => 'X', 'opening_balance' => 9999, 'address' => 'Dhulikhel', 'status' => 1];
+        $this->put(route('accounts.parties.update', $sita), $edit)->assertSessionHasErrors('request_reason');
+        $this->assertNull($sita->fresh()->address);
+        $this->put(route('accounts.parties.update', $sita), $edit + ['request_reason' => 'Moved to Dhulikhel'])->assertSessionHasNoErrors();
         $sita->refresh();
         $this->assertSame(['CUS-0001', 500.0, 'Dhulikhel'], [$sita->code, $sita->opening_balance, $sita->address]);
         $this->delete(route('accounts.parties.destroy', $sita));
@@ -68,7 +71,27 @@ class PartiesPageTest extends TestCase
         $this->put(route('accounts.parties.update', $sita), ['type' => 'customer', 'from' => 'list', 'name' => 'Sita Thapaa', 'phone' => '9811111111', 'status' => 1])->assertSessionHasErrors('correction_reason');
         $this->put(route('accounts.parties.update', $sita), ['type' => 'customer', 'from' => 'list', 'name' => 'Seeta Thapa', 'phone' => '9811111111', 'status' => 1, 'correction_reason' => 'Spelling'])->assertSessionHasNoErrors();
         $this->assertSame('Seeta Thapa', $sita->fresh()->name);
-        $this->get(route('accounts.parties.index', ['type' => 'customer']))->assertSee('Seeta Thapa')->assertSee('Sita Thapa');
+        $page = $this->get(route('accounts.parties.index', ['type' => 'customer']))->assertSee('Seeta Thapa')->assertSee('Sita Thapa')
+            ->assertSee('Moved to Dhulikhel')->assertSee('novalidate', false);
+
+        // Both changes are in the history with their reasons, tied to their audit lines; they are not requests.
+        $history = $page->viewData('history');
+        $this->assertCount(2, $history);
+        $this->assertSame(['Spelling', 'Moved to Dhulikhel'], $history->pluck('reason')->all());
+        $this->assertSame([$sita->id, $sita->id], $history->pluck('partyId')->all());
+        $this->assertSame('Admin', $history[0]['by']);
+        $this->assertNull($history[0]['approvedBy']);
+        $this->assertCount(0, $page->viewData('corrections'));
+        $this->assertSame(2, PartyCorrection::withoutGlobalScopes()->where('direct', true)->whereNotNull('audit_log_id')->count());
+
+        // No change, no reason needed.
+        $this->put(route('accounts.parties.update', $sita), ['type' => 'customer', 'from' => 'list', 'name' => 'Seeta Thapa', 'phone' => '9811111111', 'address' => 'Dhulikhel', 'status' => 1])->assertSessionHasNoErrors();
+
+        // Deleting a customer not in use; the message shows in the page, not as a toast.
+        $gita = Party::create(['type' => 'customer', 'name' => 'Gita', 'code' => 'CUS-0009', 'status' => true]);
+        $this->delete(route('accounts.parties.destroy', $gita))->assertRedirect();
+        $this->assertSoftDeleted($gita);
+        $this->get(route('accounts.parties.index', ['type' => 'customer']))->assertSee('notice: "Deleted"', false)->assertDontSee('toastr.success("Deleted")', false);
     }
 
     public function test_staff_corrections_to_a_supplier_in_use_wait_for_approval(): void
@@ -99,6 +122,12 @@ class PartiesPageTest extends TestCase
         $this->post(route('accounts.parties.corrections.approve', $correction), ['note' => 'OK'])->assertRedirect();
         $this->assertSame('Banepa', $abc->fresh()->address);
         $this->assertSame('approved', $correction->fresh()->status);
-        $this->get(route('accounts.parties.index', ['type' => 'supplier']))->assertOk()->assertSee('Moved shop');
+        $this->assertNotNull($correction->fresh()->audit_log_id);
+        $page = $this->get(route('accounts.parties.index', ['type' => 'supplier']))->assertOk()->assertSee('Moved shop');
+
+        // The history line says why, who asked and who approved.
+        $line = $page->viewData('history')->first();
+        $this->assertSame(['Moved shop', 'Clerk', 'Admin'], [$line['reason'], $line['by'], $line['approvedBy']]);
+        $this->assertSame(['Banepa'], array_column($line['changes'], 1));
     }
 }

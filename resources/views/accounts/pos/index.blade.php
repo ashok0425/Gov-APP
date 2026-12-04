@@ -5,7 +5,7 @@
     rules. Prices, stock and the bill itself are checked again on the server.
 --}}
 @section('main-content')
-<link href="{{ asset('admin/css/pos.css') }}?v=4" rel="stylesheet" />
+<link href="{{ asset('admin/css/pos.css') }}?v=5" rel="stylesheet" />
 
 <div class="ncpos" id="ncpos">
     <section class="pos-intro">
@@ -23,6 +23,22 @@
         </div>
     </section>
 
+    @if ($mode === 'counter')
+        {{-- Photos set by the super admin on the client form; the maroon design when there are none. --}}
+        <div class="pos-photo-banner{{ count($banners) ? '' : ' is-fallback' }}" id="posBanner">
+            @if (count($banners))
+                <div id="ncPosPhotoSlider" role="region">
+                    @foreach ($banners as $i => $src)<img src="{{ $src }}" alt="" draggable="false">@endforeach
+                </div>
+                @if (count($banners) > 1)
+                    <div id="ncPosPhotoDots">@foreach ($banners as $i => $src)<button type="button" data-photo="{{ $i }}" aria-current="{{ $i ? 'false' : 'true' }}"></button>@endforeach</div>
+                @endif
+            @else
+                <div class="pos-banner-fallback"><strong id="bannerShop"></strong><span id="bannerText"></span></div>
+            @endif
+        </div>
+    @endif
+
     <div class="workspace" id="counterWorkspace" @if ($mode === 'sales') hidden @endif>
         <div class="pos-mobile-segments">
             <button type="button" id="mobileProductsTop" aria-pressed="true"></button>
@@ -34,6 +50,7 @@
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg>
                     <input type="search" id="productSearch" autocomplete="off">
                 </div>
+                <span class="shortcut" id="scanHint"></span>
             </div>
             <nav class="categories" id="categories"></nav>
             <div class="grid-heading"><h2 id="itemsTitle"></h2><span id="productCount"></span></div>
@@ -91,11 +108,21 @@
                             </div>
                         </div>
                     @endif
+                    @if ($agreements !== null)
+                        <div class="nc-ref-field">
+                            <label for="refAgreementPicker" id="refAgreementLabel"></label>
+                            <div class="nc-ref-row">
+                                <button type="button" class="nc-ref-select" id="refAgreementPicker" aria-haspopup="dialog"></button>
+                                <button type="button" class="nc-ref-view-button" id="refAgreementView"></button>
+                            </div>
+                        </div>
+                    @endif
                     <div class="nc-ref-field">
                         <label for="refNote" id="refNoteLabel"></label>
                         <textarea id="refNote" maxlength="4000" rows="3"></textarea>
                     </div>
                     <p class="nc-ref-linked" id="refLinked"></p>
+                    <p class="nc-ref-hint" id="refHint"></p>
                 </div>
             </details>
             <div class="cart-actions">
@@ -110,13 +137,20 @@
 
     <div class="bottom-panels">
         @if ($mode === 'counter')
-            {{-- Held orders stay with the counter; the sales records have a page of their own. --}}
+            {{-- As on the reference page: held orders and the sales records each open in place under the counter. --}}
             <button type="button" class="nc-archive-toggle" data-fold="heldPanel" aria-controls="heldPanel" aria-expanded="false"><span class="nc-fold-label"></span><span class="nc-fold-arrow" aria-hidden="true"></span></button>
             <section class="panel" id="heldPanel" hidden data-kind="holds"></section>
-            <a class="nc-archive-toggle" href="{{ route('accounts.pos.sales') }}" id="salesLink"><span class="nc-fold-label"></span><span class="nc-fold-arrow" aria-hidden="true">→</span></a>
+            <button type="button" class="nc-archive-toggle" data-fold="recentPanel" aria-controls="recentPanel" aria-expanded="false"><span class="nc-fold-label"></span><span class="nc-fold-arrow" aria-hidden="true"></span></button>
+            <section class="panel" id="recentPanel" hidden data-kind="sales"></section>
         @else
             <a class="nc-archive-toggle" href="{{ route('accounts.pos.index') }}" id="counterLink"><span class="nc-fold-label"></span><span class="nc-fold-arrow" aria-hidden="true">←</span></a>
             <section class="panel" id="recentPanel" data-kind="sales"></section>
+        @endif
+        @if (count($related))
+            <details class="panel pos-related" id="posRelated">
+                <summary id="relatedTitle"></summary>
+                <div class="pos-related-links">@foreach ($related as $link)<a href="{{ $link['href'] }}" data-ne="{{ $link['ne'] }}" data-en="{{ $link['en'] }}"></a>@endforeach</div>
+            </details>
         @endif
     </div>
 
@@ -171,6 +205,7 @@ const DATA = {
     lang: @json(str_starts_with(app()->getLocale(), 'ne') ? 'ne' : 'en'),
     localeUrl: @json(url('locale')),
     decisions: @json($decisions),
+    agreements: @json($agreements),
     holds: @json($holds),
     sales: @json($sales),
     shop: @json($settings->business_name ?: config('app.name')),
@@ -330,7 +365,9 @@ function render() {
         $('language').value = lang;
         $('modeTag').textContent = t('बिक्री काउन्टर', 'Sales counter');
         paintIntro();
-        $('productSearch').placeholder = t('सामानको नाम वा कोड खोज्नुहोस्', 'Search products by name or code');
+        $('productSearch').placeholder = t('सामान खोज्नुहोस् वा बारकोड स्क्यान गर्नुहोस्', 'Search products or scan a barcode');
+        $('scanHint').textContent = t('बारकोड + Enter', 'Barcode + Enter');
+        paintBanner();
         $('itemsTitle').textContent = t('सामान छान्नुहोस्', 'Choose products');
         const cats = [...new Set(products().map(p => String(p.category ?? '')).filter(Boolean))];
         $('categories').innerHTML = [['', t('सबै सामान', 'All products')], ...cats.map(c => [c, categoryName(c)])].map(([v, n]) => '<button type="button" data-category="' + esc(v) + '" aria-pressed="' + (category === v) + '">' + esc(n) + '</button>').join('');
@@ -361,6 +398,24 @@ function render() {
         $('goCart').textContent = t('कार्ट हेर्नुहोस्', 'View cart');
         paintProducts(); syncAccounts(); paintRecent();
     } catch (e) { notify(e.message, true); }
+}
+
+/* Photo banner: dots follow the slide; with no photos the maroon design names the shop. */
+function paintBanner() {
+    if ($('bannerShop')) { $('bannerShop').textContent = DATA.shop; $('bannerText').textContent = t('बिक्री काउन्टर · सामान छान्नुहोस्, भुक्तानी लिनुहोस्', 'Sales counter · choose products, take payment'); }
+    const slider = $('ncPosPhotoSlider');
+    if (slider) {
+        slider.setAttribute('aria-label', t('फोटो', 'Photos'));
+        [...slider.querySelectorAll('img')].forEach((img, i) => img.alt = DATA.shop + ' — ' + t('फोटो ', 'Photo ') + (i + 1));
+        for (const b of document.querySelectorAll('#ncPosPhotoDots button')) b.setAttribute('aria-label', t('फोटो ', 'Photo ') + (Number(b.dataset.photo) + 1));
+    }
+}
+if ($('ncPosPhotoSlider')) {
+    const slider = $('ncPosPhotoSlider'), dots = $('ncPosPhotoDots');
+    if (dots) {
+        dots.onclick = e => { const b = e.target.closest('[data-photo]'); if (b) slider.scrollTo({left: Number(b.dataset.photo) * slider.clientWidth, behavior: 'smooth'}); };
+        slider.addEventListener('scroll', () => { const i = Math.round(slider.scrollLeft / Math.max(1, slider.clientWidth)); [...dots.children].forEach((b, n) => b.setAttribute('aria-current', String(n === i))); }, {passive: true});
+    }
 }
 
 /* Title, hint and today's date, AD or BS. */
@@ -420,6 +475,8 @@ function showReceipt(bill, saved = false) {
         + (bill.due > 0 ? '<div class="receipt-total"><span>' + t('लिन बाँकी', 'Receivable') + '</span><span>' + money(bill.due) + '</span></div>' : '')
         + (bill.taxName ? '<div class="receipt-total"><span>' + t('कर सेटिङ', 'Tax setting') + '</span><span>' + esc(bill.taxName) + '</span></div>' : '')
         + (bill.cheque > 0 ? '<p>' + t('चेक साटिन बाँकी छ; प्राप्त रकममा जोडिएको छैन।', 'Cheque awaiting clearance; not counted as received.') + (bill.reference ? ' (' + esc(bill.reference) + ')' : '') + '</p>' : '')
+        + [[t('बैठक / निर्णय', 'Meeting / decision'), bill.decision], [t('सम्झौता', 'Agreement'), bill.agreement], [t('सन्दर्भ नोट', 'Reference note'), bill.referenceNote]]
+            .filter(([, v]) => v).map(([label, v]) => '<p class="receipt-ref">' + label + ': ' + esc(v) + '</p>').join('')
         + '<div class="center" style="margin-top:18px">' + t('धन्यवाद। फेरि आउनुहोला।', 'Thank you. Please visit again.') + '</div>'
         + '<p id="receiptNote" class="center">' + (saved ? t('जारी बिल · संशोधनका लागि बिक्री व्यवस्थापन प्रयोग गर्नुहोस्।', 'Issued receipt · use Sales management for correction requests.') : t('प्रिभ्यु मात्र — बिक्री जारी भएको छैन।', 'Preview only — sale not issued.')) + '</p>';
     $('receiptClose').textContent = t('बन्द', 'Close');
@@ -433,7 +490,8 @@ function preview() {
         const v = totals();
         if (!cart.length) return;
         showReceipt({date: today(), customer: selectedCustomer?.name, taxName: v.taxConfig ? v.taxConfig.name + ' ' + v.taxConfig.rate + '%' : '', items: cart.map(l => ({...l, amount: round(l.qty * l.rate)})), ...v,
-            method: $('method').value || 'credit', account: $('account').value ? $('account').selectedOptions[0]?.textContent : '', received: v.received, change: v.change, due: v.balance, cheque: v.pending, reference: $('reference').value.trim()}, false);
+            method: $('method').value || 'credit', account: $('account').value ? $('account').selectedOptions[0]?.textContent : '', received: v.received, change: v.change, due: v.balance, cheque: v.pending, reference: $('reference').value.trim(),
+            decision: refRecord('decision', refDecision) ? decisionLabel(refRecord('decision', refDecision)) : '', agreement: refRecord('agreement', refAgreement) ? decisionLabel(refRecord('agreement', refAgreement)) : '', referenceNote: $('refNote').value.trim()}, false);
     } catch (e) { notify(e.message, true); }
 }
 
@@ -450,8 +508,8 @@ $('confirmDialog').oncancel = e => { e.preventDefault(); finish(false); };
 
 function resetCart() {
     cart = [];
+    // The tax setting stays as picked for the next sale.
     $('discount').value = '0'; $('tender').value = ''; $('method').value = ''; $('reference').value = '';
-    $('tax').value = '';
     setReferences({});
     chooseCustomer('');
     syncAccounts(); paintCart(); paintProducts();
@@ -470,7 +528,7 @@ async function checkout() {
             method: v.tender > 0 ? $('method').value : null, tendered: v.tender,
             account_id: v.tender > 0 && $('account').value ? Number($('account').value) : null,
             reference: $('reference').value.trim(),
-            minute_id: refDecision || null, reference_note: $('refNote').value.trim(),
+            minute_id: refDecision || null, agreement_id: refAgreement || null, reference_note: $('refNote').value.trim(),
         });
         for (const fresh of res.products || []) { const i = DATA.products.findIndex(p => p.id === fresh.id); if (i > -1) DATA.products[i] = fresh; }
         DATA.sales.unshift(res.bill);
@@ -481,50 +539,76 @@ async function checkout() {
     finally { busy = false; paintCart(); }
 }
 
-/* Link a decision and describe the reference — optional, as on every form of the reference design. */
-let refDecision = '';
-function decision(id) { return (DATA.decisions || []).find(d => String(d.id) === String(id)); }
+/* Link a decision and/or an agreement and describe the reference — all optional, as on every form of the reference design. */
+let refDecision = '', refAgreement = '', refKind = 'decision';
+const REF = {
+    decision: {list: () => DATA.decisions || [], picker: 'refDecisionPicker', view: 'refDecisionView', label: 'refDecisionLabel',
+        find: ['बैठक / निर्णय खोज्नुहोस्', 'Find a meeting / decision'], choose: ['बैठक / निर्णय छान्नुहोस्', 'Choose a meeting / decision']},
+    agreement: {list: () => DATA.agreements || [], picker: 'refAgreementPicker', view: 'refAgreementView', label: 'refAgreementLabel',
+        find: ['सम्झौता खोज्नुहोस्', 'Find an agreement'], choose: ['सम्झौता छान्नुहोस्', 'Choose an agreement']},
+};
+function refValue(kind) { return kind === 'agreement' ? refAgreement : refDecision; }
+function refRecord(kind, id) { return id ? REF[kind].list().find(d => String(d.id) === String(id)) : null; }
+function decision(id) { return refRecord('decision', id); }
 function decisionLabel(d) { return [...new Set([d.date, d.title, d.number].filter(Boolean))].join(' · '); }
-function setReferences(r) { refDecision = r.minute_id ? String(r.minute_id) : ''; $('refNote').value = r.note || ''; paintReferences(); }
+function setReferences(r) {
+    refDecision = r.minute_id ? String(r.minute_id) : '';
+    refAgreement = r.agreement_id ? String(r.agreement_id) : '';
+    $('refNote').value = r.note || '';
+    // A restored link opens the section so it is seen.
+    $('posRefs').open = !!(refDecision || refAgreement || r.note);
+    paintReferences();
+}
 function paintReferences() {
     $('refsTitle').textContent = t('आवश्यक भए निर्णय वा सम्झौता जोड्नुहोस्।', 'Link a decision or agreement if needed.');
     $('refNoteLabel').textContent = t('यस सन्दर्भको विवरण — भएमा', 'Description of this reference — optional');
     $('refNote').placeholder = t('जस्तै: सम्झौता नं. १२ को बुँदा ३ अनुसार सामग्री खरिद गरिएको।', 'Example: Materials purchased under clause 3 of agreement no. 12.');
-    const d = refDecision ? decision(refDecision) : null;
-    if ($('refDecisionPicker')) {
-        $('refDecisionLabel').textContent = t('बैठक / निर्णय खोज्नुहोस्', 'Find a meeting / decision');
-        $('refDecisionPicker').textContent = d ? decisionLabel(d) : t('नाम, नम्बर वा मितिबाट खोज्नुहोस्…', 'Search by name, number or date…');
-        $('refDecisionView').textContent = t('हेर्नुहोस्', 'View');
-        $('refDecisionView').disabled = !d;
+    $('refHint').textContent = t('निर्णय वा सम्झौता नछानी विवरण मात्रै लेख्न वा सबै खाली छोड्न पनि मिल्छ।', 'You may add a description alone or leave everything blank.');
+    const linked = [];
+    for (const kind of ['decision', 'agreement']) {
+        const c = REF[kind], d = refRecord(kind, refValue(kind));
+        if (d) linked.push(decisionLabel(d));
+        if (!$(c.picker)) continue;
+        $(c.label).textContent = t(...c.find);
+        $(c.picker).textContent = d ? decisionLabel(d) : t('नाम, नम्बर वा मितिबाट खोज्नुहोस्…', 'Search by name, number or date…');
+        $(c.view).textContent = t('हेर्नुहोस्', 'View');
+        $(c.view).disabled = !d;
     }
-    $('refLinked').textContent = d ? t('जोडिएको सन्दर्भ: ', 'Linked reference: ') + decisionLabel(d) : '';
+    $('refLinked').textContent = linked.length ? t('जोडिएको सन्दर्भ: ', 'Linked reference: ') + linked.join(' / ') : '';
 }
 function paintPicker() {
-    const q = $('refPickerSearch').value, rows = [{id: '', label: t('— नजोड्ने / खाली छोड्ने —', '— Do not link / leave blank —')}, ...(DATA.decisions || [])
-        .map(d => ({id: String(d.id), label: decisionLabel(d), small: [d.bs, d.number].filter(Boolean).join(' · '), score: NCSearch.rank([d.title, d.number, d.date, d.bs, d.summary], q)}))
+    const q = $('refPickerSearch').value, rows = [{id: '', label: t('— नजोड्ने / खाली छोड्ने —', '— Do not link / leave blank —')}, ...REF[refKind].list()
+        .map(d => ({id: String(d.id), label: decisionLabel(d), small: [d.bs, d.number, d.party].filter(Boolean).join(' · '), score: NCSearch.rank([d.title, d.number, d.date, d.bs, d.summary, d.party], q)}))
         .filter(d => Number.isFinite(d.score)).sort((a, b) => a.score - b.score)];
     $('refPickerCount').textContent = t('भेटिएका: ', 'Found: ') + (rows.length - 1);
     $('refPickerList').innerHTML = rows.map(r => '<button type="button" data-ref="' + esc(r.id) + '">' + esc(r.label) + (r.small ? '<small>' + esc(r.small) + '</small>' : '') + '</button>').join('');
 }
-if ($('refDecisionPicker')) {
-    $('refDecisionPicker').onclick = () => {
-        $('refPickerTitle').textContent = t('बैठक / निर्णय छान्नुहोस्', 'Choose a meeting / decision');
+for (const kind of ['decision', 'agreement']) {
+    const c = REF[kind];
+    if (!$(c.picker)) continue;
+    $(c.picker).onclick = () => {
+        refKind = kind;
+        $('refPickerTitle').textContent = t(...c.choose);
         $('refPickerSearch').placeholder = t('नाम, नम्बर वा मितिबाट खोज्नुहोस्…', 'Search by name, number or date…');
         $('refPickerClose').textContent = t('बन्द गर्नुहोस्', 'Close');
         $('refPickerSearch').value = ''; paintPicker(); $('refPicker').showModal(); $('refPickerSearch').focus();
     };
-    $('refPickerSearch').oninput = paintPicker;
-    $('refPickerList').onclick = e => { const b = e.target.closest('[data-ref]'); if (b) { refDecision = b.dataset.ref; $('refPicker').close(); paintReferences(); } };
-    $('refPickerClose').onclick = () => $('refPicker').close();
-    $('refDecisionView').onclick = () => {
-        const d = decision(refDecision); if (!d) return;
+    $(c.view).onclick = () => {
+        const d = refRecord(kind, refValue(kind)); if (!d) return;
         $('refViewTitle').textContent = decisionLabel(d);
-        $('refViewText').textContent = [d.bs ? t('मिति (वि.सं.): ', 'Date (BS): ') + d.bs : '', d.summary || ''].filter(Boolean).join('\n\n');
+        $('refViewText').textContent = [d.bs ? t('मिति (वि.सं.): ', 'Date (BS): ') + d.bs : '', d.party ? t('व्यक्ति / संस्था: ', 'Person / organization: ') + d.party : '', d.summary || ''].filter(Boolean).join('\n\n');
         $('refViewClose').textContent = t('बन्द गर्नुहोस्', 'Close');
         $('refView').showModal();
     };
-    $('refViewClose').onclick = () => $('refView').close();
 }
+$('refPickerSearch').oninput = paintPicker;
+$('refPickerList').onclick = e => {
+    const b = e.target.closest('[data-ref]'); if (!b) return;
+    if (refKind === 'agreement') refAgreement = b.dataset.ref; else refDecision = b.dataset.ref;
+    $('refPicker').close(); paintReferences();
+};
+$('refPickerClose').onclick = () => $('refPicker').close();
+$('refViewClose').onclick = () => $('refView').close();
 
 /* Customer picker: search by name or code; walk-in by default. */
 let selectedCustomer = null, pickerOpen = false;
@@ -575,7 +659,7 @@ function walkIn() { return t('नगद बिक्री / साधारण 
 function records(kind) {
     if (kind === 'sales') return sales().map(b => ({...b, key: b.id, id: b.number, person: b.customer || walkIn(), received: Number(b.received || 0), balance: Number(b.due || 0), total: Number(b.total || 0)}));
     return holds().map(h => {
-        const items = (h.cart || []).map(l => { const p = find(l.item); return {name: p?.name || '#' + l.item, qty: l.qty, unit: p?.unit || '', rate: Number(p?.price || 0), category: p?.category}; });
+        const items = (h.cart || []).map(l => { const p = find(l.item); return {name: p?.name || '#' + l.item, code: p?.code || '', qty: l.qty, unit: p?.unit || '', rate: Number(p?.price || 0), category: p?.category}; });
         return {key: h.id, id: 'H-' + h.id, date: String(h.at || '').slice(0, 10), person: customer(h.party_id)?.name || walkIn(), items, received: 0, balance: 0, discount: Number(h.discount || 0),
             total: Math.max(0, items.reduce((a, l) => a + l.qty * l.rate, 0) - Number(h.discount || 0)), draft: true};
     });
@@ -583,7 +667,7 @@ function records(kind) {
 function filtered(kind) {
     const f = states[kind];
     return records(kind).filter(b => {
-        const txt = [b.id, b.person, ...b.items.flatMap(i => [i.name])].join(' ');
+        const txt = [b.id, b.person, ...b.items.flatMap(i => [i.name, i.code])].join(' ');
         return NCSearch.match(txt, f.q) && (!f.customer || b.person === f.customer)
             && (!f.category || b.items.some(i => String(i.category) === f.category))
             && (!f.from || b.date >= f.from) && (!f.to || b.date <= f.to)
@@ -665,6 +749,10 @@ function csv(kind) {
 }
 function previewRecords(kind) {
     const m = model(kind), html = '<h2>' + esc(m.title) + '</h2><p>' + t('अभिलेख: ', 'Records: ') + m.rows.length + '</p><table><thead><tr>' + m.headers.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' + m.rows.map(r => '<tr>' + r.map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+    // The shared A4 preview (zoom, fit page, print) as every other records list has it.
+    if (window.NCPreview) {
+        return NCPreview.open(null, '<!doctype html><html lang="' + lang + '"><head><meta charset="utf-8"><title>' + esc(m.title) + '</title><style>body{font-family:"Noto Sans Devanagari",Arial,sans-serif;padding:24px;color:#222;font-size:12px}h2{color:#741128;margin:0 0 6px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:4px 6px;text-align:left}th{background:#faedf0}</style></head><body>' + html + '</body></html>');
+    }
     const d = $('posArchivePreview');
     d.innerHTML = html + '<div class="archive-actions"><button type="button" id="posArchivePrintButton">' + t('प्रिन्ट', 'Print') + '</button><button type="button" id="posArchiveClose">' + t('बन्द गर्नुहोस्', 'Close') + '</button></div>';
     $('posArchiveClose').onclick = () => d.close();
@@ -692,6 +780,7 @@ async function recordAction(kind, e) {
             $('discount').value = h.discount;
             $('tax').value = h.tax_rate_id && taxes().some(x => x.id === h.tax_rate_id) ? String(h.tax_rate_id) : '';
             chooseCustomer(h.party_id ? String(h.party_id) : '');
+            setReferences({minute_id: h.minute_id, agreement_id: h.agreement_id, note: h.reference_note});
             section = 'counter'; mobilePane = 'cart';
             paintCart(); paintProducts();
             $('cartPanel').scrollIntoView({block: 'start', behavior: 'smooth'});
@@ -702,13 +791,16 @@ async function recordAction(kind, e) {
 
 function paintRecent() {
     for (const kind of ['holds', 'sales']) if (panelOf(kind)) paint(kind);
-    if ($('salesLink')) $('salesLink').querySelector('.nc-fold-label').textContent = t('POS बिक्री अभिलेख हेर्नुहोस्', 'Open POS sales records');
     if ($('counterLink')) $('counterLink').querySelector('.nc-fold-label').textContent = t('POS काउन्टरमा फर्कनुहोस्', 'Back to the POS counter');
     for (const button of document.querySelectorAll('[data-fold]')) {
         const host = $(button.dataset.fold), open = !host.hidden;
-        button.querySelector('.nc-fold-label').textContent = button.dataset.fold === 'heldPanel' ? t('POS मस्यौदा अभिलेख', 'POS draft records') + ' (' + holds().length + ')' : t('POS बिक्री अभिलेख', 'POS sales records');
+        button.querySelector('.nc-fold-label').textContent = button.dataset.fold === 'heldPanel' ? t('POS मस्यौदा अभिलेख', 'POS draft records') + ' (' + holds().length + ')' : t('POS बिक्री अभिलेख', 'POS sales records') + ' (' + sales().length + ')';
         button.querySelector('.nc-fold-arrow').textContent = open ? '👆' : '👇';
         button.setAttribute('aria-expanded', String(open));
+    }
+    if ($('posRelated')) {
+        $('relatedTitle').textContent = t('सम्बन्धित ट्याब', 'Connected tabs');
+        for (const a of $('posRelated').querySelectorAll('a')) a.textContent = (lang === 'en' ? a.dataset.en : a.dataset.ne) + ' ↗';
     }
 }
 for (const button of document.querySelectorAll('[data-fold]')) button.onclick = () => { const host = $(button.dataset.fold); host.hidden = !host.hidden; paintRecent(); };
@@ -762,7 +854,8 @@ $('clearCart').onclick = async () => { if (!cart.length || await ask(t('का�
 $('holdCart').onclick = async () => {
     if (!cart.length) return;
     try {
-        const res = await send(DATA.routes.hold, 'POST', {party_id: selectedCustomer?.id || null, cart: cart.map(l => ({item: l.id, qty: l.qty})), discount: Number($('discount').value || 0), tax_rate_id: $('tax').value ? Number($('tax').value) : null});
+        const res = await send(DATA.routes.hold, 'POST', {party_id: selectedCustomer?.id || null, cart: cart.map(l => ({item: l.id, qty: l.qty})), discount: Number($('discount').value || 0), tax_rate_id: $('tax').value ? Number($('tax').value) : null,
+            minute_id: refDecision || null, agreement_id: refAgreement || null, reference_note: $('refNote').value.trim()});
         DATA.holds.unshift(res.hold);
         resetCart(); paintRecent();
         notify(t('मस्यौदा राखियो। स्टक बदलिएको छैन।', 'Order held. Stock unchanged.'));

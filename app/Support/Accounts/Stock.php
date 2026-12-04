@@ -23,7 +23,8 @@ class Stock
      */
     public static function batches()
     {
-        $products = StockProduct::where('quantity', '>', 0)->pluck('quantity', 'id');
+        // Products not kept in stock have no batches.
+        $products = StockProduct::where('keep_stock', true)->where('quantity', '>', 0)->pluck('quantity', 'id');
         if ($products->isEmpty()) {
             return collect();
         }
@@ -32,6 +33,7 @@ class Stock
             ->join('account_items', 'account_items.id', '=', 'invoice_lines.account_item_id')
             ->join('invoices', 'invoices.id', '=', 'invoice_lines.invoice_id')
             ->where('invoices.type', 'expense')->where('invoices.kind', 'purchase')->whereNull('invoices.deleted_at')
+            ->where('invoices.stage', '<>', \App\Models\Invoice::SAVED)
             ->whereIn('account_items.stock_product_id', $products->keys())
             ->orderByDesc('invoices.date')->orderByDesc('invoice_lines.id')
             ->get([
@@ -43,6 +45,7 @@ class Stock
             ->join('account_items', 'account_items.id', '=', 'invoice_lines.account_item_id')
             ->join('invoices', 'invoices.id', '=', 'invoice_lines.invoice_id')
             ->where('invoices.type', 'income')->whereNull('invoices.deleted_at')
+            ->where('invoices.stage', '<>', \App\Models\Invoice::SAVED)
             ->whereIn('account_items.stock_product_id', $products->keys())
             ->where(fn ($q) => $q->whereNotNull('invoice_lines.batch')->orWhereNotNull('invoice_lines.expiry_date'))
             ->get(['account_items.stock_product_id as product_id', 'invoice_lines.quantity', 'invoice_lines.batch', 'invoice_lines.expiry_date'])
@@ -104,6 +107,10 @@ class Stock
      */
     public static function saleable(StockProduct $product, $batches = null)
     {
+        if ($product->keep_stock === false) {
+            // Not kept in stock: nothing counted. Callers show it as a service (see allocate()).
+            return [];
+        }
         $batches ??= static::batches();
         $lots = collect($batches[$product->id] ?? []);
         $today = today()->toDateString();
@@ -128,7 +135,8 @@ class Stock
      */
     public static function allocate(\App\Models\AccountItem $item, $qty, $batches = null)
     {
-        if (! $item->stockProduct) {
+        // A service, or a product not kept in stock: sold without a stock check.
+        if (! $item->stockProduct || $item->stockProduct->keep_stock === false) {
             return [['batch' => null, 'expiry' => null, 'quantity' => $qty]];
         }
 
@@ -189,6 +197,9 @@ class Stock
     /** ok | low | out */
     public static function status(StockProduct $product)
     {
+        if ($product->keep_stock === false) {
+            return 'ok';
+        }
         if ($product->quantity <= 0) {
             return 'out';
         }

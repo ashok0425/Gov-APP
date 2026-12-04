@@ -6,6 +6,8 @@ use App\Http\Controllers\Accounts\Concerns\GuardsAccounts;
 use App\Http\Controllers\Controller;
 use App\Models\InvoiceSetting;
 use App\Models\Minute;
+use App\Models\OfficeDraft;
+use App\Support\Accounts\OfficeRecordsHub;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -30,33 +32,31 @@ class MinuteController extends Controller
         });
     }
 
+    /** The meetings tab of कार्यालय अभिलेख (Office Records). */
     public function index()
     {
         $this->allow('view');
-        $user = Auth::user();
 
-        $minutes = Minute::withCount('invoices')->with('approver:id,name')->orderByDesc('date')->orderByDesc('id')->get();
-
-        return view('accounts.minutes.index', [
-            'records' => $minutes->map(fn ($m) => [
-                'id' => $m->id, 'number' => $m->number, 'title' => $m->title, 'date' => $m->date?->toDateString(), 'bs' => $m->date ? bs_date($m->date) : '',
-                'opening' => $m->opening ?? $m->summary, 'attendees' => $m->attendees ?? [], 'agenda' => $m->agenda ?? [],
-                'status' => $m->status, 'signed' => $m->signed, 'approvedBy' => $m->approver?->name, 'approvedAt' => $m->approved_at?->toDateString(),
-                'files' => collect($m->files ?? [])->map(fn ($f) => ['name' => $f['name'], 'url' => asset('storage/'.$f['path'])])->values(),
-                'links' => $m->invoices_count,
-                'update' => route('accounts.minutes.update', $m), 'destroy' => route('accounts.minutes.destroy', $m),
-                'evidence' => route('accounts.minutes.evidence', $m), 'approve' => route('accounts.minutes.approve', $m), 'print' => route('accounts.minutes.print', $m),
-            ])->values(),
-            'next' => (string) ((int) Minute::withTrashed()->max('id') + 1),
-            'can' => ['create' => $user->can('minutes:create'), 'edit' => $user->can('minutes:edit'), 'delete' => $user->can('minutes:delete')],
-        ]);
+        return OfficeRecordsHub::view('minutes');
     }
 
     public function store(Request $request)
     {
         $this->allow('create');
 
-        $minute = Minute::create($this->validated($request));
+        $data = $this->validated($request);
+        if ($request->boolean('full')) {
+            $request->validate(['files' => 'nullable|array|max:5', 'files.*' => 'file|max:2048|mimes:jpg,jpeg,png,webp,pdf']);
+            // With the signed copy it is registered; without, it is still being prepared.
+            $data['files'] = $this->stored($request);
+            $data['signed'] = $data['files'] !== [];
+            $data['status'] = $data['signed'] ? 'recorded' : 'draft';
+        }
+        $data['number'] ??= $this->nextNumber();
+        $minute = Minute::create($data);
+        if ($request->filled('draft_id')) {
+            OfficeDraft::mine('minutes')->whereKey($request->input('draft_id'))->delete();
+        }
 
         // From the "Add decision" popup beside a decision picker: hand it
         // back to be picked there, without leaving the page.
@@ -64,7 +64,7 @@ class MinuteController extends Controller
             return response()->json(['id' => $minute->id, 'label' => $minute->label.' ('.bs_date($minute->date).')'], 201);
         }
 
-        return back()->with(['alert-type' => 'success', 'message' => __('Decision saved')]);
+        return back()->with(['alert-type' => 'success', 'message' => __('Decision saved'), 'saved' => ['label' => $minute->number, 'print' => route('accounts.minutes.print', $minute)]]);
     }
 
     public function update(Request $request, Minute $minute)
@@ -74,9 +74,14 @@ class MinuteController extends Controller
             return back()->with(['alert-type' => 'warning', 'message' => __('Approved minutes cannot be changed.')]);
         }
 
-        $minute->update($this->validated($request));
+        $data = $this->validated($request);
+        $data['number'] ??= $minute->number;
+        $minute->update($data);
+        if ($request->filled('draft_id')) {
+            OfficeDraft::mine('minutes')->whereKey($request->input('draft_id'))->delete();
+        }
 
-        return back()->with(['alert-type' => 'success', 'message' => __('Decision saved')]);
+        return back()->with(['alert-type' => 'success', 'message' => __('Decision saved'), 'saved' => ['label' => $minute->number, 'print' => route('accounts.minutes.print', $minute)]]);
     }
 
     /** The signed copy of the minutes: photos or PDFs, and whether they carry the signatures. */
@@ -87,19 +92,25 @@ class MinuteController extends Controller
             'files' => 'required|array|max:5',
             'files.*' => 'file|max:2048|mimes:jpg,jpeg,png,webp,pdf',
             'signed' => 'nullable|boolean',
+            'date' => 'nullable|date',
         ]);
-        $files = collect($minute->files ?? [])->concat(collect($request->file('files'))->map(fn ($f) => [
-            'name' => $f->getClientOriginalName(), 'path' => $f->store('uploads/minutes', 'public'),
-        ]))->values()->all();
-        $minute->update(['files' => $files, 'signed' => $minute->signed || $request->boolean('signed')]);
+        if ($minute->status === 'approved') {
+            return back()->with(['alert-type' => 'warning', 'message' => __('Approved minutes cannot be changed.')]);
+        }
+        $files = collect($minute->files ?? [])->concat($this->stored($request))->values()->all();
+        // The signed attendance sheet / minutes: the meeting is now registered.
+        $minute->update(['files' => $files, 'signed' => true, 'status' => 'recorded']);
 
-        return back()->with(['alert-type' => 'success', 'message' => __('Signed copy attached')]);
+        return back()->with(['alert-type' => 'success', 'message' => __('Signed copy attached'), 'saved' => ['label' => $minute->number, 'print' => route('accounts.minutes.print', $minute)]]);
     }
 
     /** Approved: the decisions stand and the minutes are locked. */
     public function approve(Minute $minute)
     {
         $this->allow('edit');
+        if ($minute->status === 'draft') {
+            return back()->with(['alert-type' => 'warning', 'message' => __('हस्ताक्षरयुक्त फोटो / PDF जोडेपछि मात्र स्वीकृत गर्न मिल्छ। / Attach the signed copy before approving.')]);
+        }
         $minute->update(['status' => 'approved', 'approved_at' => now(), 'approved_by' => Auth::id()]);
 
         return back()->with(['alert-type' => 'success', 'message' => __('Minutes approved')]);
@@ -129,7 +140,8 @@ class MinuteController extends Controller
     protected function validated(Request $request)
     {
         $data = $request->validate([
-            'number' => 'required|string|max:50',
+            // Left empty, the next MIN-0001 style number is given.
+            'number' => [$request->boolean('full') ? 'nullable' : 'required', 'string', 'max:50'],
             'date' => 'required|date',
             'title' => 'required|string|max:255',
             'summary' => 'nullable|string|max:5000',
@@ -137,21 +149,50 @@ class MinuteController extends Controller
             'attendees' => 'nullable|array|max:200',
             'attendees.*.name' => 'nullable|string|max:255',
             'attendees.*.post' => 'nullable|string|max:255',
+            'attendees.*.address' => 'nullable|string|max:255',
+            'attendees.*.contact' => 'nullable|string|max:50',
             'agenda' => 'nullable|array|max:100',
             'agenda.*.proposal' => 'nullable|string|max:5000',
             'agenda.*.decision' => 'nullable|string|max:5000',
         ]);
         if ($request->boolean('full')) {
             $data['attendees'] = collect($data['attendees'] ?? [])->filter(fn ($a) => trim((string) ($a['name'] ?? '')) !== '')
-                ->map(fn ($a) => ['name' => trim($a['name']), 'post' => trim((string) ($a['post'] ?? ''))])->values()->all();
+                ->map(fn ($a) => ['name' => trim($a['name']), 'post' => trim((string) ($a['post'] ?? '')),
+                    'address' => trim((string) ($a['address'] ?? '')), 'contact' => trim((string) ($a['contact'] ?? ''))])->values()->all();
             $data['agenda'] = collect($data['agenda'] ?? [])->filter(fn ($a) => trim((string) ($a['proposal'] ?? '')) !== '' || trim((string) ($a['decision'] ?? '')) !== '')
                 ->map(fn ($a) => ['proposal' => trim((string) ($a['proposal'] ?? '')), 'decision' => trim((string) ($a['decision'] ?? ''))])->values()->all();
+            if (! collect($data['agenda'])->contains(fn ($a) => $a['decision'] !== '')) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['agenda' => __('कम्तीमा एउटा प्रस्ताव र निर्णय लेख्नुहोस्। / Write at least one proposal and its decision.')]);
+            }
             // The decisions, written out, for pickers and search elsewhere.
             $data['summary'] = collect($data['agenda'])->pluck('decision')->filter()->implode("\n") ?: ($data['summary'] ?? null);
         } else {
             unset($data['attendees'], $data['agenda'], $data['opening']);
         }
 
+        if (blank($data['number'] ?? null)) {
+            unset($data['number']);
+        }
+
         return $data;
+    }
+
+    /** The files picked, stored. */
+    protected function stored(Request $request)
+    {
+        return collect($request->file('files', []))->map(fn ($f) => [
+            'name' => $f->getClientOriginalName(), 'path' => $f->store('uploads/minutes', 'public'),
+        ])->values()->all();
+    }
+
+    /** MIN-0001, MIN-0002 … in this office's book. */
+    protected function nextNumber()
+    {
+        $n = Minute::withTrashed()->where('number', 'like', 'MIN-%')->count() + 1;
+        while (Minute::withTrashed()->where('number', $number = 'MIN-'.str_pad((string) $n, 4, '0', STR_PAD_LEFT))->exists()) {
+            $n++;
+        }
+
+        return $number;
     }
 }

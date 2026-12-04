@@ -66,7 +66,12 @@ class LedgerController extends Controller
     {
         $this->allow('create');
 
-        LedgerAccount::create($this->validated($request) + ['status' => true]);
+        $account = LedgerAccount::create($this->validated($request) + ['status' => true]);
+
+        // From "+ नयाँ खाता" on the voucher form: the account, to be picked at once.
+        if ($request->expectsJson()) {
+            return response()->json(VoucherController::account($account), 201);
+        }
 
         return back()->with(['alert-type' => 'success', 'message' => __('Account added')]);
     }
@@ -102,13 +107,30 @@ class LedgerController extends Controller
     protected function validated(Request $request, ?LedgerAccount $account = null)
     {
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:20', Rule::unique('ledger_accounts', 'code')->where('office_id', \App\Models\Office::currentId())->whereNull('deleted_at')->ignore($account?->id)],
+            // Left empty (the quick "+ new account"), the next code of its type is given.
+            'code' => [$account ? 'required' : 'nullable', 'string', 'max:20', Rule::unique('ledger_accounts', 'code')->where('office_id', \App\Models\Office::currentId())->whereNull('deleted_at')->ignore($account?->id)],
             'name' => 'required|string|max:255',
             'type' => [$account?->system ? 'nullable' : 'required', Rule::in(array_keys(LedgerAccount::TYPES))],
             'opening_balance' => 'nullable|numeric',
         ]);
         $data['opening_balance'] = (float) ($data['opening_balance'] ?? 0);
+        if (! $account && blank($data['code'] ?? null)) {
+            $data['code'] = self::nextCode($data['type']);
+        }
 
         return $data;
+    }
+
+    /** 1xxx assets, 2xxx liabilities, 3xxx equity, 4xxx income, 5xxx expenses: the next free one. */
+    public static function nextCode($type)
+    {
+        $lead = (string) (array_search($type, array_keys(LedgerAccount::TYPES), true) + 1);
+        $used = LedgerAccount::withTrashed()->pluck('code')->map(fn ($c) => (string) $c)->all();
+        $n = (int) collect($used)->filter(fn ($c) => preg_match('/^'.$lead.'\d{3}$/', $c))->max() ?: (int) ($lead.'000');
+        do {
+            $code = (string) ++$n;
+        } while (in_array($code, $used, true));
+
+        return $code;
     }
 }

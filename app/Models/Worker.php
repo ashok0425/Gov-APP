@@ -10,12 +10,15 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * Someone on the office's staff: paid by the day for the days marked
- * present, or a fixed salary by the (BS) month from the day they started.
- * Leave (StaffLeave) is paid or unpaid: unpaid days come off a monthly
- * salary, paid days of a daily worker are owed like days worked. Each has
- * a weekly day off (weekly_off, 0 Sunday … 6 Saturday) that leave never
- * counts, and may have so many paid leave days a BS month or year.
+ * Someone on the office's staff: paid by the day (a daily wage) or a monthly
+ * salary. Their attendance is kept day by day (present, half day, absent,
+ * paid or unpaid leave, overtime); a payroll for a period works the pay out
+ * from it (see Payroll) and leaves it owed on a salary bill, paid from
+ * Receivables / Payables. Leave recorded on the older leave register
+ * (StaffLeave) still counts for the days it covers. Each has a weekly day
+ * off (weekly_off, 0 Sunday … 6 Saturday) that leave never counts and that
+ * a monthly salary pays, and may have so many paid leave days a BS month
+ * or year.
  */
 class Worker extends Model
 {
@@ -30,10 +33,7 @@ class Worker extends Model
     /** Nepal's usual weekly holiday. */
     public const DEFAULT_WEEKLY_OFF = 6;
 
-    /** No one is owed for more months than this in one go. */
-    protected const MAX_MONTHS = 240;
-
-    protected $fillable = ['name', 'phone', 'address', 'note', 'work', 'pay_type', 'minute_id', 'rate', 'joined_on', 'weekly_off', 'leave_allowance', 'leave_period', 'status'];
+    protected $fillable = ['name', 'phone', 'address', 'note', 'work', 'pay_type', 'minute_id', 'rate', 'joined_on', 'weekly_off', 'leave_allowance', 'leave_period', 'status', 'agreement_id', 'ref_note', 'files'];
 
     protected $casts = [
         'rate' => 'float',
@@ -41,6 +41,7 @@ class Worker extends Model
         'joined_on' => 'date',
         'weekly_off' => 'integer',
         'leave_allowance' => 'integer',
+        'files' => 'array',
     ];
 
     /**
@@ -86,10 +87,14 @@ class Worker extends Model
         return $this->weekly_off === null ? null : self::dayNames()[$this->weekly_off];
     }
 
-    /** Sunday first, as the week runs in Nepal. */
-    public static function dayNames()
+    /** Sunday first, as the week runs in Nepal; in Nepali unless the screen is in English. */
+    public static function dayNames($lang = null)
     {
-        return [__('Sunday'), __('Monday'), __('Tuesday'), __('Wednesday'), __('Thursday'), __('Friday'), __('Saturday')];
+        $lang ??= str_starts_with(app()->getLocale(), 'en') ? 'en' : 'ne';
+
+        return $lang === 'en'
+            ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+            : ['आइतबार', 'सोमबार', 'मङ्गलबार', 'बुधबार', 'बिहीबार', 'शुक्रबार', 'शनिबार'];
     }
 
     /** Paid leave days taken in the BS year $date falls in (this year by default). */
@@ -123,11 +128,15 @@ class Worker extends Model
         return $this->leave_period === 'year' ? __('a year') : __('a month');
     }
 
+    /** Paid leave on the leave register plus days recorded as paid leave in attendance. */
     protected function paidLeaveBetween($from, $to)
     {
-        return (float) $this->leaves()->where('paid', true)->overlapping($from, $to)->get()
+        $register = (float) $this->leaves()->where('paid', true)->overlapping($from, $to)->get()
             ->each(fn ($leave) => $leave->setRelation('worker', $this))
             ->sum(fn ($leave) => $leave->daysWithin($from, $to));
+
+        return $register + $this->attendances()->where('status', 'paid-leave')
+            ->whereDate('date', '>=', \Carbon\Carbon::parse($from)->toDateString())->whereDate('date', '<=', \Carbon\Carbon::parse($to)->toDateString())->count();
     }
 
     public function scopeActive($query)
@@ -157,184 +166,97 @@ class Worker extends Model
         return $this->isMonthly() ? __('Monthly salary') : __('Daily wage');
     }
 
+    public function payrolls()
+    {
+        return $this->hasMany(Payroll::class)->orderByDesc('start_date');
+    }
+
+    public function events()
+    {
+        return $this->hasMany(StaffEvent::class)->orderByDesc('id');
+    }
+
+    /** "STF-0007": how the reference shows a staff record. */
+    public function getCodeAttribute()
+    {
+        return 'STF-'.str_pad((string) $this->id, 4, '0', STR_PAD_LEFT);
+    }
+
     /**
-     * The BS months a monthly staff member is owed: every month since they
-     * started that has ended and isn't paid. A first month started part-way
-     * through is paid for the days worked; unpaid leave comes off by the
-     * day. Staff switched off stop earning; pay them before switching them off.
+     * Each day from $from to $to that counts for pay, date => [status,
+     * overtime, source]: the attendance recorded that day; else leave
+     * recorded on the leave register (paid → paid leave, unpaid → unpaid
+     * leave, an unpaid half day → half a day worked); else, for monthly
+     * staff, their weekly day off ("off", paid). Days with none of these
+     * are missing.
      *
-     * @return \Illuminate\Support\Collection<int, object{key: string, label: string, days: float, leave: float, amount: float}>
+     * @return array<string, array{status: string, overtime: float, source: string}>
      */
-    public function unpaidMonths()
+    public function dayStatuses($from, $to): array
     {
-        if (! $this->isMonthly() || ! $this->status) {
-            return collect();
+        $from = \Carbon\Carbon::parse($from)->startOfDay();
+        $to = \Carbon\Carbon::parse($to)->startOfDay();
+        $rows = $this->attendances()->whereDate('date', '>=', $from->toDateString())->whereDate('date', '<=', $to->toDateString())->get()
+            ->keyBy(fn ($a) => $a->date->toDateString());
+        $leaves = $this->leaves()->overlapping($from, $to)->get();
+        $started = ($this->joined_on ?? $this->created_at)?->copy()->startOfDay();
+        $out = [];
+
+        for ($day = $from->copy(); $day->lte($to); $day->addDay()) {
+            $key = $day->toDateString();
+            if ($row = $rows->get($key)) {
+                $out[$key] = ['status' => $row->status, 'overtime' => (float) $row->overtime_hours, 'source' => 'attendance'];
+            } elseif (! $this->isDayOff($day) && ($leave = $leaves->first(fn ($l) => $l->covers($day)))) {
+                $out[$key] = ['status' => $leave->paid ? 'paid-leave' : ($leave->days < 1 ? 'half' : 'leave'), 'overtime' => 0.0, 'source' => 'leave'];
+            } elseif ($this->isMonthly() && $this->isDayOff($day) && (! $started || $day->gte($started))) {
+                $out[$key] = ['status' => 'off', 'overtime' => 0.0, 'source' => 'off'];
+            }
         }
 
-        $started = ($this->joined_on ?? $this->created_at ?? today())->copy()->startOfDay();
-        $paid = $this->entries()->whereNotNull('bs_month')->pluck('bs_month')->flip();
-        $unpaidLeave = $this->leaves()->where('paid', false)->get()->each(fn ($leave) => $leave->setRelation('worker', $this));
-        $months = collect();
-
-        for ($month = Bs::startOfMonth($started), $n = 0; $n < self::MAX_MONTHS; $month = Bs::addMonths($month, 1), $n++) {
-            $end = Bs::endOfMonth($month)->startOfDay();
-            if ($end->gt(today())) {
-                break;
-            }
-
-            $key = Bs::format($month, 'Y-m');
-            if ($paid->has($key)) {
-                continue;
-            }
-
-            $length = (int) $month->diffInDays($end) + 1;
-            $from = max($month, $started);
-            $leave = (float) $unpaidLeave->sum(fn ($l) => $l->daysWithin($from, $end));
-            $worked = max(0, (int) $from->diffInDays($end) + 1 - $leave);
-
-            $months->push((object) [
-                'key' => $key,
-                'label' => Bs::monthLabel($month),
-                'days' => $worked,
-                'leave' => $leave,
-                'amount' => round($this->rate * $worked / $length, 2),
-            ]);
-        }
-
-        return $months;
+        return $out;
     }
 
     /**
-     * Pays everything owed now as one salary bill, paid in cash: every
-     * unpaid day and paid leave day for daily staff, every unpaid month for
-     * monthly staff (one labour entry each, so no month is paid twice).
-     * Null when nothing is owed.
+     * Whether any day from $from to $to was paid on a salary bill of the
+     * old kind (wages paid at once, before payrolls): a day or leave paid,
+     * or a BS month of salary paid.
      */
-    public function payOwed($minuteId = null): ?Invoice
+    public function paidTheOldWay($from, $to): bool
     {
-        // Day work is paid against the decision it was taken on under.
-        return $this->isMonthly() ? $this->payMonths($minuteId) : $this->payDays($minuteId ?? $this->minute_id);
+        $f = \Carbon\Carbon::parse($from)->toDateString();
+        $t = \Carbon\Carbon::parse($to)->toDateString();
+        $paid = fn ($q) => $q->whereNotNull('labour_entry_id')->whereHas('entry', fn ($e) => $e->whereNotNull('invoice_id'));
+
+        return $paid($this->attendances()->whereDate('date', '>=', $f)->whereDate('date', '<=', $t))->exists()
+            || $paid($this->leaves()->getQuery()->overlapping($f, $t))->exists()
+            || $this->entries()->whereNotNull('invoice_id')->whereIn('bs_month', Payroll::bsMonths($f, $t))->exists();
     }
 
-    protected function payDays($minuteId)
+    /** The payee a salary bill is made out to: this staff member (made once). */
+    public function payee(): Party
     {
-        $days = Attendance::unpaid()->where('worker_id', $this->id)->orderBy('date')->get();
-        $leave = StaffLeave::owed()->where('worker_id', $this->id)->orderBy('from_date')->get();
+        $code = 'STAFF-'.$this->id;
+        $party = Party::where('code', $code)->first();
+        if ($party) {
+            $party->name === $this->name || $party->update(['name' => $this->name]);
 
-        if ($days->isEmpty() && $leave->isEmpty()) {
-            return null;
+            return $party;
         }
 
-        return DB::transaction(function () use ($days, $leave, $minuteId) {
-            $leaveDays = (float) $leave->sum('days');
-            $total = round($days->sum(fn ($day) => $day->amount) + $leaveDays * $this->rate, 2);
-            $count = $days->sum('days') + $leaveDays;
-            $dates = $days->pluck('date')->merge($leave->pluck('from_date'))->merge($leave->pluck('to_date'))->sort()->values();
-            $span = bs_date($dates->first()).($dates->count() > 1 && ! $dates->first()->eq($dates->last()) ? ' – '.bs_date($dates->last()) : '');
-
-            // One bill line per rate, should the rate have changed in between;
-            // paid leave on a line of its own, at today's rate.
-            $lines = $days->groupBy(fn ($day) => (string) $day->rate)->map(fn ($group, $rate) => [
-                __('Wages').' — '.$this->name.' ('.$span.')', $group->sum('days'), (float) $rate,
-            ])->values()->all();
-            if ($leaveDays > 0) {
-                $lines[] = [__('Paid leave').' — '.$this->name, $leaveDays, $this->rate];
-            }
-
-            $invoice = Invoice::record('expense', [
-                'kind' => 'salary',
-                'minute_id' => $minuteId,
-                'note' => __('Wages').': '.$this->name,
-            ], $lines, $total);
-
-            $entry = LabourEntry::create([
-                'worker_id' => $this->id,
-                'date' => today(),
-                'worker' => $this->name,
-                'work' => trim(($this->work ?: __('Daily labour')).' · '.$span),
-                'rate' => $count > 0 ? round($total / $count, 2) : 0,
-                'days' => $count,
-                'amount' => $total,
-                'minute_id' => $minuteId,
-                'invoice_id' => $invoice->id,
-                'created_by' => Auth::id(),
-            ]);
-
-            Attendance::whereIn('id', $days->modelKeys())->update(['labour_entry_id' => $entry->id]);
-            StaffLeave::whereIn('id', $leave->modelKeys())->update(['labour_entry_id' => $entry->id]);
-
-            return $invoice;
-        });
-    }
-
-    protected function payMonths($minuteId)
-    {
-        $months = $this->unpaidMonths();
-
-        if ($months->isEmpty()) {
-            return null;
-        }
-
-        return DB::transaction(function () use ($months, $minuteId) {
-            $invoice = Invoice::record('expense', [
-                'kind' => 'salary',
-                'minute_id' => $minuteId,
-                'note' => __('Salary').': '.$this->name,
-            ], $months->map(fn ($month) => [__('Salary').' — '.$this->name.' ('.$month->label.')', 1, $month->amount])->all(), round($months->sum('amount'), 2));
-
-            foreach ($months as $month) {
-                LabourEntry::create([
-                    'worker_id' => $this->id,
-                    'date' => today(),
-                    'worker' => $this->name,
-                    'work' => trim(($this->work ?: __('Monthly salary')).' · '.$month->label),
-                    'rate' => $month->days > 0 ? round($month->amount / $month->days, 2) : 0,
-                    'days' => $month->days,
-                    'bs_month' => $month->key,
-                    'amount' => $month->amount,
-                    'minute_id' => $minuteId,
-                    'invoice_id' => $invoice->id,
-                    'created_by' => Auth::id(),
-                ]);
-            }
-
-            return $invoice;
-        });
+        return Party::create([
+            'type' => 'supplier', 'role' => 'other', 'name' => $this->name, 'code' => $code, 'phone' => $this->phone,
+            'address' => $this->address, 'note' => 'कर्मचारी / Staff — '.($this->work ?: ''), 'status' => true,
+        ]);
     }
 
     /**
-     * What every worker is owed: worker id => [days, amount], plus months
-     * for monthly staff. Daily staff from their unpaid attendance and any
-     * paid leave not yet paid for.
+     * Pay still owed: worker id => [amount, bills], the outstanding on each
+     * payroll's salary bill (paid from Receivables / Payables).
      */
     public static function unpaidTotals()
     {
-        $totals = Attendance::unpaid()
-            // "owed", not "amount": an attendance's own amount accessor would shadow it.
-            ->selectRaw('worker_id, SUM(days) as days, SUM(days * rate) as owed')
-            ->groupBy('worker_id')
-            ->get()
-            ->mapWithKeys(fn ($row) => [$row->worker_id => ['days' => (float) $row->days, 'amount' => round((float) $row->owed, 2)]]);
-
-        $leave = StaffLeave::owed()->with('worker')->get()->filter(fn ($l) => $l->worker && ! $l->worker->isMonthly());
-        foreach ($leave->groupBy('worker_id') as $workerId => $rows) {
-            $days = (float) $rows->sum('days');
-            $amount = round($rows->sum(fn ($l) => $l->days * $l->worker->rate), 2);
-            $owed = $totals[$workerId] ?? ['days' => 0.0, 'amount' => 0.0];
-            $totals[$workerId] = ['days' => $owed['days'] + $days, 'amount' => round($owed['amount'] + $amount, 2)];
-        }
-
-        foreach (static::active()->monthly()->get() as $worker) {
-            $months = $worker->unpaidMonths();
-            if ($months->isNotEmpty()) {
-                $totals[$worker->id] = [
-                    'days' => (float) $months->sum('days'),
-                    'amount' => round($months->sum('amount'), 2),
-                    'months' => $months->count(),
-                ];
-            }
-        }
-
-        return $totals;
+        return Payroll::active()->with('invoice')->get()->groupBy('worker_id')
+            ->map(fn ($rows) => ['amount' => round($rows->sum(fn ($p) => $p->outstanding), 2), 'bills' => $rows->filter(fn ($p) => $p->outstanding > 0)->count()])
+            ->filter(fn ($row) => $row['amount'] > 0);
     }
 }

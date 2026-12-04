@@ -34,10 +34,20 @@ class Invoice extends Model
     /** Income that is not a sale of goods: commission, rent, service fees. */
     public const INCOME_KINDS = ['other'];
 
+    /**
+     * A sale or purchase saved but not yet issued: it can be corrected freely
+     * and counts nowhere — not in stock, the books, receivables or reports —
+     * until it is issued. Hidden from every query by the "issued" scope;
+     * the Sales / Purchases pages ask for it with withSaved().
+     */
+    public const SAVED = 'saved';
+
+    public const ISSUED = 'issued';
+
     protected $fillable = [
         'type', 'kind', 'sequence', 'number', 'bill_number', 'party_id', 'minute_id', 'date', 'due_date',
         'subtotal', 'discount', 'tax_percent', 'tax_amount', 'total', 'paid',
-        'note', 'created_by', 'source', 'pos',
+        'note', 'created_by', 'source', 'pos', 'stage', 'issued_at', 'issued_by',
     ];
 
     protected $casts = [
@@ -50,11 +60,15 @@ class Invoice extends Model
         'tax_amount' => 'float',
         'total' => 'float',
         'paid' => 'float',
+        'issued_at' => 'datetime',
     ];
 
     /** Money out made anywhere (labour, stock...) is an expense unless told otherwise. */
     protected static function booted()
     {
+        // Not issued yet: nowhere in the money or the stock (see SAVED).
+        static::addGlobalScope('issued', fn ($query) => $query->where($query->getModel()->qualifyColumn('stage'), '<>', self::SAVED));
+
         static::saving(function (Invoice $invoice) {
             $invoice->kind = $invoice->type === 'expense'
                 ? (in_array($invoice->kind, self::KINDS, true) ? $invoice->kind : 'expense')
@@ -92,7 +106,8 @@ class Invoice extends Model
         };
 
         if ($sign !== 0) {
-            $lines = $this->lines()->with('item')->get()->filter(fn ($line) => $line->item?->stock_product_id);
+            // Only products kept in stock move it (keep_stock off: a service-like product, nothing counted).
+            $lines = $this->lines()->with('item.stockProduct')->get()->filter(fn ($line) => $line->item?->stockProduct && $line->item->stockProduct->keep_stock !== false);
             $this->loadMissing('party');
 
             foreach ($lines->groupBy(fn ($line) => $line->item->stock_product_id) as $productId => $group) {
@@ -112,6 +127,23 @@ class Invoice extends Model
         StockProduct::whereIn('id', $touched->unique())->get()->each->refreshQuantity();
 
         return $this;
+    }
+
+    /** Also the bills saved but not issued yet. */
+    public function scopeWithSaved($query)
+    {
+        return $query->withoutGlobalScope('issued');
+    }
+
+    /** A link to a bill reaches it whether issued or not (the Sales / Purchases pages issue it). */
+    public function resolveRouteBindingQuery($query, $value, $field = null)
+    {
+        return parent::resolveRouteBindingQuery($query->withoutGlobalScope('issued'), $value, $field);
+    }
+
+    public function getIsSavedAttribute()
+    {
+        return $this->stage === self::SAVED;
     }
 
     public function party()
@@ -181,6 +213,12 @@ class Invoice extends Model
     public function payments()
     {
         return $this->hasMany(Payment::class)->orderBy('date')->orderBy('id');
+    }
+
+    /** Who issued a sale or purchase saved first. */
+    public function issuer()
+    {
+        return $this->belongsTo(User::class, 'issued_by');
     }
 
     public function creator()
@@ -264,16 +302,29 @@ class Invoice extends Model
         return $this;
     }
 
-    /** The next free sequence and number for a type. */
-    public static function nextNumber($type)
+    /**
+     * The next free sequence and number for a type. $side (sales, purchases,
+     * income, expenses) numbers that page's entries in its own series — SAL-,
+     * PUR-, INC-, EXP- — unless the super admin set the prefix for the type.
+     * The sequence stays one count per type; the number counts its prefix.
+     */
+    public static function nextNumber($type, $side = null)
     {
         $settings = InvoiceSetting::current();
         // Deleted bills keep their numbers: a number is never handed out twice.
-        $sequence = (int) static::withTrashed()->where('type', $type)->max('sequence') + 1;
+        $all = static::withTrashed()->withoutGlobalScope('issued')->where('type', $type);
+        $sequence = (int) (clone $all)->max('sequence') + 1;
+        $prefix = $side ? $settings->prefixForSide($side) : $settings->prefixFor($type);
+
+        $last = (clone $all)->where('number', 'like', $prefix.'%')->pluck('number')
+            ->filter(fn ($number) => str_starts_with((string) $number, $prefix))
+            ->map(fn ($number) => substr((string) $number, strlen($prefix)))
+            ->filter(fn ($suffix) => ctype_digit($suffix))
+            ->map(fn ($suffix) => (int) $suffix)->max() ?? 0;
 
         return [
             $sequence,
-            $settings->prefixFor($type).str_pad($sequence, $settings->number_padding, '0', STR_PAD_LEFT),
+            $prefix.str_pad($last + 1, $settings->number_padding, '0', STR_PAD_LEFT),
         ];
     }
 }

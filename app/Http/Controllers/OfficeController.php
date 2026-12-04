@@ -16,6 +16,7 @@ use App\Support\Accounts\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Spatie\Permission\Models\Permission;
 
@@ -220,6 +221,8 @@ class OfficeController extends Controller
             $user->syncPermissions(Permission::whereIn('name', self::adminPermissions($office))->get());
 
             $this->saveBillSettings($office, $bill, $request);
+            $this->saveBanners($office, $request);
+            $this->saveLetterhead($office, $request);
 
             return $office;
         });
@@ -371,6 +374,8 @@ class OfficeController extends Controller
         $bill = $request->validate(SettingController::rulesForClient());
         $office->update($data);
         $this->saveBillSettings($office, $bill, $request);
+        $this->saveBanners($office, $request);
+        $this->saveLetterhead($office, $request);
 
         // A part switched on now is the office admins' to run, as the parts
         // they got when the office was made: give them its permissions. Staff
@@ -603,6 +608,69 @@ class OfficeController extends Controller
             $invoice = collect($bill)->only(array_keys(SettingController::RULES['invoice']))->all();
             SettingController::save($settings, $business, $invoice, $request);
         });
+    }
+
+    /** How many photos the POS banner takes. */
+    public const POS_BANNERS = 3;
+
+    /**
+     * The photos over the client's POS counter. Only the super admin sets
+     * them, here; slot by slot a new upload replaces the old photo and a
+     * ticked "remove" drops it. None left: the counter shows its maroon design.
+     */
+    protected function saveBanners(Office $office, Request $request)
+    {
+        $request->validate([
+            'pos_banners' => 'nullable|array|max:'.self::POS_BANNERS,
+            'pos_banners.*' => 'nullable|image|max:2048',
+            'remove_pos_banners' => 'nullable|array',
+        ]);
+
+        $old = array_values(array_pad((array) ($office->pos_banners ?? []), self::POS_BANNERS, null));
+        $remove = array_map('intval', (array) $request->input('remove_pos_banners', []));
+        $paths = $old;
+        for ($slot = 0; $slot < self::POS_BANNERS; $slot++) {
+            $file = $request->file('pos_banners.'.$slot);
+            if (! $file && ! in_array($slot, $remove, true)) {
+                continue;
+            }
+            if ($old[$slot] && Storage::disk('public')->exists($old[$slot])) {
+                Storage::disk('public')->delete($old[$slot]);
+            }
+            $paths[$slot] = $file ? $file->store('uploads', 'public') : null;
+        }
+
+        $paths = array_values(array_filter($paths));
+        if ($paths !== array_values(array_filter($old))) {
+            $office->pos_banners = $paths ?: null;
+            $office->save();
+        }
+    }
+
+    /**
+     * Document writing's letterhead (कागजात लेखन / प्रिन्ट): a designed header
+     * image (PNG / JPG / WebP, 800 KB at most) printed in place of the name
+     * and address, and a footer line. Set here by the super admin only.
+     */
+    protected function saveLetterhead(Office $office, Request $request)
+    {
+        $request->validate([
+            'letterhead_image' => 'nullable|file|mimes:png,jpg,jpeg,webp|max:800',
+            'letterhead_footer' => 'nullable|string|max:500',
+        ], ['letterhead_image.max' => 'तयार लेटरहेड ८०० KB भन्दा ठूलो भयो। / The designed letterhead may be 800 KB at most.']);
+        if (! $request->hasAny(['letterhead_footer', 'remove_letterhead_image']) && ! $request->hasFile('letterhead_image')) {
+            return;
+        }
+        if ($request->hasFile('letterhead_image') || $request->boolean('remove_letterhead_image')) {
+            if ($office->letterhead_image && Storage::disk('public')->exists($office->letterhead_image)) {
+                Storage::disk('public')->delete($office->letterhead_image);
+            }
+            $office->letterhead_image = $request->hasFile('letterhead_image') ? $request->file('letterhead_image')->store('uploads', 'public') : null;
+        }
+        if ($request->has('letterhead_footer')) {
+            $office->letterhead_footer = $request->input('letterhead_footer') ?: null;
+        }
+        $office->save();
     }
 
     protected function validated(Request $request)

@@ -46,59 +46,219 @@ class ReportController extends Controller
         return view('accounts.reports.hub', ['tables' => \App\Support\Accounts\ReportTables::available(auth()->user())]);
     }
 
-    /** One of the table reports, between two dates, to read, print or export. */
+    /** The periods the reports offer, as in the reference: all periods first. */
+    public const PERIODS = ['all', 'this_week', 'last_week', 'this_month', 'last_month', 'custom'];
+
+    /** Statement => [ne, en, subtitle ne, subtitle en]. */
+    public const STATEMENTS = [
+        'trial' => ['सन्तुलन परीक्षण', 'Trial Balance', 'डेबिट र क्रेडिट', 'Debits and credits'],
+        'income-expenditure' => ['आय–व्यय', 'Income & Expenditure', 'आय र व्यय विवरण', 'Income and expenditure'],
+        'profit-loss' => ['नाफा–नोक्सान', 'Profit & Loss', 'नाफा र नोक्सान', 'Profit and loss'],
+        'balance-sheet' => ['वासलात', 'Balance Sheet', 'सम्पत्ति र दायित्व', 'Assets and liabilities'],
+        'cash-flow' => ['नगद प्रवाह', 'Cash Flow', 'नगदको आवागमन', 'Money in and out'],
+    ];
+
+    /** One of the table reports, between two dates, to read, filter, print or export. */
     public function table(Request $request, $key)
     {
         $this->allow('view');
         $report = \App\Support\Accounts\ReportTables::available(auth()->user())->get($key);
         abort_unless($report, 404);
 
-        $period = Period::fromRequest($request, 'this_year');
-        $data = \App\Support\Accounts\ReportTables::build($key, $period->from, $period->to);
+        [$period, $error] = $this->period($request);
+        $data = $error ? ['heads' => \App\Support\Accounts\ReportTables::build($key, today(), today()->subDay())['heads'], 'money' => [], 'rows' => [], 'note' => null, 'due' => null, 'paid' => null]
+            : \App\Support\Accounts\ReportTables::build($key, $period->from, $period->to);
 
         return view('accounts.reports.table', [
-            'key' => $key, 'report' => $report, 'period' => $period,
-            'heads' => $data['heads'], 'money' => $data['money'], 'rows' => collect($data['rows'])->values(), 'note' => $data['note'],
+            'key' => $key, 'title' => [$report[1], $report[2]], 'subtitle' => [$report[3], $report[6] ?? $report[2]], 'period' => $period, 'error' => $error,
+            'heads' => $data['heads'], 'money' => $data['money'], 'rows' => collect($data['rows'])->values(),
+            'notes' => array_values(array_filter([$data['note']])), 'due' => $data['due'], 'paid' => $data['paid'],
+            'statusFilter' => in_array($key, \App\Support\Accounts\ReportTables::WITH_STATUS, true),
+            'partial' => ! in_array($key, \App\Support\Accounts\ReportTables::NO_PARTIAL, true),
+            'financial' => null,
         ]);
     }
 
-    /** Net sales − cost of goods = gross profit; − running costs = net profit. */
+    public function trialBalance(Request $request)
+    {
+        return $this->statement($request, 'trial');
+    }
+
+    public function incomeExpenditure(Request $request)
+    {
+        return $this->statement($request, 'income-expenditure');
+    }
+
+    /** Net sales − cost of sales = gross profit; + other income − expenses = net profit. */
     public function profitLoss(Request $request)
     {
-        $this->allow('view');
-
-        $period = Period::fromRequest($request, 'this_month');
-
-        return view('accounts.reports.profit-loss', [
-            'period' => $period,
-            'pl' => (new \App\Support\Accounts\Ledger)->profitLoss($period),
-        ]);
+        return $this->statement($request, 'profit-loss');
     }
 
-    /** What the business owns against what it owes and its owners' stake. */
+    /** What the office owns against what it owes and its funds, at the end date. */
     public function balanceSheet(Request $request)
     {
+        // Older links ask for the sheet "as of" a date.
+        if ($request->filled('date') && ! $request->filled('period')) {
+            $request->query->add(['period' => 'custom', 'to' => $request->query('date')]);
+        }
+
+        return $this->statement($request, 'balance-sheet');
+    }
+
+    /** Opening cash, operating / investing / financing flows, closing cash. */
+    public function cashFlow(Request $request)
+    {
+        return $this->statement($request, 'cash-flow');
+    }
+
+    /**
+     * A financial statement as the reference shows it: the period from the
+     * opening (or a date) to the end date, the statement as a table, and
+     * what needs fixing first — print and CSV wait until nothing does.
+     */
+    protected function statement(Request $request, $kind)
+    {
         $this->allow('view');
+        $ne = str_starts_with(app()->getLocale(), 'ne');
+        [$period, $error] = $this->period($request);
+        $to = ($period->to ?? today())->copy()->endOfDay();
+        $from = $period->from?->copy()->startOfDay();
+        $ledger = new \App\Support\Accounts\Ledger;
+        $value = $error ? ['head' => [], 'money' => [], 'rows' => [], 'issues' => [], 'strong' => []] : $ledger->financialStatement($kind, $from, $to, $ne);
 
-        $asOf = $request->filled('date') ? \Carbon\Carbon::parse($request->query('date'))->endOfDay() : today()->endOfDay();
+        $l = fn ($n, $e) => $ne ? $n : $e;
+        $note = $l('अवधि: ', 'Period: ').($from ? bs_date($from) : $l('सुरुदेखि', 'From opening')).' — '.bs_date($to)
+            .($kind === 'balance-sheet' ? $l('। वासलात अन्तिम मितिको अवस्था हो।', '; Balance Sheet is as of the end date.') : '')
+            .(in_array($kind, ['income-expenditure', 'profit-loss'], true) ? $l('। यो खातामा कायम आम्दानी/खर्च हो; नगदप्रवाह अलग प्रतिवेदनमा छ।', '; This statement uses recognized income/expenses; cash movements are shown separately.') : '');
+        $issues = collect($value['issues'])->map(fn ($i) => $l($i[0], $i[1]))->all();
+        if ($issues) {
+            $note .= ' · '.$l('हिसाब/वर्गीकरण जाँच्न बाँकी: ', 'Accounting/classification requires review: ').implode(' | ', $issues);
+        }
 
-        return view('accounts.reports.balance-sheet', [
-            'asOf' => $asOf,
-            'sheet' => (new \App\Support\Accounts\Ledger)->balanceSheet($asOf),
+        $meta = self::STATEMENTS[$kind];
+        $canConfigure = auth()->user()->can('ledger:edit') || auth()->user()->can('vouchers:create');
+
+        return view('accounts.reports.table', [
+            'key' => $kind, 'title' => [$meta[0], $meta[1]], 'subtitle' => [$meta[2], $meta[3]], 'period' => $period, 'error' => $error,
+            'heads' => collect($value['head'])->map(fn ($h) => [$h, $h])->all(), 'money' => $value['money'], 'rows' => collect($value['rows']),
+            'notes' => [[$note, $note]], 'due' => null, 'paid' => null, 'statusFilter' => false, 'partial' => false,
+            'financial' => [
+                'kind' => $kind, 'blocked' => (bool) $issues, 'strong' => $value['strong'] ?? [],
+                'config' => $error ? null : [
+                    'can' => $canConfigure,
+                    'accounts' => $this->classifiable($ledger),
+                    'transactions' => $ledger->cashTransactions($from, $to),
+                    'flowOf' => fn ($a) => $ledger->accountFlow($a),
+                ],
+            ],
         ]);
     }
 
-    /** Cash, bank and QR: received and paid out, by where it came from. */
-    public function cashFlow(Request $request)
+    /** The accounts the classification table lists: used, with an opening balance, or cash. */
+    protected function classifiable(\App\Support\Accounts\Ledger $ledger)
+    {
+        $used = $ledger->postings()->pluck('account_id')->unique()->flip();
+
+        return $ledger->accounts->filter(fn ($a) => $used->has($a->id) || abs($a->opening_balance) > 0.004 || $a->is_cash_equivalent || in_array($a->system, \App\Models\LedgerAccount::MONEY, true))->values();
+    }
+
+    /**
+     * Saves the report classifications: each account's class, cash-flow
+     * class and whether it is cash; each listed cash transaction's own
+     * cash-flow class or split. Report settings only — postings stay as they are.
+     */
+    public function classify(Request $request)
     {
         $this->allow('view');
+        abort_unless(auth()->user()->can('ledger:edit') || auth()->user()->can('vouchers:create'), 403);
 
-        $period = Period::fromRequest($request, 'this_month');
-
-        return view('accounts.reports.cash-flow', [
-            'period' => $period,
-            'flow' => (new \App\Support\Accounts\Ledger)->cashFlow($period),
+        $data = $request->validate([
+            'accounts' => 'array',
+            'accounts.*.group' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(\App\Models\LedgerAccount::TYPES))],
+            'accounts.*.flow' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(\App\Models\LedgerAccount::CASH_FLOW_CLASSES))],
+            'accounts.*.cash' => 'nullable|boolean',
+            'flows' => 'array',
+            'flows.*.category' => ['nullable', \Illuminate\Validation\Rule::in(array_merge(\App\Models\ReportCashFlow::CATEGORIES, ['split']))],
+            'flows.*.parts' => 'array',
+            'flows.*.parts.*' => 'nullable|numeric',
+            'from' => 'nullable|date',
+            'to' => 'nullable|date',
         ]);
+
+        $accounts = \App\Models\LedgerAccount::whereIn('id', array_keys($data['accounts'] ?? []))->get()->keyBy('id');
+        foreach ($data['accounts'] ?? [] as $id => $rule) {
+            $account = $accounts->get($id);
+            if (! $account) {
+                continue;
+            }
+            $group = ($rule['group'] ?? null) ?: $account->type;
+            $cash = ! empty($rule['cash']);
+            if ($cash && $group !== 'asset') {
+                throw \Illuminate\Validation\ValidationException::withMessages(['accounts' => __('नगदप्रवाहमा समावेश खाता सम्पत्ति वर्गमा हुनुपर्छ। / Cash-equivalent accounts must be assets.').' ('.$account->display_name.')']);
+            }
+            // Kept only where it differs from what the account is anyway.
+            $account->forceFill([
+                'report_class' => $group === $account->type ? null : $group,
+                'cash_flow_class' => ($rule['flow'] ?? null) ?: null,
+                'cash_equivalent' => $cash === in_array($account->system, \App\Models\LedgerAccount::MONEY, true) ? null : $cash,
+            ])->save();
+        }
+
+        $ledger = new \App\Support\Accounts\Ledger;
+        $to = ! empty($data['to']) ? \Carbon\Carbon::parse($data['to'])->endOfDay() : today()->endOfDay();
+        $from = ! empty($data['from']) ? \Carbon\Carbon::parse($data['from'])->startOfDay() : null;
+        $transactions = $ledger->cashTransactions($from, $to)->keyBy('ref');
+        foreach ($data['flows'] ?? [] as $ref => $rule) {
+            $t = $transactions->get($ref);
+            if (! $t) {
+                continue;
+            }
+            $category = $rule['category'] ?? null;
+            if (! $category) {
+                \App\Models\ReportCashFlow::where('ref', $ref)->delete();
+                continue;
+            }
+            $parts = null;
+            if ($category === 'split') {
+                $parts = collect(\App\Models\ReportCashFlow::CATEGORIES)->mapWithKeys(fn ($k) => [$k => round((float) ($rule['parts'][$k] ?? 0), 2)])->all();
+                if (abs(array_sum($parts) - $t['net']) > 0.005) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['flows' => __('विभाजनको जम्मा खुद नगद परिवर्तनसँग मिलेन: / Cash-flow split does not match net cash: ').$t['label']]);
+                }
+            }
+            \App\Models\ReportCashFlow::updateOrCreate(['ref' => $ref], ['fingerprint' => $t['fingerprint'], 'category' => $category, 'parts' => $parts]);
+        }
+
+        return back()->with(['alert-type' => 'success', 'message' => __('वर्गीकरण सुरक्षित भयो। / Classifications saved.')]);
+    }
+
+    /**
+     * The period asked for — all periods unless chosen — and an error when
+     * the dates chosen run backwards. Weeks and months run to today.
+     */
+    protected function period(Request $request)
+    {
+        $preset = in_array($request->query('period'), self::PERIODS, true) ? $request->query('period') : 'all';
+        if ($preset === 'custom') {
+            $from = $request->query('from');
+            $to = $request->query('to');
+            try {
+                if ($from && $to && \Carbon\Carbon::parse($from)->gt(\Carbon\Carbon::parse($to))) {
+                    return [Period::make('custom', $from, $to), true];
+                }
+            } catch (\Throwable $e) {
+                return [Period::make('custom'), true];
+            }
+
+            return [Period::make('custom', $from, $to), false];
+        }
+
+        $period = Period::make($preset);
+        if ($period->to && $period->to->gt(today()->endOfDay())) {
+            $period->to = today()->endOfDay();
+        }
+
+        return [$period, false];
     }
 
     /** Stock on hand, its cost value, and what is low. */
@@ -107,7 +267,7 @@ class ReportController extends Controller
         $this->allow('view');
 
         $costs = (new \App\Support\Accounts\Ledger)->averageCosts();
-        $products = \App\Models\StockProduct::with('items.category')->orderBy('name')->get();
+        $products = \App\Models\StockProduct::with('items.category')->where('keep_stock', true)->orderBy('name')->get();
 
         return view('accounts.reports.stock', [
             'products' => $products,

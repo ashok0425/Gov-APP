@@ -5,7 +5,11 @@ namespace App\Http\Controllers\Accounts;
 use App\Http\Controllers\Accounts\Concerns\GuardsAccounts;
 use App\Http\Controllers\Controller;
 use App\Models\Invoice;
+use App\Models\Minute;
 use App\Models\MoneyAccount;
+use App\Models\Office;
+use App\Models\OfficeDraft;
+use App\Models\OfficeRecord;
 use App\Models\Payment;
 use App\Models\ProductReturn;
 use App\Models\ReturnRefund;
@@ -22,7 +26,8 @@ use Illuminate\Validation\ValidationException;
  * supplier — taking back any of its lines up to what is still returnable,
  * each with its share of the bill's discount and tax. Stock and the books
  * follow at once; the money is settled against the balance, kept as credit,
- * or refunded now.
+ * or refunded now. A return being written can be kept as a draft (मस्यौदा,
+ * the shared OfficeDraft of the "returns" group) — a draft moves nothing.
  */
 class ReturnController extends Controller
 {
@@ -42,7 +47,7 @@ class ReturnController extends Controller
     {
         $this->allow('view');
 
-        $returns = ProductReturn::with(['party:id,name', 'invoice:id,number,bill_number,date'])->orderByDesc('date')->orderByDesc('id')->get()
+        $returns = ProductReturn::with(['party:id,name', 'invoice:id,number,bill_number,date', 'minute:id,number,title,date', 'agreement:id,title,reference,date'])->orderByDesc('date')->orderByDesc('id')->get()
             ->groupBy('number')->map(fn ($rows) => $this->document($rows))->sortByDesc('sort')->values();
 
         return view('accounts.returns.index', [
@@ -56,6 +61,18 @@ class ReturnController extends Controller
             'parties' => \App\Models\Party::active()->orderBy('name')->get(['id', 'name', 'type'])->map(fn ($p) => [$p->id, $p->name, $p->type])->values(),
             'bills' => ['purchase' => $this->bills('purchase'), 'sales' => $this->bills('sales')],
             'moneyAccounts' => MoneyAccount::active()->orderBy('name')->get()->map(fn ($a) => [$a->id, $a->label, $a->kind]),
+            // "आवश्यक भए निर्णय वा सम्झौता जोड्नुहोस्": only for offices that keep them.
+            'decisions' => Office::uses('minutes')
+                ? Minute::orderByDesc('date')->orderByDesc('id')->get(['id', 'number', 'title', 'date', 'summary'])->map(fn ($m) => [
+                    'id' => $m->id, 'number' => $m->number, 'title' => $m->title, 'summary' => $m->summary, 'date' => $m->date?->toDateString(), 'bs' => $m->date ? bs_date($m->date) : null,
+                ])->values()
+                : null,
+            'agreements' => Office::uses('agreements')
+                ? OfficeRecord::ofModule('agreements')->orderByDesc('date')->orderByDesc('id')->get(['id', 'title', 'reference', 'date', 'body', 'party'])->map(fn ($r) => [
+                    'id' => $r->id, 'title' => $r->title, 'number' => $r->reference, 'summary' => $r->body, 'party' => $r->party, 'date' => $r->date?->toDateString(), 'bs' => $r->date ? bs_date($r->date) : null,
+                ])->values()
+                : null,
+            'drafts' => $request->user()->can('returns:create') ? OfficeDraft::listFor('returns') : [],
             'from' => $request->integer('bill') && in_array($request->query('side'), ['sales', 'purchase'], true) ? ['bill' => $request->integer('bill'), 'side' => $request->query('side')] : null,
             'can' => ['create' => $request->user()->can('returns:create'), 'edit' => $request->user()->can('returns:edit'), 'delete' => $request->user()->can('returns:delete'), 'approve' => $request->user()->can('returns:approve')],
         ]);
@@ -82,8 +99,14 @@ class ReturnController extends Controller
             'refund_date' => 'nullable|date',
             'refund_reference' => 'nullable|string|max:100',
             'refund_confirmed' => 'nullable|boolean',
-        ]);
+            'minute_id' => ['nullable', $this->ours('minutes')],
+            'agreement_id' => ['nullable', $this->ours('office_records')->where('module', 'agreements')->whereNull('deleted_at')],
+            'reference_note' => 'nullable|string|max:4000',
+            // "फिर्ता सामान, परिमाण, अवस्था र रकम जाँचेको छु।" — ticked before a return is issued.
+            'checked' => 'accepted',
+        ], ['checked.accepted' => __('Tick that the returned items, quantities, condition and amounts were checked.')]);
 
+        // Only an issued bill: one saved but not issued yet is outside Invoice's "issued" scope.
         $invoice = $this->bills($type, $data['invoice_id'])->first();
         if (! $invoice) {
             throw ValidationException::withMessages(['invoice_id' => __('Choose an issued source bill.')]);
@@ -155,7 +178,7 @@ class ReturnController extends Controller
             $refund = $total;
         }
 
-        $number = DB::transaction(function () use ($type, $bill, $priced, $data, $refund, $total) {
+        $number = DB::transaction(function () use ($request, $type, $bill, $priced, $data, $refund, $total) {
             $number = ProductReturn::nextNumber($type);
             $left = $refund;
             foreach ($priced->values() as $i => [$line, $qty, $gross, $discount, $tax, $amount]) {
@@ -172,7 +195,13 @@ class ReturnController extends Controller
                     'condition' => $data['condition'], 'handling' => $data['handling'],
                     'restock' => $type === 'purchase' || $data['condition'] === 'saleable',
                     'reason' => $data['reason'], 'details' => $data['details'] ?? null, 'created_by' => Auth::id(),
+                    'minute_id' => $data['minute_id'] ?? null, 'agreement_id' => $data['agreement_id'] ?? null,
+                    'reference_note' => filled($data['reference_note'] ?? null) ? trim($data['reference_note']) : null,
                 ])->syncStock();
+            }
+            // Issued: the draft it was finished from is done with.
+            if ($request->filled('draft_id')) {
+                OfficeDraft::mine('returns')->whereKey($request->input('draft_id'))->delete();
             }
 
             return $number;
@@ -314,15 +343,17 @@ class ReturnController extends Controller
     {
         $returned = ProductReturn::whereNotNull('invoice_line_id')->selectRaw('invoice_line_id, SUM(quantity) as q')->groupBy('invoice_line_id')->pluck('q', 'invoice_line_id');
 
-        return Invoice::with(['party:id,name', 'lines.item.stockProduct:id,quantity,unit'])
+        $previous = ProductReturn::whereNotNull('invoice_id')->selectRaw('invoice_id, COUNT(DISTINCT number) as n')->groupBy('invoice_id')->pluck('n', 'invoice_id');
+
+        return Invoice::with(['party:id,name', 'lines.item.stockProduct:id,quantity,unit,sku'])
             ->when($type === 'purchase', fn ($q) => $q->where('type', 'expense')->where('kind', 'purchase'), fn ($q) => $q->where('type', 'income')->whereNull('kind'))
             ->when($id, fn ($q) => $q->whereKey($id))
             ->orderByDesc('date')->orderByDesc('id')->limit($id ? 1 : 500)->get()
             ->map(fn ($b) => [
                 'id' => $b->id, 'number' => $b->number, 'billNo' => $b->bill_number, 'date' => $b->date->toDateString(), 'bs' => bs_date($b->date),
-                'party' => $b->party?->name, 'subtotal' => $b->subtotal, 'discount' => $b->discount, 'tax' => $b->tax_amount, 'total' => $b->total, 'due' => $b->due,
+                'party' => $b->party?->name, 'returns' => (int) ($previous[$b->id] ?? 0), 'subtotal' => $b->subtotal, 'discount' => $b->discount, 'tax' => $b->tax_amount, 'total' => $b->total, 'due' => $b->due,
                 'lines' => $b->lines->map(fn ($l) => [
-                    'id' => $l->id, 'name' => $l->description ?: $l->item?->name, 'qty' => $l->quantity + 0, 'rate' => $l->rate, 'unit' => $l->item?->unit ?? $l->item?->stockProduct?->unit,
+                    'id' => $l->id, 'name' => $l->description ?: $l->item?->name, 'code' => $l->item?->stockProduct?->sku, 'qty' => $l->quantity + 0, 'rate' => $l->rate, 'unit' => $l->item?->unit ?? $l->item?->stockProduct?->unit,
                     'batch' => $l->batch, 'expiry' => $l->expiry_date ? substr((string) $l->expiry_date, 0, 10) : null,
                     'left' => max(0, round($l->quantity - (float) ($returned[$l->id] ?? 0), 3)),
                     'stock' => $l->item?->stockProduct ? $l->item->stockProduct->quantity + 0 : null,
@@ -339,6 +370,9 @@ class ReturnController extends Controller
             'number' => $first->number, 'type' => $first->type, 'date' => $first->date->toDateString(), 'bs' => bs_date($first->date), 'sort' => $first->date->toDateString().'-'.str_pad($first->id, 9, '0', STR_PAD_LEFT),
             'party' => $first->party?->name, 'invoice' => $first->invoice?->number, 'invoiceUrl' => $first->invoice ? route('accounts.invoices.show', $first->invoice_id) : null,
             'reason' => $first->reason, 'details' => $first->details, 'handling' => $first->handling, 'condition' => $first->condition,
+            'decision' => $first->minute ? trim(collect([$first->minute->date?->toDateString(), $first->minute->title, $first->minute->number])->filter()->unique()->implode(' · ')) : null,
+            'agreement' => $first->agreement ? trim(($first->agreement->reference ? $first->agreement->reference.' · ' : '').$first->agreement->title) : null,
+            'referenceNote' => $first->reference_note,
             'subtotal' => round($rows->sum(fn ($r) => $r->quantity * $r->rate), 2), 'discount' => round($rows->sum('discount_amount'), 2), 'tax' => round($rows->sum('tax_amount'), 2),
             'total' => round($rows->sum('amount'), 2), 'refunded' => round($rows->sum('refunded'), 2), 'method' => $first->refund_method, 'reference' => $first->refund_reference,
             'items' => $rows->map(fn ($r) => ['name' => $r->description, 'qty' => $r->quantity + 0, 'rate' => $r->rate, 'amount' => round($r->quantity * $r->rate, 2), 'batch' => $r->batch, 'expiry' => $r->expiry_date?->toDateString(), 'restock' => $r->restock])->values(),

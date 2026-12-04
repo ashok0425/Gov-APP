@@ -296,7 +296,7 @@ class AccountsTest extends TestCase
         $this->put(route('accounts.invoices.update', $invoice), [
             'date' => today()->toDateString(),
             'lines' => [['description' => 'Fee', 'quantity' => 1, 'rate' => 5000]],
-            'new_attachments' => [['file' => UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf')]],
+            'new_attachments' => [['file' => UploadedFile::fake()->create('notes.txt', 10, 'text/plain')]],
         ])->assertSessionHasErrors('new_attachments.0.file');
 
         $paths = $invoice->attachments()->pluck('path');
@@ -366,8 +366,8 @@ class AccountsTest extends TestCase
             'customer_label' => 'Student',
         ])->assertSessionHasNoErrors();
 
-        $this->get(route('accounts.parties.index', ['type' => 'customer']))->assertSee('Customer Management')->assertDontSee('Students');
-        $this->get(route('accounts.parties.index', ['type' => 'supplier']))->assertSee('Supplier Management');
+        $this->get(route('accounts.parties.index', ['type' => 'customer']))->assertSee('<span>Customers</span>', false)->assertDontSee('Students');
+        $this->get(route('accounts.parties.index', ['type' => 'supplier']))->assertSee('<span>Suppliers</span>', false);
         $this->get(route('accounts.settings.edit'))->assertDontSee('name="customer_label"', false);
 
         // The invoice tab saves its own fields and leaves the business ones alone.

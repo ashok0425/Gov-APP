@@ -166,8 +166,8 @@ class UserBooksSeeder extends Seeder
     /**
      * A monthly shop manager with salary paid for two months and one month
      * still due; two daily helpers, one paid for last week and owed for this
-     * week, one owed. Leave, paid and unpaid. Salary is paid as the Pay button
-     * would, on the day it would have been paid.
+     * week, one with no payroll yet. Leave, paid and unpaid. Pay is worked out
+     * by payrolls from the attendance and left owed in Payables (one paid).
      */
     protected function staff($minutes)
     {
@@ -194,8 +194,13 @@ class UserBooksSeeder extends Seeder
         $this->leave($manager, $this->workday($manager, $lastMonth->copy()->addDays(9)), false, 'Family function');
         $this->leave($manager, $this->workday($manager, $thisMonth->copy()->addDays(2)), true, 'Sick');
 
-        // Salary for the two months before last, paid early in last month.
-        $this->asOf($lastMonth->copy()->addDays(1), fn () => $manager->payOwed($minutes['staff']->id));
+        // Last month's attendance, every day, and its payroll: approved, still owed (Payables pays it).
+        for ($day = $lastMonth->copy(), $end = Bs::endOfMonth($lastMonth)->startOfDay(); $day->lte($end); $day->addDay()) {
+            if (! $manager->isDayOff($day) && ! StaffLeave::where('worker_id', $manager->id)->overlapping($day, $day)->exists()) {
+                $this->attend($manager, $day->copy(), 1);
+            }
+        }
+        $this->payroll($manager, $lastMonth, Bs::endOfMonth($lastMonth), 'Salary — last month', $minutes['staff']->id);
 
         // Ramesh: worked days 14–8 days ago, paid 7 days ago; worked since,
         // with a day of paid leave in between.
@@ -207,7 +212,13 @@ class UserBooksSeeder extends Seeder
         foreach ($workdays($ramesh, 14, 8) as $i => $date) {
             $this->attend($ramesh, $date, $i === 2 ? 0.5 : 1);
         }
-        $this->asOf(today()->subDays(7), fn () => $ramesh->payOwed());
+        // Their payroll, paid in cash the same day.
+        $days = $workdays($ramesh, 14, 8);
+        $this->asOf(today()->subDays(7), function () use ($ramesh, $days) {
+            $payroll = $this->payroll($ramesh, $days->first(), $days->last(), 'Wages — loading');
+            $payroll->invoice->payments()->create(['type' => 'expense', 'party_id' => $payroll->invoice->party_id, 'date' => today(), 'amount' => $payroll->net, 'method' => 'cash']);
+            $payroll->invoice->refreshPaid();
+        });
         foreach ($workdays($ramesh, 6, 1) as $date) {
             if (! $date->eq($paidLeave)) {
                 $this->attend($ramesh, $date, 1);
@@ -215,7 +226,7 @@ class UserBooksSeeder extends Seeder
         }
         $this->leave($ramesh, $paidLeave, true, 'Festival');
 
-        // Kamal: the last few days, one a half day, not paid yet.
+        // Kamal: the last few days, one a half day, no payroll yet.
         foreach ($workdays($kamal, 4, 0) as $i => $date) {
             $this->attend($kamal, $date, $i === 1 ? 0.5 : 1);
         }
@@ -286,7 +297,16 @@ class UserBooksSeeder extends Seeder
 
     protected function attend(Worker $worker, Carbon $date, $days)
     {
-        Attendance::create(['worker_id' => $worker->id, 'date' => $date->toDateString(), 'days' => $days, 'rate' => $worker->rate, 'work' => $worker->work]);
+        Attendance::create(['worker_id' => $worker->id, 'date' => $date->toDateString(), 'status' => $days < 1 ? 'half' : 'present', 'rate' => $worker->rate, 'work' => $worker->work]);
+    }
+
+    /** A payroll for the period (as the staff page's "तलब गणना"), left owed on its salary bill. */
+    protected function payroll(Worker $worker, Carbon $from, Carbon $to, $description, $minuteId = null)
+    {
+        return \App\Models\Payroll::post($worker, [
+            'start_date' => $from->toDateString(), 'end_date' => $to->toDateString(), 'date' => today()->toDateString(),
+            'description' => $description, 'minute_id' => $minuteId,
+        ]);
     }
 
     protected function leave(Worker $worker, Carbon $date, $paid, $reason)

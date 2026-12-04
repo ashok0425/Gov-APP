@@ -36,7 +36,7 @@ class OfficeModulesPageTest extends TestCase
             'attendees' => [['name' => 'Ram', 'post' => 'Chair'], ['name' => '', 'post' => '']],
             'agenda' => [['proposal' => 'Fire line', 'decision' => 'Clear 2 km of fire line'], ['proposal' => '', 'decision' => '']]])->assertSessionHasNoErrors();
         $minute = Minute::firstOrFail();
-        $this->assertSame([['name' => 'Ram', 'post' => 'Chair']], $minute->attendees);
+        $this->assertSame([['name' => 'Ram', 'post' => 'Chair', 'address' => '', 'contact' => '']], $minute->attendees);
         $this->assertSame('Clear 2 km of fire line', $minute->summary);
 
         $this->post(route('accounts.minutes.evidence', $minute), ['files' => [UploadedFile::fake()->create('signed.pdf', 100, 'application/pdf')], 'signed' => 1])->assertSessionHasNoErrors();
@@ -45,42 +45,40 @@ class OfficeModulesPageTest extends TestCase
         $this->put(route('accounts.minutes.update', $minute), ['number' => '12', 'date' => $date, 'title' => 'Changed']);
         $this->assertSame('Monthly committee', $minute->fresh()->title);
         $this->get(route('accounts.minutes.print', $minute))->assertOk()->assertSee('Clear 2 km of fire line')->assertSee('Chair');
-        $this->get(route('accounts.minutes.index'))->assertOk()->assertSee('id="meetForm"', false);
+        $this->get(route('accounts.minutes.index'))->assertOk()->assertSee('id="recForm"', false);
     }
 
-    public function test_an_advance_is_settled_bit_by_bit_by_the_bills_handed_in(): void
+    public function test_an_advance_keeps_bills_handed_in_as_a_record(): void
     {
         $date = today()->toDateString();
-        $this->post(route('accounts.advances.store'), ['kind' => 'given', 'date' => $date, 'name' => 'Hari — tools', 'amount' => 10000, 'due_date' => $date])->assertSessionHasNoErrors();
+        $party = \App\Models\Party::create(['type' => 'supplier', 'name' => 'Hari', 'status' => 1]);
+        $this->post(route('accounts.advances.store'), ['kind' => 'given', 'date' => $date, 'name' => 'Hari — tools', 'party_id' => $party->id, 'amount' => 10000, 'due_date' => $date])->assertSessionHasNoErrors();
         $advance = Advance::firstOrFail();
 
-        $this->post(route('accounts.advances.evidence', $advance), ['date' => $date, 'amount' => 6000, 'reference' => 'Bill 44'])->assertSessionHasNoErrors();
-        $this->assertSame(4000.0, $advance->fresh()->load('settlements')->unsettled());
-        $this->post(route('accounts.advances.evidence', $advance), ['date' => $date, 'amount' => 5000])->assertSessionHasErrors('amount');
-        $this->post(route('accounts.advances.evidence', $advance), ['date' => $date, 'amount' => 4000])->assertSessionHasNoErrors();
-        $this->assertNotNull($advance->fresh()->settled_on);
+        // Bills handed in settle nothing by themselves: the money moves with linked vouchers (AdvancesAuditWritingTest).
+        $this->post(route('accounts.advances.evidence', $advance), ['date' => $date, 'amount' => 6000, 'reference' => 'Bill 44', 'files' => [UploadedFile::fake()->create('bill.pdf', 20, 'application/pdf')]])->assertSessionHasNoErrors();
+        $this->assertSame(0.0, $advance->fresh()->unsettled());
+        $this->assertNull($advance->fresh()->settled_on);
         $this->get(route('accounts.advances.index'))->assertOk()->assertSee('Bill 44');
     }
 
-    public function test_an_audit_raises_findings_and_recoveries_collected_to_resolution(): void
+    public function test_an_audit_raises_findings_and_recoveries(): void
     {
         $date = today()->toDateString();
         $this->post(route('accounts.registers.store'), ['kind' => 'irregularity', 'full' => 1, 'record_type' => 'audit', 'date' => $date, 'title' => 'Annual audit 2082/83'])->assertSessionHasErrors(['fiscal_year', 'auditor', 'findings']);
         $this->post(route('accounts.registers.store'), ['kind' => 'irregularity', 'full' => 1, 'record_type' => 'audit', 'date' => $date, 'title' => 'Annual audit 2082/83',
-            'fiscal_year' => '2082/83', 'audit_type' => 'external', 'auditor' => 'OAG', 'findings' => 'Unreceipted expenses'])->assertSessionHasNoErrors();
+            'fiscal_year' => '2082/83', 'audit_type' => 'external', 'auditor' => 'OAG', 'report_date' => $date, 'findings' => 'Unreceipted expenses'])->assertSessionHasNoErrors();
         $audit = RegisterEntry::firstOrFail();
-        $this->post(route('accounts.registers.store'), ['kind' => 'irregularity', 'full' => 1, 'record_type' => 'finding', 'parent_id' => $audit->id, 'date' => $date, 'title' => 'Tea bills', 'amount' => 4500, 'responsible' => 'Treasurer'])->assertSessionHasNoErrors();
+        $this->post(route('accounts.registers.store'), ['kind' => 'irregularity', 'full' => 1, 'record_type' => 'finding', 'parent_id' => $audit->id, 'date' => $date, 'title' => 'Tea bills', 'amount' => 4500, 'responsible' => 'Treasurer', 'note' => 'No receipts'])->assertSessionHasNoErrors();
         $finding = RegisterEntry::where('record_type', 'finding')->firstOrFail();
-        $this->post(route('accounts.registers.store'), ['kind' => 'irregularity', 'full' => 1, 'record_type' => 'recovery', 'parent_id' => $finding->id, 'date' => $date, 'title' => 'Recover tea bills', 'amount' => 4500])->assertSessionHasNoErrors();
-        $recovery = RegisterEntry::where('record_type', 'recovery')->firstOrFail();
+        $this->post(route('accounts.registers.store'), ['kind' => 'irregularity', 'full' => 1, 'record_type' => 'recovery', 'parent_id' => $finding->id, 'date' => $date, 'title' => 'Recover tea bills', 'amount' => 4500,
+            'responsible' => 'Treasurer', 'decision_reference' => 'D-1', 'decision_date' => $date, 'note' => 'Decided'])->assertSessionHasNoErrors();
 
-        $this->post(route('accounts.registers.events', $finding), ['action' => 'evidence', 'date' => $date, 'description' => 'Bills found'])->assertSessionHasNoErrors();
+        $this->post(route('accounts.registers.events', $finding), ['action' => 'evidence', 'date' => $date, 'description' => 'Bills found', 'files' => [UploadedFile::fake()->create('bills.pdf', 20, 'application/pdf')]])->assertSessionHasNoErrors();
         $this->assertSame('evidence', $finding->fresh()->status);
-        $this->post(route('accounts.registers.events', $recovery), ['action' => 'collection', 'date' => $date, 'amount' => 2000])->assertSessionHasNoErrors();
-        $this->post(route('accounts.registers.events', $recovery), ['action' => 'collection', 'date' => $date, 'amount' => 3000])->assertSessionHasErrors('amount');
-        $this->post(route('accounts.registers.events', $recovery), ['action' => 'collection', 'date' => $date, 'amount' => 2500])->assertSessionHasNoErrors();
-        $this->assertSame('resolved', $recovery->fresh()->status);
-        $this->assertNotNull($recovery->fresh()->cleared_on);
+        $this->post(route('accounts.registers.events', $finding), ['action' => 'resolution', 'date' => $date, 'description' => 'Accepted'])->assertSessionHasNoErrors();
+        $this->assertSame('resolved', $finding->fresh()->status);
+        $this->assertNotNull($finding->fresh()->cleared_on);
         $this->get(route('accounts.registers.index'))->assertOk()->assertSee('Recover tea bills');
     }
 }

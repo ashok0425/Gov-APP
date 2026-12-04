@@ -7,7 +7,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Budget;
 use App\Models\InvoiceSetting;
 use App\Models\Office;
+use App\Models\OfficeDraft;
 use App\Models\OfficeRecord;
+use App\Support\Accounts\OfficeRecordsHub;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +50,13 @@ class OfficeRecordController extends Controller
     public function page(Request $request, $module)
     {
         $this->allow('view');
+        // Letters and agreements are tabs of कार्यालय अभिलेख (Office Records), beside the meetings.
+        if (in_array($module, ['letters', 'agreements'], true)) {
+            return OfficeRecordsHub::view($module);
+        }
+        if ($module === 'writing') {
+            return $this->writingPage();
+        }
         $config = OfficeRecord::MODULES[$module];
         $records = OfficeRecord::ofModule($module)->latest('date')->latest('id')->limit(1000)->get();
         $user = Auth::user();
@@ -70,6 +79,9 @@ class OfficeRecordController extends Controller
     {
         $this->allow('create');
         $data = $this->validated($request, $module);
+        if (! empty(OfficeRecord::MODULES[$module]['files_required']) && ! $request->hasFile('files')) {
+            return back()->withInput()->withErrors(['files' => __('भइसकेको सम्झौताको प्रति अपलोड गर्नुहोस्। / Upload the existing agreement.')]);
+        }
 
         $record = DB::transaction(function () use ($module, $data, $request) {
             $config = OfficeRecord::MODULES[$module];
@@ -78,23 +90,69 @@ class OfficeRecordController extends Controller
             if ($config['number']) {
                 [$record->sequence, $record->number] = OfficeRecord::nextNumber($module, $record->kind, $record->date ?? today());
             }
-            $record->data = $this->files($request, $data['data'] ?? []);
+            $record->data = $this->files($request, $data['data'] ?? [], [], isset($config['actions']) ? 10 : 4);
+            if ($module === 'writing') {
+                // The letterhead as it was when the document was written (the reference's headerSnapshot).
+                $record->data = $record->data + ['header' => self::letterhead(false)];
+            }
             $record->save();
+            $this->dropDraft($request, $module);
 
             return $record;
         });
 
-        return $this->back($module, __(':name saved', ['name' => $record->number ? $record->number.' '.$record->title : $record->title]), $request->input('after') === 'new');
+        return $this->back($module, __(':name saved', ['name' => $record->number ? $record->number.' '.$record->title : $record->title]), $request->input('after') === 'new', $record);
     }
 
     public function update(Request $request, OfficeRecord $record)
     {
         $this->allow('edit');
-        $data = $this->validated($request, $record->module);
-        $data['data'] = $this->files($request, array_merge($record->data ?? [], $data['data'] ?? []), $request->input('remove_files', []));
+        $config = OfficeRecord::MODULES[$record->module];
+        if (in_array($record->status, $config['closed'] ?? [], true)) {
+            return $this->back($record->module, __('A completed or cancelled record cannot be changed.'), false, null, 'warning');
+        }
+        // The Office Records tabs ask why a saved record is being changed, and keep the answer.
+        $data = $this->validated($request, $record->module, isset($config['actions']['update'])
+            ? ['reason' => [$config['actions']['update'][3] ? 'required' : 'nullable', 'string', 'max:2000']] : []);
+        $reason = $request->input('reason');
+        $data['data'] = $this->files($request, array_merge($record->data ?? [], $data['data'] ?? []), $request->input('remove_files', []), isset($config['actions']) ? 10 : 4);
+        if (isset($config['actions']['update'])) {
+            $data['data']['events'] = $this->event($record, 'update', today()->toDateString(), $reason);
+        }
         $record->update($data);
+        $this->dropDraft($request, $record->module);
 
-        return $this->back($record->module, __(':name saved', ['name' => $record->title]));
+        return $this->back($record->module, __(':name saved', ['name' => $record->title]), false, $record);
+    }
+
+    /**
+     * An action on a saved letter or agreement (completed, cancelled,
+     * reviewed, closed): its date, the reason, any evidence, and the record
+     * moved to the status the action leads to.
+     */
+    public function act(Request $request, OfficeRecord $record, $action)
+    {
+        $this->allow('edit');
+        $config = OfficeRecord::MODULES[$record->module];
+        abort_unless(isset($config['actions'][$action]) && $action !== 'update', 404);
+        [, , $status, $reasonRequired] = $config['actions'][$action];
+        if (in_array($record->status, $config['closed'] ?? [], true)) {
+            return $this->back($record->module, __('A completed or cancelled record cannot be changed.'), false, null, 'warning');
+        }
+        $valid = $request->validate([
+            'date' => 'required|date',
+            'reason' => [$reasonRequired ? 'required' : 'nullable', 'string', 'max:2000'],
+            'files' => 'nullable|array|max:5',
+            'files.*' => 'file|max:2048|mimes:jpg,jpeg,png,webp,pdf',
+        ]);
+        $data = $record->data ?? [];
+        foreach ($request->file('files', []) as $file) {
+            $data['files'][] = ['name' => $file->getClientOriginalName(), 'path' => $file->store('uploads/office-records', 'public')];
+        }
+        $data['events'] = $this->event($record, $action, $valid['date'], $valid['reason'] ?? null);
+        $record->update(['status' => $status, 'data' => $data]);
+
+        return $this->back($record->module, __(':name saved', ['name' => $record->title]), false, $record);
     }
 
     /** Moves a record along its statuses (pending → completed...). */
@@ -127,20 +185,110 @@ class OfficeRecordController extends Controller
             'record' => $record,
             'config' => OfficeRecord::MODULES[$record->module],
             'settings' => InvoiceSetting::current(),
+            'letterhead' => $record->module === 'writing' ? array_merge(self::letterhead(), $record->data['header'] ?? []) : null,
+            'doc' => $record->module === 'writing' ? self::document($record) : null,
+        ]);
+    }
+
+    /**
+     * The office's letterhead for document writing: name, address and
+     * contacts and the logo (business details), the designed header image
+     * and the footer the super admin set on the client form.
+     */
+    public static function letterhead($images = true)
+    {
+        $settings = InvoiceSetting::current();
+        $office = Office::find(Office::currentId());
+        $head = [
+            'organization' => $settings->business_name ?: $office?->name, 'address' => $settings->address ?: $office?->address,
+            'phone' => $settings->phone ?: $office?->phone, 'email' => $settings->email ?: $office?->email, 'footer' => $office?->letterhead_footer,
+        ];
+
+        return $images ? $head + [
+            'logo' => $settings->logo ? getImage($settings->logo) : null,
+            'headerImage' => $office?->letterhead_image ? asset('storage/'.$office->letterhead_image) : null,
+        ] : $head;
+    }
+
+    /**
+     * A written document's parts. One written before the parts existed
+     * reads its number as the letter number, its date as the date line,
+     * "To" as the recipient and its title as the subject.
+     */
+    public static function document(OfficeRecord $r)
+    {
+        $d = $r->data ?? [];
+        $legacy = ! array_key_exists('show_letterhead', $d);
+        $ne = str_starts_with(app()->getLocale(), 'ne');
+
+        return [
+            'show_letterhead' => $legacy ? true : (bool) $d['show_letterhead'],
+            'letter_number' => $legacy ? ($r->number ? ($ne ? 'पत्र संख्या: ' : 'Letter No.: ').$r->number : '') : ($d['letter_number'] ?? ''),
+            'reference' => $legacy && $r->reference ? ($ne ? 'चलानी नं.: ' : 'Dispatch No.: ').$r->reference : (string) $r->reference,
+            'date_text' => $legacy ? ($r->date ? ($ne ? 'मिति: ' : 'Date: ').bs_date($r->date) : '') : ($d['date_text'] ?? ''),
+            'party' => $legacy && $r->party ? ($ne ? 'श्री ' : 'To ').$r->party : (string) $r->party,
+            'recipient_office' => $d['recipient_office'] ?? '', 'recipient_address' => $d['recipient_address'] ?? '',
+            'subject' => $legacy ? ($r->title ? ($ne ? 'विषय: ' : 'Subject: ').$r->title : '') : ($d['subject'] ?? ''),
+            'salutation' => $d['salutation'] ?? '', 'body' => (string) $r->body, 'responsible' => (string) $r->responsible,
+            'signatory_post' => $d['signatory_post'] ?? '', 'enclosures' => $d['enclosures'] ?? '', 'copies' => $d['copies'] ?? '',
+        ];
+    }
+
+    /** कागजात लेखन / प्रिन्ट: the writer, its A4 preview and the saved documents. */
+    protected function writingPage()
+    {
+        $config = OfficeRecord::MODULES['writing'];
+        $user = Auth::user();
+        $records = OfficeRecord::ofModule('writing')->latest('date')->latest('id')->limit(1000)->get();
+
+        return view('accounts.office-records.writing', [
+            'config' => $config,
+            'records' => $records->map(fn ($r) => [
+                'id' => $r->id, 'code' => 'LTR-'.str_pad($r->id, 4, '0', STR_PAD_LEFT), 'title' => $r->title, 'date' => $r->date?->toDateString(), 'bs' => $r->date ? bs_date($r->date) : '',
+                'doc' => self::document($r), 'header' => $r->data['header'] ?? null, 'editable' => array_key_exists('show_letterhead', $r->data ?? []),
+                'files' => collect($r->data['files'] ?? [])->map(fn ($f) => ['name' => $f['name'], 'path' => $f['path'], 'url' => asset('storage/'.$f['path'])])->values(),
+                'events' => collect($r->data['events'] ?? [])->values(),
+                'update' => route('accounts.office-records.update', $r), 'destroy' => route('accounts.office-records.destroy', $r), 'print' => route('accounts.office-records.print', $r),
+            ])->values(),
+            'letterhead' => self::letterhead(),
+            'can' => ['create' => $user->can('writing:create'), 'edit' => $user->can('writing:edit'), 'delete' => $user->can('writing:delete')],
         ]);
     }
 
     // ------------------------------------------------------------------
 
-    protected function back($module, $message, $new = false)
+    protected function back($module, $message, $new = false, ?OfficeRecord $record = null, $type = 'success')
     {
-        return redirect()->route("accounts.{$module}.index", $new ? ['new' => 1] : [])->with(['alert-type' => 'success', 'message' => $message]);
+        $flash = ['alert-type' => $type, 'message' => $message];
+        // The form's Print button prints what was just saved.
+        if ($record) {
+            $flash['saved'] = ['label' => trim(($record->number ?: $record->title)), 'print' => route('accounts.office-records.print', $record)];
+        }
+
+        return redirect()->route("accounts.{$module}.index", $new ? ['new' => 1] : [])->with($flash);
     }
 
-    protected function validated(Request $request, $module)
+    /** The record's history with one more action on it. */
+    protected function event(OfficeRecord $record, $action, $date, $reason)
+    {
+        $events = $record->data['events'] ?? [];
+        $events[] = ['action' => $action, 'date' => $date, 'reason' => $reason, 'by' => Auth::user()->name, 'at' => now()->format('Y-m-d H:i')];
+
+        return $events;
+    }
+
+    /** A draft the form was opened from is done with once the record is saved. */
+    protected function dropDraft(Request $request, $module)
+    {
+        if ($request->filled('draft_id')) {
+            OfficeDraft::mine($module)->whereKey($request->input('draft_id'))->delete();
+        }
+    }
+
+    protected function validated(Request $request, $module, array $extra = [])
     {
         $config = OfficeRecord::MODULES[$module];
-        $rules = [];
+        $rules = $extra;
         foreach ($config['fields'] as $field => [, , $type, $required]) {
             $base = [$required ? 'required' : 'nullable'];
             $rules[$field] = match ($type) {
@@ -149,6 +297,8 @@ class OfficeRecordController extends Controller
                 'percent' => [...$base, 'integer', 'min:0', 'max:100'],
                 'kind' => [...$base, Rule::in(array_keys($config['kinds'] ?? []))],
                 'program' => [...$base, Rule::in(array_keys($this->programs()))],
+                'party' => [...$base, 'string', 'max:255'],
+                'bool' => [...$base, 'boolean'],
                 'textarea' => [...$base, 'string', 'max:20000'],
                 default => [...$base, 'string', 'max:255'],
             };
@@ -156,25 +306,48 @@ class OfficeRecordController extends Controller
         if (isset($config['fields']['end_date'], $config['fields']['start_date'])) {
             $rules['end_date'][] = 'after_or_equal:start_date';
         }
-        $rules['files'] = 'nullable|array|max:4';
-        $rules['files.*'] = 'file|max:5120|mimes:jpg,jpeg,png,webp,gif,pdf';
+        // The Office Records tabs (letters, agreements) take five files of 2 MB, and can point to a decision or an agreement.
+        $hub = isset($config['actions']);
+        $rules['files'] = $hub ? 'nullable|array|max:5' : 'nullable|array|max:4';
+        $rules['files.*'] = $hub ? 'file|max:2048|mimes:jpg,jpeg,png,webp,pdf' : 'file|max:5120|mimes:jpg,jpeg,png,webp,gif,pdf';
+        if ($hub) {
+            $rules['minute_id'] = ['nullable', $this->ours('minutes')];
+            $rules['agreement_id'] = ['nullable', Rule::exists('office_records', 'id')->where('office_id', Office::currentId())->where('module', 'agreements')->whereNull('deleted_at')];
+            $rules['ref_note'] = 'nullable|string|max:2000';
+        }
 
         $valid = $request->validate($rules);
 
         // Columns the table has; anything else a register asks for is kept with the record's data.
         $columns = ['kind', 'date', 'title', 'party', 'second_party', 'reference', 'responsible', 'start_date', 'end_date', 'amount', 'progress', 'body'];
         $data = collect($valid)->only($columns)->all();
-        $data['data'] = collect($valid)->except([...$columns, 'files'])->all();
+        $data['data'] = collect($valid)->except([...$columns, 'files', ...array_keys($extra)])->all();
+        if ($hub) {
+            // Links left empty are taken off.
+            foreach (['minute_id', 'agreement_id', 'ref_note'] as $link) {
+                $data['data'][$link] = $valid[$link] ?? null;
+            }
+        }
         // A work plan dates itself by when the work starts.
         if (! isset($config['fields']['date'])) {
             $data['date'] = $data['start_date'] ?? today()->toDateString();
+        }
+        // A written document is named by its subject, else its first line; it is dated the day it is written.
+        if ($module === 'writing') {
+            $line = collect(preg_split('/\R/', (string) ($valid['body'] ?? '')))->map(fn ($l) => trim($l))->first(fn ($l) => $l !== '');
+            $data['title'] = mb_substr(trim((string) ($valid['subject'] ?? '')) ?: ($line ?: 'कागजात'), 0, 120);
+            $data['data']['show_letterhead'] = $request->boolean('show_letterhead');
+            unset($data['date']);
+            if ($request->isMethod('post')) {
+                $data['date'] = today()->toDateString();
+            }
         }
 
         return $data;
     }
 
-    /** Stores files picked (up to 4 kept), drops those ticked for removal. */
-    protected function files(Request $request, array $data, array $remove = [])
+    /** Stores files picked (up to $limit kept), drops those ticked for removal. */
+    protected function files(Request $request, array $data, array $remove = [], $limit = 4)
     {
         $files = collect($data['files'] ?? [])->reject(function ($f) use ($remove) {
             if (in_array($f['path'], $remove, true)) {
@@ -189,7 +362,7 @@ class OfficeRecordController extends Controller
         foreach ($request->file('files', []) as $file) {
             $files->push(['name' => $file->getClientOriginalName(), 'path' => $file->store('uploads/office-records', 'public')]);
         }
-        $data['files'] = $files->take(4)->values()->all();
+        $data['files'] = $files->take($limit)->values()->all();
 
         return $data;
     }

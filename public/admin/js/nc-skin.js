@@ -99,18 +99,28 @@
         anchor = bar;
     }
 
-    /* 3. The records bar: the main list, folded under a maroon bar (open). */
+    /* 3. The records bar: the main list, folded under a maroon bar. As in the
+       reference it starts folded (👇) and opens to 👆. Its name is the page's
+       own when the page gives one — data-nc-archive-ne / data-nc-archive-en
+       on any element of the page ("प्राप्ति अभिलेख", "स्टक आवागमन अभिलेख") —
+       else the heading followed by "अभिलेख". */
     var list = Array.prototype.slice.call(main.querySelectorAll('.lg-card, .card')).find(function (c) {
         return c.querySelector('table') && !c.closest('.lg-stats') && !c.closest('.modal') && !c.parentElement.closest('.lg-card, .card');
     });
     if (list && add) {
         var name = (head.querySelector('h1') || {}).textContent || '';
+        var named = main.querySelector('[data-nc-archive-ne]');
         var fold = document.createElement('button');
         fold.type = 'button';
         fold.className = 'nc-fold';
-        fold.setAttribute('aria-expanded', 'true');
-        fold.innerHTML = '<span class="label"></span><span class="arrow" aria-hidden="true">👆</span>';
-        fold.querySelector('.label').textContent = name.trim() + ' ' + t('अभिलेख', 'records');
+        fold.setAttribute('aria-expanded', 'false');
+        fold.innerHTML = '<span class="label"></span><span class="arrow" aria-hidden="true">👇</span>';
+        fold.querySelector('.label').textContent = named
+            ? t(named.getAttribute('data-nc-archive-ne'), named.getAttribute('data-nc-archive-en') || named.getAttribute('data-nc-archive-ne'))
+            : name.trim() + ' ' + t('अभिलेख', 'records');
+        // Folded on load — unless the list is what the page came for (a search, a filter, a page of results).
+        var asked = /[?&](q|search|page|status|from|to|period)=/.test(location.search);
+        if (!asked) list.hidden = true; else { fold.setAttribute('aria-expanded', 'true'); fold.querySelector('.arrow').textContent = '👆'; }
         fold.onclick = function () {
             var open = list.hidden;
             list.hidden = !open;

@@ -103,7 +103,7 @@ class ShopAccountingTest extends TestCase
         // The groups of the Nepal Connect menu.
         $this->get(route('dashboard'))->assertOk()
             ->assertSee('Business dashboard')->assertSee('Business Operations')->assertSee('Daily Transactions')->assertSee('System')
-            ->assertSee('Purchase Management')->assertSee('nc-copyright-footer', false);
+            ->assertSee('<span>Purchases</span>', false)->assertSee('nc-copyright-footer', false);
 
         // The old accounts address leads to the one dashboard.
         $this->get(route('accounts.dashboard'))->assertRedirect(route('dashboard'));
@@ -179,10 +179,10 @@ class ShopAccountingTest extends TestCase
         $this->get(route('accounts.pos.index'))->assertOk()
             ->assertSee('admin/css/pos.css', false)->assertSee('id="productGrid"', false)
             ->assertSee('Rice 5kg')->assertSee('POS मस्यौदा अभिलेख', false)
-            // The sales records live on their own page; held orders stay here.
-            ->assertSee('id="heldPanel"', false)->assertDontSee('id="recentPanel"', false)
-            ->assertSee('href="'.route('accounts.pos.sales').'"', false)
-            ->assertDontSee('बारकोड', false);
+            // Held orders and the sales records both fold open under the counter, as on the reference page.
+            ->assertSee('id="heldPanel"', false)->assertSee('id="recentPanel"', false)
+            ->assertSee('data-fold="recentPanel"', false)
+            ->assertSee('बारकोड + Enter', false);
         $this->assertFileExists(public_path('admin/fonts/NotoSansDevanagari-Regular.ttf'));
 
         // The office's own receiving accounts: a bank one needs its bank and four digits.
@@ -305,7 +305,7 @@ class ShopAccountingTest extends TestCase
         // Sales return: two back on the shelf, nothing paid back — off her balance.
         $this->post(route('accounts.returns.store'), [
             'type' => 'sales', 'invoice_id' => $sale->id, 'date' => today()->toDateString(), 'lines' => [$saleLine->id => 2],
-            'reason' => 'Torn', 'handling' => 'balance', 'condition' => 'saleable',
+            'reason' => 'Torn', 'checked' => 1, 'handling' => 'balance', 'condition' => 'saleable',
         ])->assertSessionHasNoErrors();
         $this->assertSame(18.0, $product->fresh()->quantity);
         $this->assertSame(90.0, $customer->fresh()->balance);
@@ -313,19 +313,19 @@ class ShopAccountingTest extends TestCase
         // Not more than is still returnable on the bill.
         $this->post(route('accounts.returns.store'), [
             'type' => 'sales', 'invoice_id' => $sale->id, 'date' => today()->toDateString(), 'lines' => [$saleLine->id => 3],
-            'reason' => 'More', 'handling' => 'balance', 'condition' => 'saleable',
+            'reason' => 'More', 'checked' => 1, 'handling' => 'balance', 'condition' => 'saleable',
         ])->assertSessionHasErrors('lines');
         // Damaged goods come off the bill but not back on the shelf.
         $this->post(route('accounts.returns.store'), [
             'type' => 'sales', 'invoice_id' => $sale->id, 'date' => today()->toDateString(), 'lines' => [$saleLine->id => 1],
-            'reason' => 'Broken', 'handling' => 'balance', 'condition' => 'damaged',
+            'reason' => 'Broken', 'checked' => 1, 'handling' => 'balance', 'condition' => 'damaged',
         ])->assertSessionHasNoErrors();
         $this->assertSame(18.0, $product->fresh()->quantity);
         $this->assertSame(45.0, $customer->fresh()->balance);
 
         // A refund needs the money to have changed hands, and a cheque its number.
         $refund = ['type' => 'purchase', 'invoice_id' => $purchase->id, 'date' => today()->toDateString(), 'lines' => [$buyLine->id => 5],
-            'reason' => 'Expired', 'handling' => 'refund', 'condition' => 'saleable', 'refund_amount' => 100, 'refund_method' => 'cheque', 'refund_date' => today()->toDateString()];
+            'reason' => 'Expired', 'checked' => 1, 'handling' => 'refund', 'condition' => 'saleable', 'refund_amount' => 100, 'refund_method' => 'cheque', 'refund_date' => today()->toDateString()];
         $this->post(route('accounts.returns.store'), $refund)->assertSessionHasErrors('refund_amount');
         $this->post(route('accounts.returns.store'), $refund + ['refund_reference' => 'CHQ-77'])->assertSessionHasErrors('refund_amount');
 
@@ -357,7 +357,7 @@ class ShopAccountingTest extends TestCase
         // Two come back, to be paid back — nothing paid yet, so the shop owes her 90.
         $this->post(route('accounts.returns.store'), [
             'type' => 'sales', 'invoice_id' => $sale->id, 'date' => today()->toDateString(), 'lines' => [$sale->lines()->first()->id => 2],
-            'reason' => 'Torn', 'handling' => 'refund', 'condition' => 'saleable',
+            'reason' => 'Torn', 'checked' => 1, 'handling' => 'refund', 'condition' => 'saleable',
         ])->assertSessionHasNoErrors();
         $this->assertSame(-90.0, $customer->fresh()->balance);
         $number = ProductReturn::where('type', 'sales')->value('number');
@@ -404,7 +404,7 @@ class ShopAccountingTest extends TestCase
 
         $this->post(route('accounts.returns.store'), [
             'type' => 'sales', 'invoice_id' => $sale->id, 'date' => today()->toDateString(), 'lines' => [$sale->lines()->first()->id => 2],
-            'reason' => 'Leaking', 'handling' => 'balance', 'condition' => 'saleable',
+            'reason' => 'Leaking', 'checked' => 1, 'handling' => 'balance', 'condition' => 'saleable',
         ])->assertSessionHasNoErrors();
 
         // Half the goods: half the discount and half the tax.
@@ -447,7 +447,7 @@ class ShopAccountingTest extends TestCase
         $bank = $this->account('bank');
         $cash = $this->account('cash');
         $this->post(route('accounts.vouchers.store'), [
-            'type' => 'receipt', 'date' => today()->toDateString(), 'money_account' => $bank->id,
+            'type' => 'receipt', 'date' => today()->toDateString(), 'money_account' => $bank->id, 'party_id' => $supplier->id,
             'other_account' => $capital->id, 'amount' => 50000, 'narration' => 'Capital',
         ])->assertSessionHasNoErrors();
         $this->post(route('accounts.cash.transfer'), [
@@ -456,11 +456,11 @@ class ShopAccountingTest extends TestCase
 
         // A journal must balance, and may not touch what the bills keep.
         $this->post(route('accounts.vouchers.store'), [
-            'type' => 'journal', 'date' => today()->toDateString(),
+            'type' => 'journal', 'date' => today()->toDateString(), 'narration' => 'Adjust',
             'lines' => [['account' => $capital->id, 'debit' => 100], ['account' => $this->account('expense')->id, 'credit' => 90]],
         ])->assertSessionHasErrors('amount');
         $this->post(route('accounts.vouchers.store'), [
-            'type' => 'journal', 'date' => today()->toDateString(),
+            'type' => 'journal', 'date' => today()->toDateString(), 'narration' => 'Adjust',
             'lines' => [['account' => $this->account('receivable')->id, 'debit' => 100], ['account' => $capital->id, 'credit' => 100]],
         ])->assertSessionHasErrors('amount');
 
@@ -484,8 +484,8 @@ class ShopAccountingTest extends TestCase
 
         $this->get(route('accounts.reports.profit-loss', ['period' => 'all']))->assertOk()->assertSee('Gross profit');
         $this->get(route('accounts.reports.balance-sheet'))->assertOk()->assertDontSee('The two sides differ');
-        $this->get(route('accounts.cash.index'))->assertOk()->assertSee('"number":"CV-001"', false);
-        $this->get(route('accounts.vouchers.index', ['period' => 'all']))->assertOk()->assertSee('RV-001')->assertSee('CV-001');
+        $this->get(route('accounts.cash.index'))->assertOk()->assertSee('"number":"VCHT-00001"', false);
+        $this->get(route('accounts.vouchers.index', ['period' => 'all']))->assertOk()->assertSee('VCHR-00001')->assertSee('VCHT-00001');
         $this->assertSame(2, Voucher::count());
     }
 
@@ -493,26 +493,32 @@ class ShopAccountingTest extends TestCase
     {
         [$product] = $this->product('Biscuit', 25, 30, 20);
 
-        // Counted 17 on the shelf: the owner may approve, so it applies at once.
+        // Counted 17 on the shelf: always a request first; the super admin, the office's only
+        // approver, reviews it with a decision note and then it applies.
         $this->post(route('accounts.stock.adjust'), [
             'product_id' => $product->id, 'kind' => 'count', 'location' => 'saleable', 'actual' => 17, 'reason' => 'Damaged',
             'note' => 'Wet', 'date' => today()->toDateString(),
         ])->assertSessionHasNoErrors();
+        $this->assertSame(20.0, $product->fresh()->quantity);
+        $first = \App\Models\StockAdjustment::where('number', 'ADJ-0001')->firstOrFail();
+        $this->post(route('accounts.stock.adjustments.approve', $first))->assertSessionHasErrors('note');
+        $this->post(route('accounts.stock.adjustments.approve', $first), ['note' => 'Counted again'])->assertSessionHasNoErrors();
         $this->assertSame(17.0, $product->fresh()->quantity);
         $this->get(route('accounts.stock.index'))->assertOk()->assertSee('ADJ-0001');
         // The three wet packets kept apart as damaged stock.
         $this->post(route('accounts.stock.adjust'), [
             'product_id' => $product->id, 'kind' => 'count', 'location' => 'damaged', 'actual' => 3, 'reason' => 'Wet packets', 'date' => today()->toDateString(),
         ])->assertSessionHasNoErrors();
+        $this->post(route('accounts.stock.adjustments.approve', \App\Models\StockAdjustment::where('status', 'pending')->firstOrFail()), ['note' => 'Seen'])->assertSessionHasNoErrors();
         $this->assertSame([17.0, 3.0], [$product->fresh()->quantity, $product->fresh()->damaged]);
         // Nothing to change, nothing asked.
         $this->post(route('accounts.stock.adjust'), [
             'product_id' => $product->id, 'kind' => 'count', 'location' => 'saleable', 'actual' => 17, 'reason' => 'Same', 'date' => today()->toDateString(),
         ])->assertSessionHasErrors('actual');
 
-        // Renaming shows in the trail with what changed.
+        // Renaming (a spelling correction: it holds stock) shows in the trail with what changed.
         $this->put(route('accounts.products.update', $product), [
-            'name' => 'Biscuit pack', 'unit' => 'packet', 'cost' => 25, 'price' => 32, 'category' => 'Groceries',
+            'name' => 'Biscuit pack', 'unit' => 'packet', 'cost' => 25, 'price' => 32, 'category' => 'Groceries', 'name_reason' => 'Full name',
         ])->assertSessionHasNoErrors();
         $this->assertTrue(AuditLog::where('subject_type', 'StockProduct')->where('action', 'updated')->exists());
         $this->assertTrue(AuditLog::where('subject_type', 'StockMove')->where('action', 'created')->exists());
@@ -697,7 +703,7 @@ class ShopAccountingTest extends TestCase
     {
         // The usual list to start with, picked from a dropdown on the product form.
         $this->get(route('accounts.units.index'))->assertRedirect(route('accounts.products.index', ['tab' => 'units']));
-        $this->get(route('accounts.products.index', ['tab' => 'units']))->assertOk()->assertSee('"name":"packet"', false)->assertSee('"kg"', false);
+        $this->get(route('accounts.products.index', ['tab' => 'units']))->assertOk()->assertSee('"name":'.json_encode('प्याकेट'), false)->assertSee(json_encode('केजी'), false);
 
         $this->post(route('accounts.units.store'), ['unit_name' => 'Tray'])->assertSessionHasNoErrors();
         $this->post(route('accounts.units.store'), ['unit_name' => 'Tray'])->assertSessionHasErrors('unit_name');
@@ -711,13 +717,13 @@ class ShopAccountingTest extends TestCase
         $this->delete(route('accounts.units.destroy', $tray));
         $this->assertNotSoftDeleted($tray->fresh());
 
-        $this->delete(route('accounts.units.destroy', \App\Models\Unit::where('name', 'metre')->firstOrFail()));
-        $this->assertSame(0, \App\Models\Unit::where('name', 'metre')->count());
+        $this->delete(route('accounts.units.destroy', \App\Models\Unit::where('name', 'बोरा')->firstOrFail()));
+        $this->assertSame(0, \App\Models\Unit::where('name', 'बोरा')->count());
 
         // Another office has its own list.
         $other = Office::create(['name' => 'Other shop']);
         $this->withSession(['office_id' => $other->id])->get(route('accounts.products.index', ['tab' => 'units']))->assertOk()
-            ->assertDontSee('Crate')->assertSee('metre');
+            ->assertDontSee('Crate')->assertSee(json_encode('बोरा'), false);
     }
 
     public function test_the_shop_seeder_fills_one_office_once(): void

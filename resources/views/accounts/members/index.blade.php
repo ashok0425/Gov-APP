@@ -60,6 +60,18 @@
                     <div><label for="f_status" id="lStatus"></label><select id="f_status" name="status" data-no-search><option value="active"></option><option value="inactive"></option></select></div>
                     <div style="grid-column:1/-1"><label for="f_desc" id="lDesc"></label><textarea id="f_desc" name="description" rows="2"></textarea></div>
                 </div>
+                <details class="nc-reference-fields" id="refs" style="margin:14px 0 0">
+                    <summary id="refsTitle"></summary>
+                    <div class="nc-ref-grid">
+                        @if ($decisions !== null)
+                            <div class="nc-ref-field"><label for="f_minute" id="lMinute"></label><select id="f_minute" name="minute_id"><option value=""></option>@foreach ($decisions as $d)<option value="{{ $d['id'] }}">{{ $d['label'] }}</option>@endforeach</select></div>
+                        @endif
+                        @if ($agreements !== null)
+                            <div class="nc-ref-field"><label for="f_agreement" id="lAgreement"></label><select id="f_agreement" name="agreement_id"><option value=""></option>@foreach ($agreements as $a)<option value="{{ $a['id'] }}">{{ $a['label'] }}</option>@endforeach</select></div>
+                        @endif
+                        <div class="nc-ref-field"><label for="f_refnote" id="lRefNote"></label><input id="f_refnote" name="ref_note" maxlength="255"></div>
+                    </div>
+                </details>
                 <section class="member-extra">
                     <h3 id="hPhoto"></h3>
                     <div class="member-photo-tools">
@@ -74,12 +86,16 @@
                     <div class="fields" id="extraFields"></div>
                 </section>
                 <div class="form-errors" id="formErrors" role="alert">@if ($errors->any())@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach @endif</div>
-                <div class="cart-actions" style="grid-template-columns:repeat(2,1fr);padding:14px 0 0">
+                <div class="cart-actions" style="grid-template-columns:repeat(3,1fr);padding:14px 0 0">
                     <button type="submit" class="primary" id="save"></button>
                     <button type="submit" id="saveNew"></button>
+                    @include('accounts.partials.draft-button', ['module' => 'members'])
                 </div>
             </section>
         </form>
+
+        {{-- Drafts (मस्यौदा): the shared drafts, kept for the signed-in user --}}
+        @include('accounts.partials.drafts', ['module' => 'members'])
 
         <button type="button" class="nc-archive-toggle" id="recordsToggle" aria-expanded="true"><span class="nc-fold-label" id="recordsTitle"></span><span class="nc-fold-arrow" aria-hidden="true">👆</span></button>
         <section class="panel bcard" id="records" style="position:relative">
@@ -87,8 +103,7 @@
             <div class="archive-filters" id="filters" hidden>
                 <label><span id="fqLabel"></span><input type="search" id="fq" autocomplete="off"></label>
                 <label><span id="fStateLabel"></span><select id="fState" data-no-search></select></label>
-                <label><span id="fFromLabel"></span><input type="date" id="fFrom"></label>
-                <label><span id="fToLabel"></span><input type="date" id="fTo"></label>
+                @include('accounts.partials.archive-period', ['id' => 'f'])
                 <button type="button" id="fClear"></button>
             </div>
             <div class="archive-actions"><button type="button" id="csv"></button><button type="button" id="previewAll"></button></div>
@@ -178,6 +193,7 @@ const t = (n, e) => lang === 'en' ? e : n,
 document.body.classList.add('ncpos-page');
 if (window.matchMedia('(min-width: 992px)').matches) document.getElementById('sidebar')?.classList.add('collapsed');
 function bsOf(ad) { try { return ad && window.NepaliFunctions ? NepaliFunctions.AD2BS(ad, 'YYYY-MM-DD', 'YYYY-MM-DD') : ''; } catch (e) { return ''; } }
+const both = (bs, ad) => bs ? bs + (ad ? ' (' + ad + ')' : '') : (ad || '');
 function note(message) { $('notice').textContent = message; $('notice').hidden = false; setTimeout(() => $('notice').hidden = true, 6500); }
 document.querySelectorAll('[data-bs-for]').forEach(n => { const el = $(n.dataset.bsFor), paint = () => { const b = bsOf(el.value); n.textContent = b ? t('वि.सं. ', 'BS ') + b : ''; }; el.addEventListener('input', paint); el.addEventListener('change', paint); n.paint = paint; });
 const paintBs = () => document.querySelectorAll('[data-bs-for]').forEach(n => n.paint && n.paint());
@@ -272,6 +288,12 @@ function paintForm() {
     $('lValid').textContent = t('नवीकरण / मान्य मिति', 'Renewal / valid until'); $('lStatus').textContent = t('सदस्यको अवस्था', 'Membership status'); $('lDesc').textContent = t('विवरण', 'Notes');
     $('f_status').options[0].textContent = t('सक्रिय', 'Active'); $('f_status').options[1].textContent = t('निष्क्रिय', 'Inactive');
     $('hPhoto').textContent = t('सदस्यको फोटो', 'Member photo');
+    $('refsTitle').textContent = t('आवश्यक भए निर्णय वा सम्झौता जोड्नुहोस्।', 'Link a decision or agreement if needed.');
+    if ($('lMinute')) { $('lMinute').textContent = t('बैठक / निर्णय — भए मात्र', 'Meeting / decision — optional'); $('f_minute').options[0].textContent = t('— छान्नुहोस् —', '— Choose —'); }
+    if ($('lAgreement')) { $('lAgreement').textContent = t('सम्बन्धित हस्ताक्षरयुक्त सम्झौता — भए मात्र', 'Related signed agreement — optional'); $('f_agreement').options[0].textContent = t('— छान्नुहोस् —', '— Choose —'); }
+    $('lRefNote').textContent = t('सन्दर्भ टिप्पणी', 'Reference note'); $('f_refnote').placeholder = t('सम्बन्धित पत्र, बिल, निर्णय वा सम्झौताको नम्बर भए राख्नुहोस्।', 'The related letter, decision or agreement number, if any.');
+    // A new registration is dated today (the reference: "नयाँ दर्ता वा कारोबारको मिति आजकै राख्नुहोस्").
+    $('f_joined').readOnly = !editing; if (!editing) $('f_joined').value = today();
     for (const [id, ne, en] of [['mGallery', 'ग्यालरीबाट फोटो', 'Choose photo'], ['mCamera', 'क्यामेराबाट खिच्नुहोस्', 'Take photo'], ['mCropAgain', 'फोटो मिलाउनुहोस्', 'Adjust photo'], ['mRemovePhoto', 'फोटो हटाउनुहोस्', 'Remove photo']]) { $(id).title = t(ne, en); $(id).setAttribute('aria-label', t(ne, en)); }
     $('formTitle').textContent = editing ? t('सदस्य विवरण सच्याउने', 'Edit member details') : t('नयाँ सदस्य दर्ता', 'New member registration');
     $('formSub').textContent = t('सदस्यता नम्बर संस्थाले दिएको अनुसार भर्नुहोस्। दर्ता र परिचयपत्रले लेजरमा आर्थिक प्रविष्टि गर्दैन।', 'Enter the membership number the office gives. Registration and ID cards post nothing to the books.');
@@ -284,6 +306,7 @@ function fill(r) {
     $('f_name').value = r.name || ''; $('f_no').value = r.membershipNo ?? r.membership_no ?? '';
     $('f_joined').value = r.date ?? r.joined_on ?? today(); $('f_phone').value = r.phone || ''; $('f_address').value = r.address || '';
     $('f_valid').value = r.valid_until || ''; $('f_status').value = r.status || 'active'; $('f_desc').value = r.description || '';
+    if ($('f_minute')) $('f_minute').value = r.minute_id || ''; if ($('f_agreement')) $('f_agreement').value = r.agreement_id || ''; $('f_refnote').value = r.ref_note || '';
     fillPhoto(r.photo || ''); $('photoInput').value = ''; $('removePhoto').value = '0';
     extraFields(r.extra); paintBs();
 }
@@ -312,23 +335,24 @@ function paintTop() {
     if ($('superTitle')) { $('superTitle').textContent = t('सुपर एडमिन', 'Super Admin'); $('openSettings').textContent = t('परिचयपत्र सेटिङ', 'ID card settings'); }
 }
 $('todayCalendar').onclick = () => { showBS = !showBS; paintTop(); };
-const F = {q: '', state: '', from: '', to: ''};
+const F = {q: '', state: ''};
+let period = null;
 const statusLabel = s => s === 'inactive' ? t('निष्क्रिय', 'Inactive') : t('सक्रिय', 'Active');
-function filtered() { return DATA.records.filter(r => NCSearch.match([r.membershipNo, r.name, r.phone, r.address, r.description, ...Object.values(r.extra || {})].join(' '), F.q) && (!F.state || r.status === F.state) && (!F.from || (r.date || '') >= F.from) && (!F.to || (r.date || '') <= F.to)); }
+function filtered() { return DATA.records.filter(r => NCSearch.match([r.membershipNo, r.name, r.phone, r.address, r.description, ...Object.values(r.extra || {})].join(' '), F.q) && (!F.state || r.status === F.state) && (!period || period.test(r.date || ''))); }
 function paintRecords() {
     $('recordsTitle').textContent = t('सदस्य अभिलेख', 'Member records') + ' · ' + DATA.records.length;
     $('fqLabel').textContent = t('नाम / सदस्यता नम्बर / फोन', 'Name / membership number / phone'); $('fq').placeholder = t('खोज्नुहोस्', 'Search');
-    $('fStateLabel').textContent = t('अवस्था', 'Status'); $('fFromLabel').textContent = t('मिति देखि', 'Date from'); $('fToLabel').textContent = t('मिति सम्म', 'Date to');
+    $('fStateLabel').textContent = t('अवस्था', 'Status'); 
     $('fClear').textContent = t('फिल्टर हटाउनुहोस्', 'Clear filters'); $('csv').textContent = t('CSV निकाल्नुहोस्', 'Export CSV');
-    $('previewAll').textContent = Object.values(F).some(Boolean) ? t('फिल्टर अनुसार प्रिभ्यु', 'Filtered preview') : t('प्रिभ्यु', 'Preview');
+    $('previewAll').textContent = (Object.values(F).some(Boolean) || ($('fPeriod') && $('fPeriod').value)) ? t('फिल्टर अनुसार प्रिभ्यु', 'Filtered preview') : t('प्रिभ्यु', 'Preview');
     $('selectAll').textContent = t('देखिएका सबै छान्नुहोस्', 'Select visible'); $('printSelected').textContent = t('छानिएकाको परिचयपत्र', 'Selected ID cards') + (selected.size ? ' · ' + selected.size : '');
     const v = $('fState').value; $('fState').innerHTML = [['', t('सबै', 'All')], ['active', statusLabel('active')], ['inactive', statusLabel('inactive')]].map(([k, n]) => '<option value="' + k + '">' + esc(n) + '</option>').join(''); $('fState').value = v;
     const list = filtered();
     $('count').textContent = t('अभिलेख: ', 'Records: ') + list.length;
-    $('results').innerHTML = list.map(r => '<article class="archive-card"><header><span class="member-head"><input type="checkbox" class="member-select" data-select="' + r.id + '"' + (selected.has(r.id) ? ' checked' : '') + ' aria-label="' + esc(t('सदस्य छान्नुहोस्: ', 'Select member: ') + r.name) + '"><strong>' + esc(r.membershipNo) + '</strong></span><small>' + esc(r.joined || r.date) + '</small></header>'
+    $('results').innerHTML = list.map(r => '<article class="archive-card"><header><span class="member-head"><input type="checkbox" class="member-select" data-select="' + r.id + '"' + (selected.has(r.id) ? ' checked' : '') + ' aria-label="' + esc(t('सदस्य छान्नुहोस्: ', 'Select member: ') + r.name) + '"><strong>' + esc(r.membershipNo) + '</strong></span><small>' + esc(both(r.joined, r.date)) + '</small></header>'
         + (r.photo ? '<img class="member-card-photo-thumb" src="' + esc(r.photo) + '" alt="">' : '')
         + '<h4>' + esc(r.name) + '</h4><small>' + esc([r.phone, r.address].filter(Boolean).join(' · ')) + '</small>'
-        + '<div class="archive-metrics"><div><small>' + t('सदस्यता नम्बर', 'Membership number') + '</small><strong>' + esc(r.membershipNo) + '</strong></div><div><small>' + t('नवीकरण / मान्य मिति', 'Renewal / valid until') + '</small><strong class="' + (r.expired ? 'member-badge-expired' : '') + '">' + esc(r.endDate || '—') + '</strong></div></div>'
+        + '<div class="archive-metrics"><div><small>' + t('सदस्यता नम्बर', 'Membership number') + '</small><strong>' + esc(r.membershipNo) + '</strong></div><div><small>' + t('नवीकरण / मान्य मिति', 'Renewal / valid until') + '</small><strong class="' + (r.expired ? 'member-badge-expired' : '') + '">' + esc(both(r.endDate, r.valid_until) || '—') + '</strong></div></div>'
         + '<footer><span class="badge-pos ' + (r.status === 'inactive' ? 'overdue' : 'paid') + '">' + esc(statusLabel(r.status)) + '</span><div>'
         + '<button type="button" data-view="' + r.id + '">' + t('हेर्नुहोस्', 'View') + '</button> '
         + (DATA.can.edit ? '<button type="button" data-edit="' + r.id + '">' + t('सम्पादन', 'Edit') + '</button> ' : '')
@@ -339,7 +363,8 @@ function paintRecords() {
 const find = id => DATA.records.find(r => String(r.id) === String(id));
 function view(r) {
     $('viewContent').innerHTML = (r.photo ? '<img src="' + esc(r.photo) + '" alt="" style="max-width:120px;border-radius:8px;float:right">' : '') + '<h2>' + esc(r.name) + '</h2>'
-        + [[t('सदस्यता नम्बर', 'Membership number'), r.membershipNo], [t('फोन', 'Phone'), r.phone], [t('ठेगाना', 'Address'), r.address], [t('दर्ता मिति', 'Registration date'), r.joined], [t('नवीकरण / मान्य मिति', 'Renewal / valid until'), r.endDate], [t('अवस्था', 'Status'), statusLabel(r.status)], [t('विवरण', 'Notes'), r.description],
+        + [[t('सदस्यता नम्बर', 'Membership number'), r.membershipNo], [t('फोन', 'Phone'), r.phone], [t('ठेगाना', 'Address'), r.address], [t('दर्ता मिति', 'Registration date'), both(r.joined, r.date)], [t('नवीकरण / मान्य मिति', 'Renewal / valid until'), both(r.endDate, r.valid_until)], [t('अवस्था', 'Status'), statusLabel(r.status)], [t('विवरण', 'Notes'), r.description],
+            [t('निर्णय', 'Decision'), r.decision], [t('सम्झौता', 'Agreement'), r.agreement], [t('सन्दर्भ टिप्पणी', 'Reference note'), r.ref_note],
             ...(settings.fields || []).filter(f => String(f.key).startsWith('custom_')).map(f => [f.label, (r.extra || {})[f.key]])].map(([k, v]) => '<p><strong>' + esc(k) + ':</strong> ' + esc(v || '—') + '</p>').join('')
         + '<div class="actions">' + (DATA.can.edit ? '<button type="button" data-edit="' + r.id + '">' + t('विवरण / फोटो सम्पादन', 'Edit details / photo') + '</button>' : '') + '<button type="button" data-card="' + r.id + '">' + t('परिचयपत्र', 'ID card') + '</button></div>';
     $('closeView').textContent = t('बन्द गर्नुहोस्', 'Close'); $('printView').textContent = t('प्रिन्ट', 'Print');
@@ -359,8 +384,16 @@ $('printView').onclick = () => { const w = window.open('', '_blank'); if (!w) re
 $('recordsToggle').onclick = () => { $('records').hidden = !$('records').hidden; $('recordsToggle').querySelector('.nc-fold-arrow').textContent = $('records').hidden ? '👇' : '👆'; };
 $('filtersToggle').onclick = () => { $('filters').hidden = !$('filters').hidden; };
 $('fq').oninput = () => { F.q = $('fq').value; paintRecords(); };
-for (const [id, k] of [['fState', 'state'], ['fFrom', 'from'], ['fTo', 'to']]) $(id).onchange = () => { F[k] = $(id).value; paintRecords(); };
-$('fClear').onclick = () => { Object.keys(F).forEach(k => F[k] = ''); ['fq', 'fState', 'fFrom', 'fTo'].forEach(id => $(id).value = ''); paintRecords(); };
+$('fState').onchange = () => { F.state = $('fState').value; paintRecords(); };
+period = window.NCPeriod ? NCPeriod.bind('f', paintRecords) : null;
+$('fClear').onclick = () => { Object.keys(F).forEach(k => F[k] = ''); ['fq', 'fState'].forEach(id => $(id).value = ''); period?.reset(); paintRecords(); };
+// The shared drafts: open one to finish it in the form.
+const memberDrafts = window.NCDrafts ? NCDrafts.init({
+    root: '#draftFold',
+    name: d => [d.data.name, d.data.membership_no].filter(Boolean).join(' · ') || t('नाम नभएको', 'No name'),
+    onNew: () => { resetForm(); openForm(true); },
+    onOpen: d => { resetForm(); fill({...d.data, photo: d.data.photo || ''}); if (d.data.photo) $('photoInput').value = d.data.photo; $('memForm').querySelector('[name=draft_id]').value = d.id; openForm(true); },
+}) : null;
 $('csv').onclick = () => {
     const custom = (settings.fields || []).filter(f => String(f.key).startsWith('custom_'));
     const head = ['Membership no.', 'Name', 'Phone', 'Address', 'Registered (BS)', 'Registered (AD)', 'Valid until (BS)', 'Status', 'Notes', ...custom.map(f => f.label)];

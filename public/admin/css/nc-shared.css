@@ -1,0 +1,79 @@
+/*
+ * The shared building blocks' look (public/admin/js/nc-shared.js and the
+ * partials in resources/views/accounts/partials): A4 preview, drafts fold,
+ * approval requests, period filter, validation summary, "changed in another
+ * tab" notice. Loaded by layout/master.blade.php.
+ */
+
+/* A4 print preview (accounts.partials.print-preview, NCPreview.open) */
+.nc-prev{border:0;padding:0;width:calc(100vw - 16px);max-width:1000px;height:calc(100vh - 24px);max-height:none;border-radius:12px;background:#eee}
+.nc-prev[open]{display:flex;flex-direction:column}
+.nc-prev::backdrop{background:#2a0d1699}
+.nc-prev .ptools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;margin:8px;padding:10px;border-radius:10px}
+.nc-prev .ptools strong{margin-right:auto;color:#641920}
+.nc-prev .ptools button{min-height:40px;min-width:40px;border:1px solid #e3cfd7;border-radius:8px;background:#fff;color:#641920;padding:4px 12px}
+.nc-prev .pinfo{padding:0 12px;font-size:13px}
+.nc-prev .pbody{flex:1;overflow:auto;padding:12px;display:flex;justify-content:center}
+.nc-prev .pscale{transform-origin:top left}
+/* main.content .nc-prev: beats mobile.css "main.content iframe{max-width:100%;height:auto}" on phones (the sheet stays A4, scaled to fit). */
+main.content .nc-prev iframe,.nc-prev iframe{width:794px;max-width:none;height:1123px;border:0;background:#fff;box-shadow:0 3px 14px #0003}
+
+/* मस्यौदा (accounts.partials.drafts, NCDrafts) */
+details.nc-drafts{border:1px solid #eadde3;border-radius:14px;background:#fff;margin:0 0 16px;overflow:hidden}
+details.nc-drafts>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:62px;padding:14px 20px;font-weight:800;font-size:18px;background:#fbf2f5;color:#641920}
+details.nc-drafts>summary::-webkit-details-marker{display:none}
+details.nc-drafts>summary::after{content:'▾';margin-left:12px}
+details.nc-drafts>summary .cnt{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:30px;padding:0 8px;border-radius:15px;background:#ecd9e0;color:#641920;font-size:14px;margin-left:auto}
+details.nc-drafts .inner{padding:12px 16px 16px}
+details.nc-drafts .draft-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin:0 0 10px}
+details.nc-drafts .draft-tools input{width:100%;min-width:0}
+details.nc-drafts .draft-item{border:1px solid #eadde3;border-radius:9px;padding:10px 12px;margin:0 0 8px}
+details.nc-drafts .draft-item .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+details.nc-drafts .rm,details.nc-drafts .add-btn{border:1px solid #e3cfd7;background:#fff;border-radius:8px;padding:8px 14px;color:#641920}
+
+/* स्वीकृति अनुरोध (accounts.partials.approval-requests) */
+details.nc-approvals{border:1px solid #eadde3;border-radius:14px;background:#fff;margin:0 0 16px;overflow:hidden}
+details.nc-approvals>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:56px;padding:12px 20px;font-weight:800;font-size:17px;background:#fbf2f5;color:#641920}
+details.nc-approvals>summary::-webkit-details-marker{display:none}
+details.nc-approvals>summary::after{content:'▾';margin-left:auto}
+details.nc-approvals .inner{padding:12px 16px 16px}
+details.nc-approvals .apr{border:1px solid #eadbe2;border-left:3px solid #98516a;border-radius:8px;padding:11px 13px;margin:0 0 10px;color:#48313a;overflow-wrap:anywhere}
+details.nc-approvals .apr.approved{border-left-color:#2f8051}
+details.nc-approvals .apr.rejected{border-left-color:#8a8a8a}
+details.nc-approvals .apr p{margin:0 0 4px}
+details.nc-approvals .apr .hint{color:#796b73;font-size:13px}
+details.nc-approvals .apr textarea{width:100%;min-height:64px;margin:6px 0;border:1px solid #dccbd2;border-radius:8px;padding:8px 10px}
+details.nc-approvals .apr .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+details.nc-approvals .apr .btns button{min-height:44px;border-radius:9px;border:1px solid #e3cfd7;background:#fff8fb;color:#641920;font-weight:700}
+details.nc-approvals .apr .btns button.ok{background:#7d0d29;border-color:#7d0d29;color:#fff}
+details.nc-approvals .pill{display:inline-block;border-radius:20px;padding:1px 10px;background:#f6eaef;color:#641920;font-size:13px}
+details.nc-approvals .pill.approved{background:#e4f3e9;color:#24603d}
+details.nc-approvals .pill.rejected{background:#eee;color:#666}
+
+/* Period filter (accounts.partials.archive-period, NCPeriod) */
+.nc-period{display:grid;gap:4px;font-weight:700;font-size:13px;min-width:0}
+.nc-period select{width:100%}
+.nc-period-custom{display:grid;grid-template-columns:1fr 1fr;gap:10px;grid-column:1/-1}
+.nc-period-custom[hidden]{display:none!important}
+.nc-period-custom label{display:grid;gap:4px;font-weight:700;font-size:13px}
+.nc-period-custom input{width:100%;min-width:0}
+@media (max-width:400px){.nc-period-custom{grid-template-columns:1fr}}
+
+/* Validation summary (NC.issues) */
+.nc-issues{border:1px solid #e2a9b8;border-left:4px solid #9a123b;border-radius:10px;background:#fff3f6;padding:12px 14px;margin:0 0 14px;color:#770b2a}
+.nc-issues-title{font-size:clamp(15px,3.5vw,18px);font-weight:800;line-height:1.6;margin:0 0 6px}
+.nc-issue-link{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;font:inherit;font-weight:600;color:#770b2a;background:none;border:0;padding:6px 0;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:0}
+.nc-invalid{outline:2px solid #9a123b!important;outline-offset:2px!important}
+@media print{.nc-issues{display:none!important}}
+
+/* Changed in another tab */
+.nc-stale{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;background:#fff6e5;border:1px solid #e9c77a;border-left:4px solid #b7791f;border-radius:10px;padding:10px 14px;margin:0 0 14px;color:#5b3d06}
+.nc-stale button{min-height:40px;border:1px solid #b7791f;border-radius:8px;background:#fff;color:#5b3d06;font-weight:700;padding:4px 14px}
+/* "दैनिक कारोबारसँगको जोडाइ" fold at the foot of business screens (reference #ncDailyConnections). */
+.nc-daily-links{margin:18px 0 8px;padding:12px 16px;background:#fff;border:1px solid #e4d7dc;border-radius:8px;font-size:14px}
+.nc-daily-links summary{cursor:pointer;font-weight:700;color:#741128}
+.nc-daily-links p{margin:8px 0;color:#5c4a52}
+.nc-daily-links-row{display:flex;flex-wrap:wrap;gap:8px}
+.nc-daily-links-row a{display:inline-block;padding:6px 12px;border:1px solid #d9b8c1;border-radius:8px;color:#741128;background:#fffbfc;text-decoration:none;font-weight:600}
+.nc-daily-links-row a:hover{background:#f7e9ec}
+

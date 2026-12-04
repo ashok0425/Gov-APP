@@ -45,9 +45,13 @@ class CashPageTest extends TestCase
         $this->assertSame([400.0, 600.0], [$balance($cash), $balance($bank)]);
         $this->assertSame(1, Voucher::count());
 
-        // The bank statement says 600: reconciled.
-        $this->post(route('accounts.cash.reconcile'), ['account' => $bank->id, 'statement_date' => today()->toDateString(), 'statement_balance' => 600])->assertSessionHasNoErrors();
-        $this->assertSame(0.0, BankReconciliation::firstOrFail()->difference);
+        // The bank statement says 600: nothing ticked leaves a difference; ticking the deposit reconciles it.
+        $rec = ['account' => $bank->id, 'statement_date' => today()->toDateString(), 'statement_balance' => 600];
+        $this->post(route('accounts.cash.reconcile'), $rec)->assertSessionHasErrors('statement_balance');
+        $key = collect($this->get(route('accounts.cash.index'))->viewData('accounts'))->firstWhere('id', $bank->id)['lines'][0]['key'];
+        $this->post(route('accounts.cash.reconcile'), $rec + ['cleared' => [$key]])->assertSessionHasNoErrors();
+        $saved = BankReconciliation::firstOrFail();
+        $this->assertSame([0.0, 600.0, [$key]], [$saved->difference, $saved->cleared_balance, $saved->cleared_keys]);
 
         // Reversed with a reason: an opposite transfer posts, the money is back in cash.
         $this->post(route('accounts.cash.reverse', $draft), [])->assertSessionHasErrors('reason');
@@ -72,7 +76,7 @@ class CashPageTest extends TestCase
 
         // The books for today: nothing at the start, 1,000 in, 300 out, 700 at the end.
         $this->getJson(route('accounts.cash.count-figures', ['date' => today()->toDateString()]))->assertOk()
-            ->assertExactJson(['opening' => 0, 'received' => 1000, 'paid' => 300, 'book' => 700]);
+            ->assertJson(['opening' => 0, 'received' => 1000, 'paid' => 300, 'book' => 700, 'account' => $cash->id]);
 
         // Counted 650: a difference needs its reason; it posts nothing.
         $this->post(route('accounts.cash.count'), ['date' => today()->toDateString(), 'counted' => 650])->assertSessionHasErrors('note');
@@ -95,5 +99,58 @@ class CashPageTest extends TestCase
             $bill->save();
         });
         $this->get(route('accounts.cash.index'))->assertSee('"reference":"CHQ-5"', false);
+    }
+
+    public function test_each_registered_account_keeps_its_own_balance_and_is_added_from_cash_and_bank(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        InvoiceSetting::forget();
+        LedgerAccount::forgetMade();
+        $admin = User::create(['name' => 'Admin', 'email' => 'admin@example.com', 'phone' => '9800000000', 'password' => bcrypt('secret'), 'role' => 1, 'status' => 1]);
+        $office = Office::create(['name' => 'Shop']);
+        $this->actingAs($admin)->withSession(['office_id' => $office->id]);
+        Office::within($office, fn () => Invoice::record('income', [], [['Rice', 1, 1000]], 1000));
+        $this->get(route('accounts.cash.index'))->assertOk();
+
+        // Added inline (JSON): a bank needs its bank, holder and number; it gets its own ledger at zero.
+        $this->postJson(route('accounts.money-accounts.store'), ['kind' => 'bank', 'name' => 'Nabil', 'bank_name' => 'Nabil Bank', 'account_number' => '0123456789'])
+            ->assertJsonValidationErrors('holder');
+        $made = $this->postJson(route('accounts.money-accounts.store'), ['kind' => 'bank', 'name' => 'Nabil', 'bank_name' => 'Nabil Bank', 'holder' => 'Shop', 'account_number' => '0123456789', 'bank_account_type' => 'current'])
+            ->assertOk()->json('account');
+        $this->postJson(route('accounts.money-accounts.store'), ['kind' => 'bank', 'name' => 'Nabil 2', 'bank_name' => 'Nabil Bank', 'holder' => 'Shop', 'account_number' => '0123456789'])
+            ->assertJsonValidationErrors('account_number');
+        $box = $this->postJson(route('accounts.money-accounts.store'), ['kind' => 'cash', 'name' => 'Counter box', 'responsible' => 'Admin'])->assertOk()->json('account');
+        $nabil = LedgerAccount::findOrFail($made['ledger']);
+        $this->assertSame(['1002-01', 'asset'], [$nabil->code, $nabil->type]);
+        $balance = fn ($id) => (new Ledger)->balances()[$id]['closing'];
+        $this->assertSame(0.0, $balance($nabil->id));
+
+        // Details edited in place; the kind stays.
+        $this->putJson(route('accounts.money-accounts.update', $made['id']), ['kind' => 'cash', 'name' => 'Nabil main', 'bank_name' => 'Nabil Bank', 'holder' => 'Shop Pvt', 'account_number' => '0123456789'])->assertOk();
+        $this->assertSame(['bank', 'Shop Pvt'], [\App\Models\MoneyAccount::find($made['id'])->kind, \App\Models\MoneyAccount::find($made['id'])->holder]);
+
+        // Cash to the named bank: the money sits in that account, not the general bank.
+        $cash = LedgerAccount::where('system', 'cash')->first();
+        $this->post(route('accounts.cash.transfer'), ['from' => $cash->id, 'to' => $nabil->id, 'date' => today()->toDateString(), 'amount' => 400])->assertSessionHasNoErrors();
+        $this->assertSame([600.0, 400.0, 0.0], [$balance($cash->id), $balance($nabil->id), $balance(LedgerAccount::where('system', 'bank')->first()->id)]);
+        // A bank may go below zero (overdraft); a cash box may not.
+        $this->post(route('accounts.cash.transfer'), ['from' => $box['ledger'], 'to' => $nabil->id, 'date' => today()->toDateString(), 'amount' => 1])->assertSessionHasErrors('amount');
+        $this->post(route('accounts.cash.transfer'), ['from' => $nabil->id, 'to' => $box['ledger'], 'date' => today()->toDateString(), 'amount' => 450])->assertSessionHasNoErrors();
+        $this->assertSame([-50.0, 450.0], [$balance($nabil->id), $balance($box['ledger'])]);
+
+        // A collection into the named bank posts to its ledger.
+        $sale = Office::within($office, fn () => Invoice::record('income', [], [['Oil', 1, 300]]));
+        $this->post(route('accounts.receivables.store'), ['side' => 'receivable', 'invoice_id' => $sale->id, 'date' => today()->toDateString(), 'amount' => 300, 'method' => 'bank', 'money_account_id' => $made['id'], 'reference' => 'TXN-1'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(250.0, $balance($nabil->id));
+
+        // The cash box is counted on its own; up to 10 documents on a transfer.
+        $this->getJson(route('accounts.cash.count-figures', ['date' => today()->toDateString(), 'account' => $box['ledger']]))->assertJson(['book' => 450, 'account' => $box['ledger']]);
+        $files = collect(range(1, 11))->map(fn ($i) => \Illuminate\Http\UploadedFile::fake()->create("s$i.pdf", 10, 'application/pdf'))->all();
+        $this->post(route('accounts.cash.transfer'), ['draft' => 1, 'files' => $files])->assertSessionHasErrors('files');
+        $this->post(route('accounts.cash.transfer'), ['draft' => 1, 'files' => array_slice($files, 0, 2)])->assertSessionHasNoErrors();
+        $this->assertCount(2, Voucher::where('status', 'draft')->firstOrFail()->files);
+
+        $this->get(route('accounts.cash.index'))->assertOk()->assertSee('Counter box')->assertSee('id="accountDialog"', false);
     }
 }

@@ -27,7 +27,8 @@
     {{-- The super admin with no office open: the Nepal Connect platform dashboard. --}}
     @include('dashboard-platform', $platform)
 @else
-<div class="container-fluid p-0">
+{{-- nc-no-skin: the dashboard has its own layout; nc-skin.js adds no "+ new" or records bar here. --}}
+<div class="container-fluid p-0 nc-no-skin">
     <div class="lg-head">
         <div>
             <h1>{{ $accounts ? __('Business dashboard') : __('Dashboard') }}</h1>

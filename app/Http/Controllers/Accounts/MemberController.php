@@ -41,6 +41,15 @@ class MemberController extends Controller
         return view('accounts.members.index', [
             'records' => Member::latest('joined_on')->latest('id')->get()->map(fn ($m) => $this->data($m))->values(),
             'card' => MemberCard::current()->design(),
+            // A decision or agreement the registration rests on (आवश्यक भए निर्णय वा सम्झौता जोड्नुहोस्).
+            'decisions' => \App\Models\Office::uses('minutes')
+                ? \App\Models\Minute::orderByDesc('date')->orderByDesc('id')->get(['id', 'number', 'title', 'date'])
+                    ->map(fn ($m) => ['id' => $m->id, 'label' => trim(($m->number ? $m->number.' · ' : '').$m->title.($m->date ? ' · '.bs_date($m->date) : ''))])->values()
+                : null,
+            'agreements' => \App\Models\Office::uses('agreements')
+                ? \App\Models\OfficeRecord::ofModule('agreements')->latest('date')->get(['id', 'title', 'reference'])
+                    ->map(fn ($r) => ['id' => $r->id, 'label' => trim(($r->reference ? $r->reference.' · ' : '').$r->title)])->values()
+                : null,
             'can' => [
                 'create' => $user->can('members:create'), 'edit' => $user->can('members:edit'),
                 'delete' => $user->can('members:delete'), 'settings' => $user->isSuperAdmin() && $user->can('members:settings'),
@@ -53,6 +62,8 @@ class MemberController extends Controller
         $this->allow('create');
         $member = new Member(['created_by' => Auth::id()]);
         $this->save($request, $member);
+        // The draft it was finished from is done with.
+        \App\Models\OfficeDraft::mine('members')->whereKey($request->input('draft_id'))->delete();
 
         return $this->back(__(':name saved', ['name' => $member->name]), $request->input('after') === 'new');
     }
@@ -125,7 +136,8 @@ class MemberController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'membership_no' => 'required|string|max:60',
-            'joined_on' => 'required|date',
+            // A new registration is dated today, as the reference has it; an edit may correct the date.
+            'joined_on' => array_merge(['required', 'date'], $member->exists ? [] : ['date_equals:'.today()->toDateString()]),
             'phone' => 'nullable|string|max:40',
             'address' => 'nullable|string|max:255',
             'valid_until' => 'nullable|date|after_or_equal:joined_on',
@@ -136,7 +148,10 @@ class MemberController extends Controller
             'remove_photo' => 'nullable|boolean',
             'extra' => 'nullable|array|max:12',
             'extra.*' => 'nullable|string|max:120',
-        ]);
+            'minute_id' => ['nullable', $this->ours('minutes')],
+            'agreement_id' => ['nullable', $this->ours('office_records')],
+            'ref_note' => 'nullable|string|max:255',
+        ], ['joined_on.date_equals' => 'नयाँ दर्ता वा कारोबारको मिति आजकै राख्नुहोस्। / Keep the date of a new registration as today.']);
 
         $taken = Member::where('membership_no', trim($data['membership_no']))->when($member->exists, fn ($q) => $q->whereKeyNot($member->id))->exists();
         if ($taken) {
@@ -176,6 +191,9 @@ class MemberController extends Controller
             'valid_until' => $m->valid_until?->toDateString(), 'endDate' => $m->valid_until ? bs_date($m->valid_until) : '',
             'expired' => $m->valid_until && $m->valid_until->lt(today()),
             'status' => $m->status, 'description' => $m->description, 'extra' => (object) ($m->extra ?? []),
+            'minute_id' => $m->minute_id, 'agreement_id' => $m->agreement_id, 'ref_note' => $m->ref_note,
+            'decision' => $m->minute_id ? optional(\App\Models\Minute::find($m->minute_id), fn ($x) => trim($x->number.' · '.$x->title)) : null,
+            'agreement' => $m->agreement_id ? \App\Models\OfficeRecord::find($m->agreement_id)?->title : null,
             'photo' => $m->photo ? asset('storage/'.$m->photo) : '',
             'update' => route('accounts.members.update', $m), 'destroy' => route('accounts.members.destroy', $m),
         ];

@@ -82,7 +82,8 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::post('parties/corrections/{correction}/reject', [\App\Http\Controllers\Accounts\PartyController::class, 'rejectCorrection'])->name('parties.corrections.reject');
         Route::resource('parties', \App\Http\Controllers\Accounts\PartyController::class);
         // The office registers of the Nepal Connect design: letters, documents & agreements, work plan, document writing.
-        foreach (array_keys(\App\Models\OfficeRecord::MODULES) as $module) {
+        // (The work plan has its own page, built on the approved budget: PlanController below.)
+        foreach (array_diff(array_keys(\App\Models\OfficeRecord::MODULES), ['plans']) as $module) {
             Route::get($module, [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'page'])->defaults('module', $module)->name("{$module}.index");
         }
         Route::post('office-records/{module}', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'store'])->name('office-records.store');
@@ -90,10 +91,20 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::post('office-records/record/{record}/status', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'status'])->name('office-records.status');
         Route::delete('office-records/record/{record}', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'destroy'])->name('office-records.destroy');
         Route::get('office-records/record/{record}/print', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'print'])->name('office-records.print');
+        Route::post('office-records/record/{record}/act/{action}', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'act'])->name('office-records.act');
+        // मस्यौदा: an Office Records form (meeting, letter, agreement) kept unfinished by its writer.
+        Route::post('office-drafts', [\App\Http\Controllers\Accounts\OfficeDraftController::class, 'store'])->name('office-drafts.store');
+        Route::delete('office-drafts/{draft}', [\App\Http\Controllers\Accounts\OfficeDraftController::class, 'destroy'])->name('office-drafts.destroy');
+        // स्वीकृति अनुरोध: an office action filed for review, approved (it runs) or rejected (App\Support\Accounts\Approvals).
+        Route::post('approval-requests/{approvalRequest}/decide', [\App\Http\Controllers\Accounts\ApprovalRequestController::class, 'decide'])->name('approval-requests.decide');
         // Members & ID cards, the annual budget, assets & supplies (Nepal Connect design).
         Route::post('members/card', [\App\Http\Controllers\Accounts\MemberController::class, 'card'])->name('members.card');
         Route::resource('members', \App\Http\Controllers\Accounts\MemberController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::post('budgets/{budget}/approve', [\App\Http\Controllers\Accounts\BudgetController::class, 'approve'])->name('budgets.approve');
+        Route::post('budgets/{budget}/revise', [\App\Http\Controllers\Accounts\BudgetController::class, 'revise'])->name('budgets.revise');
+        // कार्ययोजना: one work plan per program of an approved budget.
+        Route::get('plans', [\App\Http\Controllers\Accounts\PlanController::class, 'index'])->name('plans.index');
+        Route::post('plans/{budget}/{program}', [\App\Http\Controllers\Accounts\PlanController::class, 'store'])->whereNumber('program')->name('plans.store');
         Route::get('budgets/{budget}/print', [\App\Http\Controllers\Accounts\BudgetController::class, 'print'])->name('budgets.print');
         Route::resource('budgets', \App\Http\Controllers\Accounts\BudgetController::class)->only(['index', 'store', 'destroy']);
         Route::post('assets/{asset}/{action}', [\App\Http\Controllers\Accounts\AssetController::class, 'act'])->whereIn('action', array_keys(\App\Models\AssetEvent::ACTIONS))->name('assets.act');
@@ -108,6 +119,11 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::post('bill-drafts/{draft}/cancel', [\App\Http\Controllers\Accounts\BillController::class, 'cancelDraft'])->name('bill-drafts.cancel');
         Route::post('bills/{invoice}/cheque', [\App\Http\Controllers\Accounts\BillController::class, 'cheque'])->whereNumber('invoice')->name('bills.cheque');
         Route::post('bills/{invoice}/correct', [\App\Http\Controllers\Accounts\BillController::class, 'correct'])->whereNumber('invoice')->name('bills.correct');
+        Route::post('bills/{invoice}/update', [\App\Http\Controllers\Accounts\BillController::class, 'update'])->whereNumber('invoice')->name('bills.update');
+        Route::post('bills/{invoice}/issue', [\App\Http\Controllers\Accounts\BillController::class, 'issue'])->whereNumber('invoice')->name('bills.issue');
+        Route::post('bills/{invoice}/pay', [\App\Http\Controllers\Accounts\BillController::class, 'pay'])->whereNumber('invoice')->name('bills.pay');
+        Route::post('bills/{invoice}/discard', [\App\Http\Controllers\Accounts\BillController::class, 'discard'])->whereNumber('invoice')->name('bills.discard');
+        Route::get('bills/{side}/items', [\App\Http\Controllers\Accounts\BillController::class, 'items'])->whereIn('side', ['sales', 'purchases', 'income', 'expenses'])->name('bills.items');
         Route::post('bill-corrections/{correction}/approve', [\App\Http\Controllers\Accounts\BillController::class, 'approve'])->name('bill-corrections.approve');
         Route::post('bill-corrections/{correction}/reject', [\App\Http\Controllers\Accounts\BillController::class, 'reject'])->name('bill-corrections.reject');
         Route::get('invoices/export', [\App\Http\Controllers\Accounts\InvoiceController::class, 'export'])->name('invoices.export');
@@ -145,6 +161,10 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::put('labour/workers/{worker}', [\App\Http\Controllers\Accounts\LabourController::class, 'updateWorker'])->name('labour.workers.update');
         Route::delete('labour/workers/{worker}', [\App\Http\Controllers\Accounts\LabourController::class, 'destroyWorker'])->name('labour.workers.destroy');
         Route::post('labour/workers/{worker}/pay', [\App\Http\Controllers\Accounts\LabourController::class, 'pay'])->name('labour.pay');
+        // A staff record's history and payslips; its actions (attendance, payroll, reversal) and the live payroll panel.
+        Route::get('labour/workers/{worker}', [\App\Http\Controllers\Accounts\LabourController::class, 'show'])->name('labour.workers.show');
+        Route::post('labour/workers/{worker}/act', [\App\Http\Controllers\Accounts\LabourController::class, 'act'])->name('labour.act');
+        Route::post('labour/workers/{worker}/preview', [\App\Http\Controllers\Accounts\LabourController::class, 'preview'])->name('labour.preview');
         Route::get('labour/payroll', [\App\Http\Controllers\Accounts\LabourController::class, 'payroll'])->name('labour.payroll');
         Route::get('labour/voucher', [\App\Http\Controllers\Accounts\LabourController::class, 'voucher'])->name('labour.voucher');
         Route::get('labour/leave', [\App\Http\Controllers\Accounts\LabourController::class, 'leaves'])->name('labour.leaves');
@@ -152,9 +172,11 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::delete('labour/leave/{leave}', [\App\Http\Controllers\Accounts\LabourController::class, 'destroyLeave'])->name('labour.leaves.destroy');
         Route::post('advances/{advance}/settle', [\App\Http\Controllers\Accounts\AdvanceController::class, 'settle'])->name('advances.settle');
         Route::post('advances/{advance}/evidence', [\App\Http\Controllers\Accounts\AdvanceController::class, 'evidence'])->name('advances.evidence');
+        Route::post('advances/{advance}/post', [\App\Http\Controllers\Accounts\AdvanceController::class, 'post'])->name('advances.post');
         Route::resource('advances', \App\Http\Controllers\Accounts\AdvanceController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::post('registers/{entry}/clear', [\App\Http\Controllers\Accounts\RegisterController::class, 'clear'])->name('registers.clear');
         Route::post('registers/{entry}/events', [\App\Http\Controllers\Accounts\RegisterController::class, 'event'])->name('registers.events');
+        Route::post('registers/{entry}/assess', [\App\Http\Controllers\Accounts\RegisterController::class, 'assess'])->name('registers.assess');
         Route::resource('registers', \App\Http\Controllers\Accounts\RegisterController::class)->only(['index', 'store', 'update', 'destroy'])->parameters(['registers' => 'entry']);
         Route::post('stock/adjust', [\App\Http\Controllers\Accounts\StockController::class, 'requestAdjustment'])->name('stock.adjust');
         Route::post('stock/adjustments/{adjustment}/approve', [\App\Http\Controllers\Accounts\StockController::class, 'approve'])->name('stock.adjustments.approve');
@@ -197,6 +219,9 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::get('reports/profit-loss', [\App\Http\Controllers\Accounts\ReportController::class, 'profitLoss'])->name('reports.profit-loss');
         Route::get('reports/balance-sheet', [\App\Http\Controllers\Accounts\ReportController::class, 'balanceSheet'])->name('reports.balance-sheet');
         Route::get('reports/cash-flow', [\App\Http\Controllers\Accounts\ReportController::class, 'cashFlow'])->name('reports.cash-flow');
+        Route::get('reports/trial-balance', [\App\Http\Controllers\Accounts\ReportController::class, 'trialBalance'])->name('reports.trial-balance');
+        Route::get('reports/income-expenditure', [\App\Http\Controllers\Accounts\ReportController::class, 'incomeExpenditure'])->name('reports.income-expenditure');
+        Route::post('reports/classify', [\App\Http\Controllers\Accounts\ReportController::class, 'classify'])->name('reports.classify');
         Route::get('reports/stock', [\App\Http\Controllers\Accounts\ReportController::class, 'stock'])->name('reports.stock');
         Route::get('reports/expiry', [\App\Http\Controllers\Accounts\ReportController::class, 'expiry'])->name('reports.expiry');
         Route::get('audit', [\App\Http\Controllers\Accounts\AuditController::class, 'index'])->name('audit.index');

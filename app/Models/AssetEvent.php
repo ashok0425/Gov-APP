@@ -15,6 +15,9 @@ use Illuminate\Database\Eloquent\Model;
  *   issue               supplies taken for use:              Dr Supplies used, Cr Supplies
  *   dispose             sold or removed:  Dr Cash (received) + Accumulated depreciation, Cr the asset, the rest to loss / gain
  *   update              details corrected: posts nothing
+ *
+ * An acquisition, depreciation or supplies issue may name the fund (कोष) it
+ * is charged to, from the office's Fund split.
  *   reverse             takes back one of the above (reversed_at set on it)
  */
 class AssetEvent extends Model
@@ -38,7 +41,7 @@ class AssetEvent extends Model
 
     protected $fillable = [
         'asset_id', 'action', 'date', 'amount', 'quantity', 'basis', 'period', 'party_id', 'invoice_id', 'payment_id',
-        'method', 'money_account_id', 'budget_id', 'budget_program', 'agreement_id', 'reverses_id', 'reversed_at', 'description', 'files', 'created_by',
+        'method', 'money_account_id', 'budget_id', 'budget_program', 'agreement_id', 'reverses_id', 'reversed_at', 'description', 'files', 'created_by', 'fund',
     ];
 
     protected $casts = [
