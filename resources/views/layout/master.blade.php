@@ -452,8 +452,9 @@
         }, true);
 
         document.addEventListener('DOMContentLoaded', function () {
+            // A hidden <img> with no picture yet is a placeholder a page fills in (the member photo): kept.
             document.querySelectorAll('img').forEach(function (img) {
-                if (!img.getAttribute('src')) drop(img);
+                if (!img.getAttribute('src') && !img.hidden) drop(img);
             });
         });
     })();
