@@ -169,7 +169,7 @@ class BillController extends InvoiceController
                 'settings' => $user->can('settings:edit'),
             ],
             'settings' => InvoiceSetting::current(),
-            'drafts' => in_array($side, ['income', 'expenses'], true)
+            'drafts' => array_key_exists($side, self::SIDES)
                 ? BillDraft::with(['creator:id,name', 'canceller:id,name'])->where('side', $side)->whereIn('status', ['draft', 'cancelled'])->latest('id')->limit(200)->get()
                     ->map(fn ($d) => ['id' => $d->id, 'status' => $d->status, 'data' => $d->data, 'by' => $d->creator?->name, 'at' => $d->updated_at?->toDateString(),
                         'reason' => $d->cancel_reason, 'cancelledBy' => $d->canceller?->name, 'cancel' => route('accounts.bill-drafts.cancel', $d)])->values()
@@ -196,11 +196,18 @@ class BillController extends InvoiceController
     public function saveDraft(Request $request, $side)
     {
         $this->allow('create');
-        abort_unless(in_array($side, ['income', 'expenses'], true), 404);
+        abort_unless(array_key_exists($side, self::SIDES), 404);
 
-        $data = collect($request->except(['_token', 'new_attachments', 'bill_photo', 'attachments', 'remove_attachments', 'draft_id', 'after', 'correcting', 'reason']))
+        $data = collect($request->except(['_token', 'new_attachments', 'bill_photo', 'attachments', 'remove_attachments', 'draft_id', 'after', 'correcting', 'reason', 'issue']))
             ->filter(fn ($v) => $v !== null && $v !== '')->all();
-        if (empty($data['source']) && empty($data['amount']) && empty($data['party_id']) && empty($data['note'])) {
+        // A sale or purchase: only the lines with an item or an amount are kept.
+        if (isset($data['lines']) && is_array($data['lines'])) {
+            $data['lines'] = array_values(array_filter($data['lines'], fn ($l) => is_array($l) && (! empty($l['account_item_id']) || (float) ($l['rate'] ?? 0) > 0)));
+            if (! $data['lines']) {
+                unset($data['lines']);
+            }
+        }
+        if (empty($data['source']) && empty($data['amount']) && empty($data['party_id']) && empty($data['note']) && empty($data['lines'])) {
             throw ValidationException::withMessages(['draft' => __('Fill in something before keeping it for later.')]);
         }
 

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AccountItem;
 use App\Models\BillCorrection;
+use App\Models\BillDraft;
 use App\Models\Invoice;
 use App\Models\InvoiceSetting;
 use App\Models\LedgerAccount;
@@ -451,5 +452,43 @@ class BillsPageTest extends TestCase
         foreach (['sales', 'purchases', 'income', 'expenses'] as $side) {
             $this->get(route('accounts.bills.'.$side))->assertOk()->assertSee('Rent of the ground floor shop for two years.');
         }
+    }
+
+    /** Sales and purchases keep an unfinished bill as a draft ("मस्यौदा राख्नुहोस्"), as the reference does; it books nothing until it is completed. */
+    public function test_a_sale_or_purchase_can_be_kept_as_a_draft_and_completed_later(): void
+    {
+        [$product, $buy, $sell] = $this->product();
+        $supplier = Party::create(['type' => 'supplier', 'name' => 'Dairy Co', 'status' => 1]);
+
+        $this->get(route('accounts.bills.sales'))->assertOk()->assertSee('id="saveDraft"', false)->assertSee('id="draftFold"', false);
+        $this->get(route('accounts.bills.purchases'))->assertOk()->assertSee('id="saveDraft"', false);
+
+        // Nothing filled in: refused. The empty row the form always has is not something.
+        $this->post(route('accounts.bills.drafts.store', 'purchases'), ['type' => 'expense', 'lines' => [['account_item_id' => '', 'quantity' => 1, 'rate' => '']]])
+            ->assertSessionHasErrors('draft');
+
+        $this->post(route('accounts.bills.drafts.store', 'purchases'), [
+            'type' => 'expense', 'party_id' => $supplier->id, 'date' => today()->toDateString(), 'bill_number' => 'DC-9',
+            'lines' => [['account_item_id' => $buy->id, 'quantity' => 5, 'rate' => 80], ['account_item_id' => '', 'quantity' => 1, 'rate' => '']],
+        ])->assertSessionHasNoErrors();
+        $draft = BillDraft::where('side', 'purchases')->firstOrFail();
+        $this->assertSame('draft', $draft->status);
+        $this->assertCount(1, $draft->data['lines']);
+        $this->assertSame(0, Invoice::count());
+        $this->assertSame(0.0, (float) $product->fresh()->quantity);
+        $this->get(route('accounts.bills.purchases'))->assertSee('DC-9');
+
+        // Completed: the bill is made and the draft is done with.
+        $this->post(route('accounts.bills.store', 'purchases'), [
+            'type' => 'expense', 'party_id' => $supplier->id, 'date' => today()->toDateString(), 'bill_number' => 'DC-9', 'draft_id' => $draft->id,
+            'lines' => [['account_item_id' => $buy->id, 'quantity' => 5, 'rate' => 80]], 'paid_now' => 400, 'method' => 'cash', 'issue' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('completed', $draft->fresh()->status);
+        $this->assertSame(5.0, (float) $product->fresh()->quantity);
+
+        // A sale draft too.
+        $this->post(route('accounts.bills.drafts.store', 'sales'), ['type' => 'income', 'lines' => [['account_item_id' => $sell->id, 'quantity' => 2, 'rate' => 100]]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(1, BillDraft::where('side', 'sales')->where('status', 'draft')->count());
     }
 }

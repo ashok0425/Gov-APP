@@ -329,20 +329,18 @@
                 @endif
                 <button type="submit" class="primary wide" id="save"></button>
                 <button type="submit" class="wide" id="saveNew"></button>
-                @if ($free)<button type="submit" class="wide" id="saveDraft" formaction="{{ route('accounts.bills.drafts.store', $side) }}" formnovalidate></button>@endif
+                <button type="submit" class="wide" id="saveDraft" formaction="{{ route('accounts.bills.drafts.store', $side) }}" formnovalidate></button>
                 <button type="submit" class="link-wide" id="preview" formaction="{{ route('accounts.invoices.preview') }}" formtarget="_blank" formnovalidate></button>
                 @if ($free)<button type="button" class="link-wide" id="clearForm"></button>@endif
             </aside>
         </form>
 
         {{-- Records --}}
-        @if ($free)
         <details class="fold drafts-fold" id="draftFold">
             <summary id="draftTitle"></summary>
             <p class="field-hint" id="draftHelp"></p>
             <div id="draftList"></div>
         </details>
-        @endif
         <button type="button" class="nc-archive-toggle" id="recordsToggle" aria-controls="records" aria-expanded="false"><span class="nc-fold-label" id="recordsTitle"></span><span class="nc-fold-arrow" aria-hidden="true">👇</span></button>
         <section class="panel bottom-panels" id="records" hidden style="padding:22px;background:#fff;border:1px solid var(--line);border-radius:18px;position:relative">
             <button type="button" class="archive-search-icon" id="filtersToggle" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg></button>
@@ -1161,9 +1159,12 @@ function billProblems() {
 }
 $('billForm').addEventListener('submit', e => {
     if (e.submitter && e.submitter.id === 'preview') return;
-    if (FREE && e.submitter && e.submitter.id === 'saveDraft') {
-        $('lines').querySelectorAll('input,select').forEach(x => x.disabled = true);
-        $('sReceived').value = $('sState').value === 'partial' ? $('paidNow').value : '';
+    if (e.submitter && e.submitter.id === 'saveDraft') {
+        // Kept as it is, unchecked: a sale or purchase keeps its lines; income/expenses their simple fields.
+        if (FREE) {
+            $('lines').querySelectorAll('input,select').forEach(x => x.disabled = true);
+            $('sReceived').value = $('sState').value === 'partial' ? $('paidNow').value : '';
+        }
         return;
     }
     if (FREE) {
@@ -1734,7 +1735,7 @@ function paintCorrections() {
 }
 
 /* ---------- language ---------- */
-function render() { document.documentElement.lang = lang; paintTop(); paintLabels(); if (FREE) { paintSimpleLabels(); paintDraftsAndBudget(); } paintLines(); if (FREE) paintTotals(); paintRecords(); paintCorrections(); }
+function render() { document.documentElement.lang = lang; paintTop(); paintLabels(); if (FREE) paintSimpleLabels(); paintDraftsAndBudget(); paintLines(); if (FREE) paintTotals(); paintRecords(); paintCorrections(); }
 $('language').onchange = () => { lang = $('language').value; render(); fetch(DATA.localeUrl + '/' + lang, {credentials: 'same-origin', redirect: 'manual'}); };
 
 /* ---------- Income / Expenses: top figures, drafts, budget programme (reference) ---------- */
@@ -1755,6 +1756,12 @@ function paintSimpleMetrics() {
     $('mDueHint').textContent = t('पछि पूरा गर्न राखिएका विवरण।', 'Details kept for completion later.');
 }
 function draftSummary(d) {
+    if (!FREE) {
+        const o = d.data, who = o.party_id ? party(o.party_id)?.name : '';
+        const lines = (o.lines || []).map(l => item(l.account_item_id)?.name || l.description).filter(Boolean);
+        const total = (o.lines || []).reduce((n, l) => n + Number(l.quantity || 0) * Number(l.rate || 0), 0);
+        return [o.date, who, lines.slice(0, 3).join(', ') + (lines.length > 3 ? ' …' : ''), total ? 'रु. ' + money(total) : ''].filter(Boolean).join(' · ') || t('विवरण अधुरो', 'Details incomplete');
+    }
     const src = DATA.items.find(i => String(i.id) === String(d.data.source)), who = d.data.party_id ? party(d.data.party_id)?.name : '';
     return [d.data.date, src?.name, who, d.data.amount ? 'रु. ' + money(d.data.amount) : ''].filter(Boolean).join(' · ') || t('विवरण अधुरो', 'Details incomplete');
 }
@@ -1776,17 +1783,21 @@ function paintDraftsAndBudget() {
         + gone.map(d => '<article><strong>' + esc(draftSummary(d)) + '</strong> <span class="badge-state rejected">' + t('अधुरो विवरण हटाइएको', 'Unfinished entry cancelled') + '</span><p>' + esc(d.reason || '') + '</p><p class="field-hint">' + esc([d.cancelledBy, d.at].filter(Boolean).join(' · ')) + '</p></article>').join('')
         || '<p class="field-hint">' + t('मस्यौदा छैन।', 'No drafts.') + '</p>';
 }
-if (FREE && $('draftList')) $('draftList').onclick = e => {
+if ($('draftList')) $('draftList').onclick = e => {
     const c = e.target.closest('[data-complete]');
     if (c) {
         const d = DATA.drafts.find(x => String(x.id) === c.dataset.complete); if (!d) return;
         resetForm();
         const o = d.data;
-        setParty(o.party_id || ''); datepairs.date.set(o.date || today()); datepairs.due.set(o.due_date || '');
-        $('billNumber').value = o.bill_number || ''; $('note').value = o.note || ''; $('refNote').value = o.reference_note || '';
-        restoreSimple(o);
-        if ($('budgetProgram')) $('budgetProgram').value = o.budget_program || '';
-        if (o.money_account_id) $('account').value = o.money_account_id;
+        if (FREE) {
+            setParty(o.party_id || ''); datepairs.date.set(o.date || today()); datepairs.due.set(o.due_date || '');
+            $('billNumber').value = o.bill_number || ''; $('note').value = o.note || ''; $('refNote').value = o.reference_note || '';
+            restoreSimple(o);
+            if ($('budgetProgram')) $('budgetProgram').value = o.budget_program || '';
+            if (o.money_account_id) $('account').value = o.money_account_id;
+        } else {
+            restoreBill(o);
+        }
         $('draftId').value = d.id;
         openForm(true);
         $('billForm').scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -1808,6 +1819,19 @@ if (FREE) {
     for (const id of ['sTaxMode', 'sState', 'sWhType']) $(id).addEventListener('change', paintTotals);
     $('sTaxPick').addEventListener('change', () => { const x = DATA.taxes.find(tx => String(tx.id) === $('sTaxPick').value); if (x) $('sRate').value = x.rate; else if (!$('sTaxPick').value) $('sRate').value = 0; paintTotals(); });
 }
+/* A sale or purchase form filled back from what was sent (after an error, or from a draft). */
+function restoreBill(o) {
+    setParty(o.party_id || ''); datepairs.date.set(o.date || today()); datepairs.due.set(o.due_date || '');
+    $('billNumber').value = o.bill_number || ''; $('note').value = o.note || ''; $('discountInput').value = o.discount || 0;
+    taxRows = Array.isArray(o.taxes) ? o.taxes.filter(x => x && x.id).map(x => ({id: String(x.id), basis: x.basis || 'net'})) : (o.tax_rate_id ? [{id: String(o.tax_rate_id), basis: 'net'}] : []); paintTaxes();
+    $('paidNow').value = o.paid_now ?? ''; $('method').value = o.method || ''; $('payRef').value = o.payment_reference || '';
+    $('refNote').value = o.reference_note || ''; refDecision = o.minute_id || ''; refAgreement = o.agreement_id || '';
+    if ($('budgetProgram')) $('budgetProgram').value = o.budget_program || '';
+    rows = (Array.isArray(o.lines) ? o.lines : Object.values(o.lines || {})).map(l => { const it = item(l.account_item_id); return {id: l.id || null, item: l.account_item_id || '', name: l.description || it?.name || '', qty: l.quantity, rate: l.rate, batch: l.batch || '', expiry: l.expiry_date || '', unit: it?.unit || ''}; });
+    rows.push(blankRow());
+    paintRefs(); paintLines(); paintTotals();
+    if (o.money_account_id) $('account').value = o.money_account_id;
+}
 /* ---------- start ---------- */
 resetForm();
 const old = DATA.old;
@@ -1826,16 +1850,8 @@ if (FREE && old && old.simple) {
     // The form came back with an error: put it back as it was (on the bill being corrected, if any).
     const bill = old.correcting ? DATA.bills.find(b => String(b.id) === String(old.correcting)) : null;
     if (bill) { startCorrection(bill); $('reason').value = old.reason || ''; }
-    setParty(old.party_id || ''); datepairs.date.set(old.date || today()); datepairs.due.set(old.due_date || '');
-    $('billNumber').value = old.bill_number || ''; $('note').value = old.note || ''; $('discountInput').value = old.discount || 0;
-    taxRows = Array.isArray(old.taxes) ? old.taxes.filter(x => x && x.id).map(x => ({id: String(x.id), basis: x.basis || 'net'})) : (old.tax_rate_id ? [{id: String(old.tax_rate_id), basis: 'net'}] : []); paintTaxes();
-    $('paidNow').value = old.paid_now ?? ''; $('method').value = old.method || ''; $('payRef').value = old.payment_reference || '';
-    $('refNote').value = old.reference_note || ''; refDecision = old.minute_id || ''; refAgreement = old.agreement_id || '';
-    if ($('budgetProgram')) $('budgetProgram').value = old.budget_program || '';
-    rows = (old.lines || []).map(l => { const it = item(l.account_item_id); return {id: l.id || null, item: l.account_item_id || '', name: l.description || it?.name || '', qty: l.quantity, rate: l.rate, batch: l.batch || '', expiry: l.expiry_date || '', unit: it?.unit || ''}; });
-    rows.push(blankRow());
-    paintRefs(); paintLines(); paintTotals();
-    if (old.money_account_id) $('account').value = old.money_account_id;
+    restoreBill(old);
+    $('draftId').value = old.draft_id || '';
     openForm(true);
     $('formErrors').scrollIntoView({block: 'center'});
 } else if (DATA.openNew) {
