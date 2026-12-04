@@ -24,7 +24,6 @@
                         type="text"
                         name="title"
                         class="form-control"
-                        placeholder="Mail title"
                         value="{{ old('title') }}"
                         required
                     />
@@ -36,7 +35,6 @@
                         name="detail"
                         id="summernote"
                         class="form-control"
-                        placeholder="Post Detail"
                         required
                     >
                     {{ old('detail') }}

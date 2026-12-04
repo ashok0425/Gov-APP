@@ -14,9 +14,9 @@
             <div class="row card-body">
                 <div class="col-md-5 mb-2">
                     <select name="parent" class="form-control form-select searchable"
-                            data-placeholder="All {{ Str::lower($parentName) }}s"
+                            data-placeholder="{{ __('All :items', ['items' => Str::lower(__(Str::plural($parentName)))]) }}"
                             onchange="this.form.submit()">
-                        <option value="">All {{ Str::lower($parentName) }}s</option>
+                        <option value="">{{ __('All :items', ['items' => Str::lower(__(Str::plural($parentName)))]) }}</option>
                         @foreach ($parents as $parent)
                             <option value="{{ $parent->id }}"
                                 {{ request()->query('parent') == $parent->id ? 'selected' : '' }}>
@@ -27,7 +27,7 @@
                 </div>
 
                 <div class="col-md-4 mb-2">
-                    <input type="text" name="keyword" class="form-control" placeholder="search by name"
+                    <input type="text" name="keyword" class="form-control"
                            value="{{ request()->query('keyword') }}">
                 </div>
 
@@ -40,14 +40,23 @@
         <div class="card">
             <div class="card-header d-flex justify-content-between bg-dark">
                 <div>
-                    <h5 class="card-title text-white">{{ $levelName }} List</h5>
+                    <h5 class="card-title text-white">{{ __(':level List', ['level' => __($levelName)]) }}</h5>
                 </div>
-                <div>
-                    <a href="{{ route('categories.create', ['level' => $level, 'parent' => request()->query('parent'), 'back' => request()->fullUrl()]) }}"
-                       class="btn btn-info btn-sm">
-                        <i class="fas fa-plus"></i>
-                        Add {{ $levelName }}
-                    </a>
+                <div class="btn-group" role="group">
+                    @can('subcategory:edit')
+                        <a href="{{ route('categories.reorder.page', ['level' => $level, 'parent' => request()->query('parent')]) }}"
+                           class="btn btn-secondary btn-sm">
+                            <i class="fas fa-sort"></i>
+                            {{ __('Reorder') }}
+                        </a>
+                    @endcan
+                    @can('subcategory:create')
+                        <a href="{{ route('categories.create', ['level' => $level, 'parent' => request()->query('parent'), 'back' => request()->fullUrl()]) }}"
+                           class="btn btn-info btn-sm">
+                            <i class="fas fa-plus"></i>
+                            {{ __('Add :level', ['level' => __($levelName)]) }}
+                        </a>
+                    @endcan
                 </div>
             </div>
 
@@ -56,15 +65,15 @@
                     <thead>
                         <tr>
                             <th>#</th>
-                            <th>{{ $levelName }}</th>
-                            <th>Sits under</th>
+                            <th>{{ __($levelName) }}</th>
+                            <th>{{ __('Sits under') }}</th>
                             @if ($childName)
-                                <th>{{ $childName }}</th>
+                                <th>{{ __($childName) }}</th>
                             @endif
-                            <th>Thumbnail</th>
-                            <th>Contact</th>
-                            <th>Status</th>
-                            <th>Action</th>
+                            <th>{{ __('Thumbnail') }}</th>
+                            <th>{{ __('Contact') }}</th>
+                            <th>{{ __('Status') }}</th>
+                            <th>{{ __('Action') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -80,9 +89,11 @@
                                            class="badge bg-secondary text-decoration-none">
                                             {{ $row->children_count }}
                                         </a>
-                                        <a href="{{ route('categories.create', ['parent' => $row->id, 'back' => request()->fullUrl()]) }}"
-                                           class="badge bg-info text-decoration-none"
-                                           title="Add a {{ Str::lower($childName) }} under {{ $row->name }}">+ add</a>
+                                        @can('subcategory:create')
+                                            <a href="{{ route('categories.create', ['parent' => $row->id, 'back' => request()->fullUrl()]) }}"
+                                               class="badge bg-info text-decoration-none"
+                                               title="{{ __('Add a :level under :name', ['level' => Str::lower(__($childName)), 'name' => $row->name]) }}">+ {{ __('add') }}</a>
+                                        @endcan
                                     </td>
                                 @endif
 
@@ -91,33 +102,39 @@
                                 </td>
                                 <td>
                                     @if ($row->hasContact())
-                                        <span class="badge bg-success">{{ $row->phone ?: 'on' }}</span>
+                                        <span class="badge bg-success">{{ $row->phone ?: __('on') }}</span>
                                     @else
                                         <span class="badge bg-secondary">—</span>
                                     @endif
                                 </td>
                                 <td>
                                     @if ($row->status == 1)
-                                        <a class="badge bg-success">Publish</a>
+                                        <a class="badge bg-success">{{ __('Publish') }}</a>
                                     @else
-                                        <a class="badge bg-danger">Draft</a>
+                                        <a class="badge bg-danger">{{ __('Draft') }}</a>
                                     @endif
                                 </td>
                                 <td>
-                                    <a href="{{ route('categories.edit', ['category' => $row, 'back' => request()->fullUrl()]) }}" class="btn btn-primary">
-                                        <i class="far fa-edit"></i>
-                                    </a>
-                                    <a href="{{ route('categories.destroy', $row->id) }}"
-                                       class="btn btn-danger delete_btn">
-                                        <i class="fas fa-trash"></i>
-                                    </a>
+                                    <div class="btn-group" role="group">
+                                        @can('subcategory:edit')
+                                            <a href="{{ route('categories.edit', ['category' => $row, 'back' => request()->fullUrl()]) }}" class="btn btn-primary">
+                                                <i class="far fa-edit"></i>
+                                            </a>
+                                        @endcan
+                                        @can('subcategory:delete')
+                                            <a href="{{ route('categories.destroy', $row->id) }}"
+                                               class="btn btn-danger delete_btn">
+                                                <i class="fas fa-trash"></i>
+                                            </a>
+                                        @endcan
+                                    </div>
                                 </td>
                             </tr>
                         @empty
                             <tr>
                                 <td colspan="{{ $childName ? 8 : 7 }}" class="text-center">
-                                    No {{ Str::lower($levelName) }} yet — use
-                                    <b>Add {{ $levelName }}</b> to create one.
+                                    {{ __('No :level yet — use', ['level' => Str::lower(__($levelName))]) }}
+                                    <b>{{ __('Add :level', ['level' => __($levelName)]) }}</b> {{ __('to create one.') }}
                                 </td>
                             </tr>
                         @endforelse

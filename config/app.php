@@ -113,6 +113,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Admin Languages
+    |--------------------------------------------------------------------------
+    |
+    | What the language menu in the admin header offers, code => name as it is
+    | written in that language. Translations live in lang/{code}.json.
+    |
+    */
+
+    // नेपाली first, as the reference's language switch.
+    'admin_locales' => [
+        'ne' => 'नेपाली',
+        'en' => 'English',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Faker Locale
     |--------------------------------------------------------------------------
     |

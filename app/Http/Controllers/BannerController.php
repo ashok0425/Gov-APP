@@ -59,7 +59,7 @@ class BannerController extends Controller
 
         $banner->save();
 
-        return redirect()->route('banners.index',['type'=>$banner->type])->with('success', 'Banner added successfully');
+        return redirect()->route('banners.index',['type'=>$banner->type])->with('success', __('Banner added successfully'));
     }
 
     public function edit($id)
@@ -95,8 +95,12 @@ class BannerController extends Controller
 
         )->where('id',$id)->firstOrFail();
 
-        $thumbnail = $request->file('thumbnail')?->store('uploads', 'public') ?? $banner->thumbnail;
-        $banner->thumbnail=$thumbnail;
+        if ($request->boolean('remove_thumbnail')) {
+            Storage::disk('public')->delete((string) $banner->thumbnail);
+            $banner->thumbnail = null;
+        }
+
+        $banner->thumbnail = $request->file('thumbnail')?->store('uploads', 'public') ?? $banner->thumbnail;
         $banner->title = $request->title;
         $banner->description = $request->description;
         $banner->is_homepage_banner = $request->is_homepage_banner;
@@ -104,7 +108,7 @@ class BannerController extends Controller
         $banner->business_id = $request->business_id??Auth::user()->business_id;
         $banner->save();
 
-        return redirect()->route('banners.index',['type'=>$banner->type])->with('success', 'Banner updated successfully');
+        return redirect()->route('banners.index',['type'=>$banner->type])->with('success', __('Banner updated successfully'));
     }
 
     public function show($id)
@@ -133,6 +137,6 @@ class BannerController extends Controller
 
         $banner->delete();
 
-        return redirect()->route('banners.index',['type'=>$banner->type])->with('success', 'Banner deleted successfully');
+        return redirect()->route('banners.index',['type'=>$banner->type])->with('success', __('Banner deleted successfully'));
     }
 }

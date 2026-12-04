@@ -16,6 +16,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css"
 />
 <link rel="stylesheet" href="{{ asset('customer/style.css') }}" />
 
+    @include('partials.clarity')
 </head>
 <body>
     @include('customer.layout.mini-header', ['title' => 'Forget password', 'subtitle' => 'Send otp to your phone number'])
@@ -88,5 +89,6 @@ href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css"
         }
     @endif
     </script>
-</body>
+    <script src="{{ asset('admin/js/no-autofill.js') }}?v=1"></script>
+    </body>
 </html>

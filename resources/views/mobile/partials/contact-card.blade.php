@@ -23,7 +23,7 @@
                 <img src="{{ asset('storage/' . $entity->thumbnail) }}"
                      alt=""
                      loading="lazy"
-                     data-fallback="{{ asset('mobile/img/placeholder-thumb.jpeg') }}">
+                     data-fallback-hide>
             @endif
         </span>
 
@@ -31,7 +31,9 @@
     </div>
 
     <div class="contact-owner">
-        <span>{{ $ownerLabel }} :&nbsp;</span>
+        @if (!empty($ownerLabel))
+            <span>{{ $ownerLabel }} :&nbsp;</span>
+        @endif
         <span>{{ $entity->owner_name }}</span>
     </div>
 

@@ -8,6 +8,7 @@ use App\Models\Business;
 use App\Models\Category;
 use App\Models\Cms;
 use App\Models\Notice;
+use App\Models\Organization;
 use App\Models\Page;
 use App\Services\NepaliTransliterator;
 use Illuminate\Http\Request;
@@ -28,18 +29,18 @@ class MobileAppController extends Controller
 
     public function home()
     {
-        // Home is a teaser: the four newest posts. The full list lives behind
-        // the categories and search, where the infinite loader takes over.
+        // Home is a teaser: the four newest posts, title and thumbnail only.
+        // The full list lives behind the categories and search.
         $blogs = Blog::latest()
             ->where('status', 1)
-            ->select('id', 'title', 'thumbnail', 'slug', 'short_description')
+            ->select('id', 'title', 'thumbnail', 'slug')
             ->take(4)
             ->get();
 
         return view('mobile.home', [
             'banners' => $this->banners(1, 1),
-            'breaking' => $this->breakingBlogs(),
-            'categories' => $this->menuCategories(),
+            'ticker' => $this->tickerItems(),
+            'organizations' => $this->menuOrganizations(),
             'blogs' => $blogs,
             'locationText' => optional(Cms::settings())->location_text,
         ]);
@@ -94,11 +95,22 @@ class MobileAppController extends Controller
 
     // ---------------------------------------------------------- categories
 
-    /** The whole top-level menu — the same grid home shows, on its own screen. */
+    /** The whole top of the menu — the same organization grid home shows. */
     public function categories()
     {
         return view('mobile.categories', [
-            'categories' => $this->menuCategories(),
+            'organizations' => $this->menuOrganizations(),
+        ]);
+    }
+
+    /** One organization's own menu: the main categories filed under it. */
+    public function organization($id)
+    {
+        $organization = Organization::where('status', 1)->findOrFail($id);
+
+        return view('mobile.organization', [
+            'organization' => $organization,
+            'categories' => $organization->mainCategories()->where('status', 1)->get(),
         ]);
     }
 
@@ -116,12 +128,24 @@ class MobileAppController extends Controller
         // to draw, and a category nobody has posted under has no list.
         $children = $category->children()->where('status', 1)->ordered()->get();
 
+        // Under a parent the posts are only a taste of what the children
+        // hold, so the roll-up stops at the three newest. A leaf is the
+        // actual list, and keeps its full paginated infinite scroll.
+        if ($children->isNotEmpty()) {
+            return view('mobile.category-news', [
+                'category' => $category,
+                'subcategories' => $children,
+                'title' => $category->name,
+                'listUrl' => route('m.category', $category->id),
+                'blogs' => $this->categoryBlogQuery($category->id)->limit(3)->get(),
+            ]);
+        }
+
         $blogs = $this->categoryBlogQuery($category->id)->paginate(25);
 
         return $this->newsResponse($request, $blogs, [
             'category' => $category,
             'subcategories' => $children,
-            'backRoute' => $this->categoryBackRoute($category),
             'title' => $category->name,
             'listUrl' => route('m.category', $category->id),
         ]);
@@ -130,18 +154,46 @@ class MobileAppController extends Controller
     // -------------------------------------------------------------- search
 
     /**
-     * Searches every published post. Latin terms are also matched against
+     * Searches everything the app shows: organizations, every level of the
+     * menu, and every published post. Latin terms are also matched against
      * their Devanagari spelling, so "sifaris" finds सिफारिस.
      */
     public function search(Request $request, NepaliTransliterator $transliterator)
     {
         $term = trim((string) $request->query('q', ''));
         $blogs = null;
+        $organizations = collect();
+        $categories = collect();
         $nepaliPattern = null;
 
         if (mb_strlen($term) >= 2) {
             if (! $transliterator->isDevanagari($term)) {
                 $nepaliPattern = $transliterator->toRegex($term);
+            }
+
+            $nameMatches = function ($query) use ($term, $nepaliPattern) {
+                $query->where('name', 'LIKE', '%'.$term.'%');
+
+                if ($nepaliPattern) {
+                    $query->orWhere('name', 'REGEXP', $nepaliPattern);
+                }
+            };
+
+            // The menu matches come whole, not paged — they are a short list
+            // on top of the news, which is what scrolls.
+            if (! $request->wantsJson()) {
+                $organizations = Organization::where('status', 1)
+                    ->where($nameMatches)
+                    ->ordered()
+                    ->limit(20)
+                    ->get();
+
+                $categories = Category::where('status', 1)
+                    ->where($nameMatches)
+                    ->with('parent.parent.parent')
+                    ->ordered()
+                    ->limit(30)
+                    ->get();
             }
 
             $blogs = Blog::latest()
@@ -173,6 +225,8 @@ class MobileAppController extends Controller
 
         return view('mobile.search', [
             'term' => $term,
+            'organizations' => $organizations,
+            'categories' => $categories,
             'blogs' => $blogs,
             'matchedNepali' => (bool) $nepaliPattern,
         ]);
@@ -184,9 +238,26 @@ class MobileAppController extends Controller
     {
         $blog = Blog::where('id', $id)->where('status', 1)->firstOrFail();
 
+        // A post records its whole filing trail, so the deepest level it was
+        // filed under is the screen it belongs to: that is the trail the
+        // breadcrumb reads, and whose top image the bar borrows.
+        $category = null;
+
+        foreach (array_reverse(Blog::TRAIL_COLUMNS) as $column) {
+            if ($blog->$column && ($category = Category::find($blog->$column))) {
+                break;
+            }
+        }
+
+        $trail = $category ? $category->ancestors()->push($category) : collect();
+
         return view('mobile.blog', [
             'blog' => $blog,
             'body' => $this->prepareHtml($blog->long_description),
+            'category' => $category,
+            // Nothing uploaded at this level? The nearest level above that has
+            // one stands in, so a post is never left with a bare bar.
+            'topImage' => optional($trail->last(fn ($node) => filled($node->top_image)))->top_image,
         ]);
     }
 
@@ -225,17 +296,9 @@ class MobileAppController extends Controller
     }
 
     /** The published top-level menu, in the order the admin arranged it. */
-    protected function menuCategories()
+    protected function menuOrganizations()
     {
-        return Category::where('status', 1)->parents()->ordered()->get();
-    }
-
-    /** Up one level, or home when we are already at the top of the menu. */
-    protected function categoryBackRoute(Category $category)
-    {
-        return $category->parent_id
-            ? route('m.category', $category->parent_id)
-            : route('m.home');
+        return Organization::where('status', 1)->ordered()->get();
     }
 
     /** Infinite scroll asks for page 2+ as JSON, the way the Flutter list does. */
@@ -298,6 +361,36 @@ class MobileAppController extends Controller
             ->select('id', 'title', 'thumbnail', 'slug')
             ->take(10)
             ->get();
+    }
+
+    /**
+     * What slides along the सूचना ticker under the home banner: the notices
+     * the admin sent out (newest first), followed by the posts ticked as
+     * breaking news. Each item is a title and where a tap goes; a notice
+     * that carries its own link opens that instead of the notice screen.
+     */
+    protected function tickerItems()
+    {
+        $notices = Notice::published()
+            ->latestFirst()
+            ->select('id', 'title', 'link', 'published_at', 'created_at')
+            ->take(6)
+            ->get()
+            ->map(fn ($notice) => (object) [
+                'title' => $notice->title,
+                'url' => $notice->link ?: route('m.notice', $notice->id),
+                'external' => filled($notice->link),
+            ]);
+
+        $breaking = $this->breakingBlogs()
+            ->take(6)
+            ->map(fn ($post) => (object) [
+                'title' => $post->title,
+                'url' => route('m.blog', $post->id),
+                'external' => false,
+            ]);
+
+        return $notices->concat($breaking)->values();
     }
 
     /**

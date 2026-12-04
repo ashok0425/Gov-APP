@@ -12,8 +12,12 @@ class AttachmentController extends Controller
 {
     public function index()
     {
+        if (! Auth::user()->can('attachment:view')) {
+            abort(403);
+        }
 
-        $attachments = Attachment::when( !Auth::user()->can('do:anything'),function($query){
+        $attachments = Attachment::accessibleBy(Auth::user())
+            ->when( !Auth::user()->can('do:anything'),function($query){
                 if (Auth::user()->role!=1||Auth::user()->role!=2) {
                  $query->where('business_id',Auth::user()->business_id);
                 }
@@ -25,11 +29,19 @@ class AttachmentController extends Controller
 
     public function create()
     {
+        if (! Auth::user()->can('attachment:create')) {
+            abort(403);
+        }
+
         return view('attachment.create');
     }
 
     public function store(Request $request)
     {
+        if (! Auth::user()->can('attachment:create')) {
+            abort(403);
+        }
+
         $request->validate([
             'title' => 'required|max:255',
         ]);
@@ -40,10 +52,11 @@ class AttachmentController extends Controller
         $attachment->slug = Str::slug($request->title).'-'.rand(1,10000000000);
         $attachment->attachment = $thumbnail;
         $attachment->business_id = auth()->user()->business_id;
+        $attachment->user_id = auth()->id();
         $attachment->save();
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Attachment  Added',
+            'message' => __('Attachment Added'),
         ];
 
         return redirect()->back()->with($notification);
@@ -51,12 +64,23 @@ class AttachmentController extends Controller
 
     public function edit(Attachment $attachment)
     {
+        if (! Auth::user()->can('attachment:edit')) {
+            abort(403);
+        }
+
+        $this->guardOwnership($attachment);
 
         return view('attachment.edit', compact('attachment'));
     }
 
     public function update(Request $request, Attachment $attachment)
     {
+        if (! Auth::user()->can('attachment:edit')) {
+            abort(403);
+        }
+
+        $this->guardOwnership($attachment);
+
         $request->validate([
             'title' => 'required|max:255',
         ]);
@@ -69,7 +93,7 @@ class AttachmentController extends Controller
 
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Attachment  updated',
+            'message' => __('Attachment updated'),
 
         ];
 
@@ -78,11 +102,25 @@ class AttachmentController extends Controller
 
     public function show(Category $category) {}
 
+    /** A pinned employee may only touch attachments they uploaded. */
+    protected function guardOwnership(Attachment $attachment)
+    {
+        if (! Attachment::accessibleBy(Auth::user())->where('id', $attachment->id)->exists()) {
+            abort(403);
+        }
+    }
+
     public function destroy(Attachment $attachment) {
+        if (! Auth::user()->can('attachment:delete')) {
+            abort(403);
+        }
+
+        $this->guardOwnership($attachment);
+
         $attachment->delete();
         $notification = [
           'alert-type' => 'success',
-          'message' => 'Attachment   Deleted',
+          'message' => __('Attachment Deleted'),
       ];
 
       return redirect()->back()->with($notification);

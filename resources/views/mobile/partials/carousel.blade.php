@@ -1,4 +1,4 @@
-{{-- CustomSlider — 16:9, square corners, dots below. Always auto-plays. --}}
+{{-- CustomSlider — 1080x400 slides, rounded corners, dots below. Always auto-plays. --}}
 @php
     $slides = collect($banners ?? [])->pluck('thumbnail')->filter()->values();
 @endphp
@@ -11,7 +11,7 @@
                     <img src="{{ asset('storage/' . $thumbnail) }}"
                          alt=""
                          loading="{{ $loop->first ? 'eager' : 'lazy' }}"
-                         data-fallback="{{ asset('mobile/img/placeholder.jpeg') }}">
+                         data-fallback-hide>
                 </div>
             @endforeach
         </div>

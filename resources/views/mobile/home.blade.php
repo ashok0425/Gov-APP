@@ -44,22 +44,23 @@
 
     {{-- सूचना runs as one scrolling line here rather than as a second picture
          slider, and stays stuck under the banner while you scroll. --}}
-    @include('mobile.partials.news-ticker', ['posts' => $breaking])
+    @include('mobile.partials.news-ticker', ['items' => $ticker])
 
-    {{-- A taste of the menu: the first five entries in the admin's order,
-         and a sixth tile that opens the full menu — a tidy 3x2 grid. --}}
-    @if ($categories->isNotEmpty())
+    {{-- Organizations come first: the first eight in the admin's order, and
+         a ninth tile that opens the full list — a tidy 3x3 grid. Each one
+         holds its own branch of the menu. --}}
+    @if ($organizations->isNotEmpty())
         <div class="grid grid-categories">
-            @foreach ($categories->take(5) as $category)
+            @foreach ($organizations->take(8) as $organization)
                 @include('mobile.partials.category-tile', [
-                    'category' => $category,
-                    'href' => route('m.category', $category->id),
+                    'category' => $organization,
+                    'href' => route('m.organization', $organization->id),
                 ])
             @endforeach
 
             <a href="{{ route('m.categories') }}" class="cat-tile">
                 <span class="cat-icon">
-                    <span class="material-symbols-rounded">apps</span>
+                    <img src="{{ asset('mobile/img/see-all.png') }}" alt="" width="60" height="60">
                 </span>
 
                 <span class="cat-name">सबै हेर्नुहोस्</span>
@@ -67,12 +68,16 @@
         </div>
     @endif
 
-    <h2 class="section-title">सूचना तथा जनकारी</h2>
+    <h2 class="section-title section-title-lead">
+        <img src="{{ asset('mobile/img/suchana.png') }}" alt="" width="37" height="37">
+        भर्खरका मुख्य सूचनाहरू
+    </h2>
 
     @if ($blogs->isNotEmpty())
-        {{-- Just a taste — the four newest. The rest is a category tap away. --}}
-        <div class="blog-list">
-            @include('mobile.partials.blog-rows', ['blogs' => $blogs])
+        {{-- Just a taste — the four newest, title and thumbnail only. The
+             rest is a category tap away. --}}
+        <div class="blog-list blog-list-card">
+            @include('mobile.partials.blog-rows', ['blogs' => $blogs, 'compact' => true])
         </div>
     @else
         <div class="blog-list">

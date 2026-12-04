@@ -4,13 +4,15 @@
         <div class="card">
             <div class="card-header d-flex justify-content-between bg-dark">
                 <div>
-                    <h5 class="card-title text-white">Pages List</h5>
+                    <h5 class="card-title text-white">{{ __('Pages List') }}</h5>
                 </div>
                 <div>
-                    <a href="{{ route('pages.create') }}" class="btn btn-info btn-sm">
-                        <o class="fas fa-plus"></o>
-                        Add Page
-                    </a>
+                    @can('page:create')
+                        <a href="{{ route('pages.create') }}" class="btn btn-info btn-sm">
+                            <o class="fas fa-plus"></o>
+                            {{ __('Add Page') }}
+                        </a>
+                    @endcan
                 </div>
             </div>
             <div class="card-body">
@@ -18,9 +20,9 @@
                     <thead>
                         <tr>
                             <th>#</th>
-                            <th>Page</th>
-                            <th>Path</th>
-                            <th>Action</th>
+                            <th>{{ __('Page') }}</th>
+                            <th>{{ __('Path') }}</th>
+                            <th>{{ __('Action') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -31,20 +33,33 @@
                                 <td>{{ $page->slug }}</td>
 
                                 <td>
-                                    <a
-                                        href="{{ route('pages.edit', $page) }}"
-                                        class="btn btn-primary"
-                                    >
-                                        <i class="far fa-edit"></i>
-                                    </a>
-                                    {{--
+                                    <div class="btn-group" role="group">
                                         <a
-                                        id="delete"
-                                        href="{{ route('pages.delete', $page) }}"
-                                        class="btn btn-danger">
-                                        <i class="fas fa-times"></i>
+                                            href="{{ route('m.page', $page->slug) }}"
+                                            class="btn btn-success"
+                                            target="_blank"
+                                            rel="noopener"
+                                            title="{{ __('View public page') }}"
+                                        >
+                                            <i class="far fa-eye"></i>
                                         </a>
-                                    --}}
+                                        @can('page:edit')
+                                            <a
+                                                href="{{ route('pages.edit', $page) }}"
+                                                class="btn btn-primary"
+                                            >
+                                                <i class="far fa-edit"></i>
+                                            </a>
+                                        @endcan
+                                        @can('page:delete')
+                                            <a
+                                                href="{{ route('pages.destroy', $page) }}"
+                                                class="btn btn-danger delete_btn"
+                                            >
+                                                <i class="fas fa-trash"></i>
+                                            </a>
+                                        @endcan
+                                    </div>
                                 </td>
                             </tr>
                         @endforeach

@@ -27,6 +27,7 @@
             href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css"
         />
         @stack('style')
+        @include('partials.clarity')
     </head>
 
     <body>
@@ -39,5 +40,6 @@
     <!-- Jquery -->
     <script src="{{ asset('customer/vender/jquery/jquery.min.js') }}"></script>
         @stack('script')
+        <script src="{{ asset('admin/js/no-autofill.js') }}?v=1"></script>
     </body>
 </html>

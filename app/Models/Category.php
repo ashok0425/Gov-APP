@@ -4,18 +4,20 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * The menu tree, four levels deep: category → subcategory → child category
  * → grandchild category. Every level is a row here; parent_id is what
  * separates them.
  *
- * Every level below the top can carry its own contact details, which the
- * app shows behind a floating button when "show_contact" is on. Main
- * categories don't — they are menu headings, not offices.
+ * Every level, main categories included, can carry its own contact details,
+ * which the app shows behind a floating button when "show_contact" is on.
  */
 class Category extends Model
 {
+    use SoftDeletes;
+
     use HasFactory;
 
     /** How deep the tree is allowed to get. */
@@ -29,10 +31,23 @@ class Category extends Model
         4 => 'Grandchild Category',
     ];
 
+    /**
+     * What the post form and post filter call the same levels. The category
+     * pages keep the descriptive names above; on a post the levels are just
+     * NC-A through NC-D.
+     */
+    public const POST_LEVEL_NAMES = [
+        1 => 'NC-A',
+        2 => 'NC-B',
+        3 => 'NC-C',
+        4 => 'NC-D',
+    ];
+
     protected $fillable = [
         'parent_id',
         'name',
         'thumbnail',
+        'top_image',
         'status',
         'show_cover',
         'show_contact',
@@ -54,12 +69,53 @@ class Category extends Model
     ];
 
     /**
-     * Categories are no longer partitioned per palika, so everyone who may see
-     * the list sees the published ones.
+     * The published categories this user may work in. An employee pinned to
+     * some nodes gets exactly those — a ticked category without its
+     * subcategories ticked offers no subcategories; everyone else sees the
+     * whole menu.
      */
     public function scopeAccessibleBy($query, $user)
     {
-        return $query->where('status', 1);
+        $query->where('status', 1);
+
+        $scopes = $user->scopedCategories();
+
+        if ($scopes->isNotEmpty()) {
+            $query->whereIn('id', $scopes->pluck('id'));
+        }
+
+        return $query;
+    }
+
+    /**
+     * The menu as nested arrays, which is what the cascade selects run on:
+     * one payload, every level, no round trip when a level changes.
+     *
+     * A pinned user's tree holds only their nodes. Since the employee form
+     * only lets a node be ticked once its parent is, they always form whole
+     * paths down from the top; anything orphaned by a later unpublish is
+     * simply unreachable.
+     */
+    public static function treeFor($user)
+    {
+        $columns = ['id', 'name', 'parent_id', 'organization_id', 'position'];
+        $grouped = static::accessibleBy($user)->ordered()->get($columns)->groupBy('parent_id');
+
+        $build = function ($parentId) use (&$build, $grouped) {
+            // groupBy turns a null parent into an empty-string key.
+            return $grouped->get($parentId ?? '', collect())
+                ->map(fn ($category) => [
+                    'id' => $category->id,
+                    'name' => $category->name,
+                    // Only roots carry one; the list filter's organization
+                    // select narrows the top level by it.
+                    'organization_id' => $category->organization_id,
+                    'children' => $build($category->id),
+                ])
+                ->values();
+        };
+
+        return $build(null);
     }
 
     /** Top-level categories — the ones the app's home grid shows. */
@@ -105,6 +161,12 @@ class Category extends Model
     public function scopeOrdered($query)
     {
         return $query->orderBy('position')->orderBy('name');
+    }
+
+    /** Only main categories carry one; the levels below inherit through their root. */
+    public function organization()
+    {
+        return $this->belongsTo(Organization::class);
     }
 
     public function parent()

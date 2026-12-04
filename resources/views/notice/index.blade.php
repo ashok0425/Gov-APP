@@ -4,13 +4,15 @@
         <div class="card">
             <div class="card-header d-flex justify-content-between bg-dark">
                 <div>
-                    <h5 class="card-title text-white">Notifications</h5>
+                    <h5 class="card-title text-white">{{ __('Notifications') }}</h5>
                 </div>
                 <div>
-                    <a href="{{ route('notices.create') }}" class="btn btn-info btn-sm">
-                        <i class="fas fa-plus"></i>
-                        Add Notification
-                    </a>
+                    @can('notice:create')
+                        <a href="{{ route('notices.create') }}" class="btn btn-info btn-sm">
+                            <i class="fas fa-plus"></i>
+                            {{ __('Add Notification') }}
+                        </a>
+                    @endcan
                 </div>
             </div>
             <div class="card-body">
@@ -18,11 +20,11 @@
                     <thead>
                         <tr>
                             <th>#</th>
-                            <th>Image</th>
-                            <th>Title</th>
-                            <th>Sent</th>
-                            <th>Status</th>
-                            <th>Action</th>
+                            <th>{{ __('Image') }}</th>
+                            <th>{{ __('Title') }}</th>
+                            <th>{{ __('Sent') }}</th>
+                            <th>{{ __('Status') }}</th>
+                            <th>{{ __('Action') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -40,31 +42,37 @@
                                     <small class="text-muted">{{ $notice->short_description }}</small>
                                 </td>
                                 <td>
-                                    {{ $notice->sent_at?->format('Y-m-d H:i') }}
+                                    {{ bs_datetime($notice->sent_at) }}
                                     {{-- The app's badge only counts the last day. --}}
                                     @if ($notice->sent_at && $notice->sent_at->gt(now()->subDay()))
-                                        <span class="badge bg-info">new</span>
+                                        <span class="badge bg-info">{{ __('new') }}</span>
                                     @endif
                                 </td>
                                 <td>
                                     @if ($notice->status)
-                                        <span class="badge bg-success">Published</span>
+                                        <span class="badge bg-success">{{ __('Published') }}</span>
                                     @else
-                                        <span class="badge bg-secondary">Draft</span>
+                                        <span class="badge bg-secondary">{{ __('Draft') }}</span>
                                     @endif
                                 </td>
                                 <td>
-                                    <a href="{{ route('notices.edit', ['notice' => $notice, 'back' => request()->fullUrl()]) }}" class="btn btn-primary">
-                                        <i class="far fa-edit"></i>
-                                    </a>
-                                    <a href="{{ route('notices.destroy', $notice) }}" class="btn btn-danger delete_btn">
-                                        <i class="fas fa-trash"></i>
-                                    </a>
+                                    <div class="btn-group" role="group">
+                                        @can('notice:edit')
+                                            <a href="{{ route('notices.edit', ['notice' => $notice, 'back' => request()->fullUrl()]) }}" class="btn btn-primary">
+                                                <i class="far fa-edit"></i>
+                                            </a>
+                                        @endcan
+                                        @can('notice:delete')
+                                            <a href="{{ route('notices.destroy', $notice) }}" class="btn btn-danger delete_btn">
+                                                <i class="fas fa-trash"></i>
+                                            </a>
+                                        @endcan
+                                    </div>
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="text-center text-muted">No notification yet</td>
+                                <td colspan="6" class="text-center text-muted">{{ __('No notification yet') }}</td>
                             </tr>
                         @endforelse
                     </tbody>

@@ -7,7 +7,7 @@
     <div class="card">
         <div class="card-header d-flex justify-content-between bg-dark">
             <div>
-                <h5 class="card-title text-white">Add Banner</h5>
+                <h5 class="card-title text-white">{{ __('Add Banner') }}</h5>
             </div>
         </div>
 
@@ -17,33 +17,33 @@
                 <input type="hidden" name="type" value="{{ request()->query('type') }}">
                 <div class="row">
                     <div class="mb-3 col-md-6">
-                        <label class="form-label">Banner Title</label>
+                        <label class="form-label">{{ __('Banner Title') }}</label>
                         <input name="title" class="form-control" value="{{ old('title') }}">
                     </div>
 
                     @can('do:anything')
                         <div class="mb-3 col-md-6">
-                            <label class="form-label">Is Homepage Banner</label>
+                            <label class="form-label">{{ __('Is Homepage Banner') }}</label>
                             <select name="is_homepage_banner" id="is_homepage_banner" class="form-control form-select">
-                                <option value="1">Yes</option>
-                                <option value="0">No</option>
+                                <option value="1">{{ __('Yes') }}</option>
+                                <option value="0">{{ __('No') }}</option>
                             </select>
                         </div>
                     @endcan
 
                     <div class="mb-3 col-md-6">
-                        <label class="form-label">Status</label>
+                        <label class="form-label">{{ __('Status') }}</label>
                         <select name="status" class="form-control form-select">
-                            <option value="1" {{ old('status') == 1 ? 'selected' : '' }}>Publish</option>
-                            <option value="0" {{ old('status') == 0 ? 'selected' : '' }}>Draft</option>
+                            <option value="1" {{ old('status') == 1 ? 'selected' : '' }}>{{ __('Publish') }}</option>
+                            <option value="0" {{ old('status') == 0 ? 'selected' : '' }}>{{ __('Draft') }}</option>
                         </select>
                     </div>
 
                     @can('do:anything')
                         <div class="mb-3 col-md-6" id="palika-dropdown">
-                            <label class="form-label">Select Palika</label>
+                            <label class="form-label">{{ __('Select Palika') }}</label>
                             <select name="business_id" class="form-control form-select" >
-                                <option value="">Select Palika</option>
+                                <option value="">{{ __('Select Palika') }}</option>
                                 @foreach ($businesses as $business)
                                     <option value="{{ $business->id }}">{{ $business->name }}</option>
                                 @endforeach
@@ -52,13 +52,13 @@
                     @endcan
 
                     <div class="mb-3 col-md-6">
-                        <label class="form-label">Banner image</label>
-                        <div class="file-upload-wrapper" data-text="Select your file!">
+                        <label class="form-label">{{ __('Banner image') }} <small class="text-info">({{ __('1080×400 works best — keep every banner the same size') }})</small></label>
+                        <div class="file-upload-wrapper" data-text="{{ __('Select your file!') }}">
                             <input name="thumbnail" type="file" class="file-upload-field" required />
                         </div>
                     </div>
                 </div>
-                <button type="submit" class="btn btn-primary">Add</button>
+                <button type="submit" class="btn btn-primary">{{ __('Add') }}</button>
             </form>
         </div>
     </div>

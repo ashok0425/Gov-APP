@@ -4,7 +4,7 @@
 
 @section('appbar')
     <header class="appbar">
-        @include('mobile.partials.back-button', ['fallback' => route('m.notifications')])
+        <span class="icon-btn"></span>
         <span class="appbar-title">सूचना</span>
         <span class="icon-btn"></span>
     </header>
@@ -14,10 +14,10 @@
     <div class="rich">
         <h2>{{ $notice->title }}</h2>
 
-        <p class="notice-date">{{ $notice->sent_at?->format('Y-m-d H:i') }}</p>
+        <p class="notice-date">{{ bs_datetime($notice->sent_at) }}</p>
 
         @if (filled($notice->thumbnail))
-            <img src="{{ asset('storage/' . $notice->thumbnail) }}" alt="">
+            <img src="{{ asset('storage/' . $notice->thumbnail) }}" alt="" data-fallback-hide>
         @endif
 
         @if (filled($notice->description))

@@ -1,0 +1,283 @@
+/* ------------------------------------------------------------- mobile
+   Phones and tablets. Loaded last so it wins over app.css, brand.css,
+   accounts.css and shell.css. Desktop is untouched: every rule sits in a
+   max-width query. */
+
+/* ---------------------------------------------- sidebar as a drawer
+   Below 992px AdminKit pushes the page aside to show the menu, which
+   squeezes it off-screen on a phone. Here the menu slides over the page
+   instead, with a backdrop that closes it (master.blade.php). */
+@media (max-width: 991.98px) {
+    .sidebar {
+        position: fixed !important;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 1045;
+        height: 100vh;
+        height: 100dvh;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        transition: margin-left .3s ease-in-out;
+    }
+
+    .sidebar.collapsed {
+        box-shadow: 0 0 30px rgba(0, 0, 0, .35);
+    }
+
+    .sidebar-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 1040;
+        background: rgba(0, 0, 0, .45);
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity .3s ease-in-out, visibility .3s;
+    }
+
+    .sidebar.collapsed ~ .sidebar-backdrop {
+        opacity: 1;
+        visibility: visible;
+    }
+
+    .main {
+        width: 100%;
+        min-width: 0;
+    }
+
+    /* A bigger tap target on each menu entry. */
+    .ledger-sidebar .sidebar-link,
+    .ledger-sidebar a.sidebar-link {
+        padding-top: 11px !important;
+        padding-bottom: 11px !important;
+    }
+}
+
+/* ------------------------------------------------------------- phones */
+@media (max-width: 767.98px) {
+    html {
+        -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+        font-size: 14px;
+        overflow-x: hidden;
+    }
+
+    /* Page: less padding, never wider than the screen. */
+    main.content,
+    .content {
+        padding: 14px 12px 10px !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    .navbar {
+        width: 100% !important;
+        padding: 8px 12px !important;
+        flex-wrap: nowrap !important;
+    }
+
+    .navbar .sidebar-toggle {
+        margin-right: .5rem;
+        padding: 6px 4px;
+    }
+
+    .navbar-collapse {
+        flex: 1 1 auto !important;
+        justify-content: flex-end;
+        min-width: 0;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+    }
+
+    .navbar .badge {
+        font-size: 11px !important;
+        white-space: normal;
+        text-align: left;
+        line-height: 1.3;
+    }
+
+    .navbar-nav .nav-link {
+        padding: 6px 8px !important;
+        font-size: 14px;
+    }
+
+    /* master.blade.php pulls every menu 100px left; on a phone that runs it off the edge. */
+    .navbar .dropdown-menu {
+        left: auto !important;
+        right: 8px !important;
+        min-width: 180px;
+    }
+
+    .dropdown-menu .dropdown-item {
+        padding: 10px 16px;
+        font-size: 14px;
+    }
+
+    /* Headings scale down. */
+    h1, .h1 { font-size: 1.45rem; }
+    h2, .h2 { font-size: 1.3rem; }
+    h3, .h3 { font-size: 1.15rem; }
+    h4, .h4 { font-size: 1.05rem; }
+    h5, .h5 { font-size: 1rem; }
+    h6, .h6 { font-size: .9rem; }
+
+    .lg-head {
+        margin-bottom: 14px;
+        gap: 10px;
+    }
+
+    .lg-head h1 { font-size: 19px; }
+    .lg-sub { font-size: 12.5px; }
+    .lg-actions { width: 100%; }
+    .lg-actions .btn { flex: 1 1 auto; }
+
+    .lg-card { padding: 13px; border-radius: 10px; }
+    .lg-card > .lg-title { font-size: 15px; }
+    .lg-stats { gap: 10px; }
+    .lg-grid { gap: 10px; }
+    .lg-stat-label { font-size: 11.5px; }
+    .lg-stat-value { font-size: 18px !important; word-break: break-word; }
+    .lg-module { min-height: 0; padding: 12px; }
+    .lg-totalrow.big { font-size: 17px; }
+
+    .lg-toolbar .form-control,
+    .lg-toolbar .custom-select,
+    .lg-toolbar .select2-container {
+        flex: 1 1 140px;
+        min-width: 0 !important;
+        width: auto !important;
+    }
+
+    /* Cards. */
+    .card { margin-bottom: 14px; }
+    .card-body { padding: 14px 12px; }
+    .card-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 12px !important;
+    }
+    .card-title,
+    .card-header h5 { font-size: 15px; margin-bottom: 0; }
+
+    /* Breadcrumb. */
+    .breadcrumb {
+        font-size: 12.5px;
+        flex-wrap: wrap;
+        padding: 6px 0;
+        margin-bottom: 8px;
+    }
+
+    /* Fields: 16px stops iOS zooming in on focus. */
+    .form-control,
+    .custom-select,
+    .form-select,
+    select,
+    textarea,
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="number"],
+    input[type="tel"],
+    input[type="date"],
+    input[type="search"],
+    .select2-container .select2-selection--single .select2-selection__rendered {
+        font-size: 16px !important;
+    }
+
+    label,
+    .col-form-label { font-size: 13.5px; margin-bottom: 4px; }
+
+    /* Buttons: easier to tap, wrap rather than overflow. */
+    .btn {
+        font-size: 14px;
+        padding: 7px 12px;
+        white-space: normal;
+    }
+    .btn-sm,
+    .btn-group-sm > .btn {
+        font-size: 13px;
+        padding: 5px 9px;
+    }
+    .btn-lg { font-size: 16px; }
+
+    /* Tables scroll inside their box instead of stretching the page. */
+    .table-responsive,
+    .lg-wrap,
+    .dataTables_wrapper,
+    .m-table-scroll {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        max-width: 100%;
+    }
+
+    .table th,
+    .table td,
+    .lg-table th,
+    .lg-table td {
+        font-size: 13px;
+        padding: 8px !important;
+    }
+
+    .dataTables_wrapper .dataTables_length,
+    .dataTables_wrapper .dataTables_filter,
+    .dataTables_wrapper .dataTables_info,
+    .dataTables_wrapper .dataTables_paginate {
+        text-align: left !important;
+        float: none !important;
+        font-size: 13px;
+        margin-bottom: 8px;
+    }
+
+    .dataTables_wrapper select {
+        padding: .3rem 1.5rem .3rem .5rem !important;
+    }
+
+    .dataTables_wrapper .dataTables_filter input {
+        width: 100% !important;
+        margin-left: 0 !important;
+    }
+
+    .pagination { flex-wrap: wrap; }
+
+    /* File picker. */
+    .file-upload-wrapper:after { font-size: 14px; }
+    .file-upload-wrapper:before { font-size: 13px; padding: 0 10px; }
+
+    /* Modals: nearly the full width. */
+    .modal-dialog { margin: .5rem; max-width: none; }
+    .modal-title { font-size: 1rem; }
+
+    /* Toasts fit the screen. */
+    #toast-container > div { width: calc(100vw - 24px) !important; max-width: 360px; }
+    #toast-container.toast-top-right { right: 12px; top: 12px; }
+
+    /* Images and embeds stay inside their column. */
+    main.content img,
+    main.content iframe,
+    main.content video { max-width: 100%; height: auto; }
+
+    .ck.ck-editor { max-width: 100%; }
+}
+
+/* ----------------------------------------------------- small phones */
+@media (max-width: 479.98px) {
+    .lg-stats,
+    .lg-stats.three,
+    .lg-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    .lg-two,
+    .lg-three { grid-template-columns: 1fr; }
+
+    .pos-grid { grid-template-columns: repeat(2, 1fr); }
+
+    .pkg-dates { flex-direction: column; gap: 4px; }
+
+    h1, .h1 { font-size: 1.3rem; }
+    .lg-head h1 { font-size: 18px; }
+    .lg-stat-value { font-size: 16px !important; }
+}

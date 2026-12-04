@@ -198,14 +198,18 @@
                 })
                 .then(function (data) {
                     list.insertAdjacentHTML('beforeend', data.html);
+                    initImageFallbacks(); // the new rows carry pictures too
                     hasMore = data.hasMore;
                     loading = false;
                     if (!hasMore && sentinel) sentinel.remove();
                 })
                 .catch(function () {
-                    // Leave the spinner in place; the next scroll retries.
+                    // Say so when the network is gone; the next scroll retries.
                     page -= 1;
                     loading = false;
+                    if (sentinel && !navigator.onLine) {
+                        sentinel.innerHTML = '<p class="state-hint" style="padding:12px 0">इन्टरनेट जडान छैन — No internet connection</p>';
+                    }
                 });
         }
 
@@ -266,10 +270,43 @@
     /* ------------------------------------------------------- image fallback
        Stands in for CachedNetworkImage's errorWidget.                       */
     function initImageFallbacks() {
-        document.querySelectorAll('img[data-fallback]').forEach(function (img) {
+        var sel = 'img[data-fallback], img[data-fallback-icon], img[data-fallback-hide]';
+
+        document.querySelectorAll(sel).forEach(function (img) {
+            if (img.dataset.fallbackBound) return;
+            img.dataset.fallbackBound = '1';
+
             img.addEventListener('error', function handle() {
                 img.removeEventListener('error', handle);
-                img.src = img.dataset.fallback;
+
+                // A picture that will not load leaves the same mark the screen
+                // shows when none was uploaded — the glyph, or nothing at all.
+                if ('fallbackHide' in img.dataset) {
+                    img.remove();
+                    return;
+                }
+
+                var icon = img.dataset.fallbackIcon;
+                if (icon) {
+                    var glyph = document.createElement('span');
+                    glyph.className = 'material-symbols-rounded';
+                    glyph.textContent = icon;
+
+                    var wrapClass = img.dataset.fallbackWrap;
+                    if (wrapClass) {
+                        var wrap = document.createElement('span');
+                        wrap.className = wrapClass;
+                        wrap.appendChild(glyph);
+                        img.replaceWith(wrap);
+                    } else {
+                        img.replaceWith(glyph);
+                    }
+                    return;
+                }
+
+                if (img.dataset.fallback) {
+                    img.src = img.dataset.fallback;
+                }
             });
         });
     }
@@ -285,13 +322,309 @@
         });
 
         // Wide tables scroll on their own rather than stretching the page.
+        // One with four columns or more is marked so its cells keep a
+        // readable width and the scroller, not the wrapping, absorbs it.
         document.querySelectorAll('.rich table').forEach(function (table) {
             if (table.parentElement.classList.contains('table-scroll')) return;
             var wrap = document.createElement('div');
             wrap.className = 'table-scroll';
+
+            var cols = table.querySelectorAll('colgroup col').length;
+            if (!cols) {
+                table.querySelectorAll('tr').forEach(function (row) {
+                    cols = Math.max(cols, row.children.length);
+                });
+            }
+            if (cols >= 4) wrap.classList.add('is-wide');
+
             table.parentNode.insertBefore(wrap, table);
             wrap.appendChild(table);
         });
+    }
+
+
+    /* ------------------------------------------------------- image viewer
+       The page is locked at 1x (user-scalable=no), so pictures could never
+       be zoomed. Tapping one opens it full screen with pinch-to-zoom, drag
+       to pan and double-tap to toggle — like a native photo viewer. */
+    function initImageViewer() {
+        var sel = '.rich img, .appbar-cover img';
+        var box = null;
+        var pic = null;
+
+        var scale = 1;
+        var tx = 0;
+        var ty = 0;
+        var MIN = 1;
+        var MAX = 5;
+
+        // Active pointers, for one-finger pan and two-finger pinch.
+        var pointers = {};
+        var pinchStart = null; // { dist, scale, cx, cy }
+        var dragStart = null; // { x, y, tx, ty }
+        var moved = false;
+        var lastTap = 0;
+
+        function build() {
+            box = document.createElement('div');
+            box.className = 'lightbox';
+            box.setAttribute('role', 'dialog');
+            box.setAttribute('aria-modal', 'true');
+            box.innerHTML =
+                '<button type="button" class="lightbox-close" aria-label="Close">' +
+                '<span class="material-symbols-rounded">close</span></button>' +
+                '<img alt="">';
+            document.body.appendChild(box);
+            pic = box.querySelector('img');
+
+            box.querySelector('.lightbox-close').addEventListener('click', close);
+            box.addEventListener('pointerdown', onDown);
+            box.addEventListener('pointermove', onMove);
+            box.addEventListener('pointerup', onUp);
+            box.addEventListener('pointercancel', onUp);
+            box.addEventListener('wheel', onWheel, { passive: false });
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && box.classList.contains('is-open')) close();
+            });
+        }
+
+        function open(src) {
+            if (!box) build();
+            scale = 1;
+            tx = 0;
+            ty = 0;
+            pic.style.transform = '';
+            pic.src = src;
+            box.classList.add('is-open');
+            document.body.classList.add('lightbox-open');
+        }
+
+        function close() {
+            box.classList.remove('is-open');
+            document.body.classList.remove('lightbox-open');
+            pic.src = '';
+            pointers = {};
+            pinchStart = null;
+            dragStart = null;
+        }
+
+        // Where the picture sits at 1x with no shift: flex-centred in the box.
+        function origin() {
+            // Layout size, untouched by the transform.
+            var w = pic.offsetWidth;
+            var h = pic.offsetHeight;
+            return {
+                w: w,
+                h: h,
+                x: (box.clientWidth - w) / 2,
+                y: (box.clientHeight - h) / 2,
+            };
+        }
+
+        // The transform scales about the picture's top-left corner and then
+        // shifts it. Keep the picture over the screen: a zoomed picture may
+        // not be dragged out of view, a small one stays centred.
+        function render() {
+            var o = origin();
+            var bw = box.clientWidth;
+            var bh = box.clientHeight;
+            var sw = o.w * scale;
+            var sh = o.h * scale;
+
+            tx = sw <= bw ? (bw - sw) / 2 - o.x : Math.min(-o.x, Math.max(bw - o.x - sw, tx));
+            ty = sh <= bh ? (bh - sh) / 2 - o.y : Math.min(-o.y, Math.max(bh - o.y - sh, ty));
+
+            pic.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')';
+        }
+
+        // Zoom so the point (cx, cy) on screen stays under the finger.
+        function zoomAt(next, cx, cy) {
+            next = Math.min(MAX, Math.max(MIN, next));
+            var o = origin();
+            var k = next / scale;
+            // Picture-space point under the finger, before and after.
+            tx = cx - o.x - (cx - o.x - tx) * k;
+            ty = cy - o.y - (cy - o.y - ty) * k;
+            scale = next;
+            render();
+        }
+
+        function count() {
+            return Object.keys(pointers).length;
+        }
+
+        function pair() {
+            return Object.keys(pointers).map(function (k) {
+                return pointers[k];
+            });
+        }
+
+        function dist(p) {
+            return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1;
+        }
+
+        function onDown(e) {
+            if (e.target.closest('.lightbox-close')) return;
+            pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+            moved = false;
+            // Keep the moves coming even when a finger slides off the box.
+            try {
+                box.setPointerCapture(e.pointerId);
+            } catch (err) {
+                /* not a live pointer; nothing to capture */
+            }
+
+            if (count() === 2) {
+                var p = pair();
+                pinchStart = {
+                    dist: dist(p),
+                    scale: scale,
+                    cx: (p[0].x + p[1].x) / 2,
+                    cy: (p[0].y + p[1].y) / 2,
+                };
+                dragStart = null;
+            } else if (count() === 1) {
+                dragStart = { x: e.clientX, y: e.clientY, tx: tx, ty: ty };
+            }
+        }
+
+        function onMove(e) {
+            if (!pointers[e.pointerId]) return;
+            pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+
+            if (count() === 2 && pinchStart) {
+                var p = pair();
+                var cx = (p[0].x + p[1].x) / 2;
+                var cy = (p[0].y + p[1].y) / 2;
+                // The midpoint moving pans the picture as well.
+                tx += cx - pinchStart.cx;
+                ty += cy - pinchStart.cy;
+                pinchStart.cx = cx;
+                pinchStart.cy = cy;
+                zoomAt((pinchStart.scale * dist(p)) / pinchStart.dist, cx, cy);
+                moved = true;
+            } else if (count() === 1 && dragStart) {
+                var dx = e.clientX - dragStart.x;
+                var dy = e.clientY - dragStart.y;
+                if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+                if (scale > 1) {
+                    tx = dragStart.tx + dx;
+                    ty = dragStart.ty + dy;
+                    render();
+                }
+            }
+        }
+
+        function onUp(e) {
+            delete pointers[e.pointerId];
+
+            if (count() === 1) {
+                // One finger lifted from a pinch: carry on as a pan.
+                var left = pair()[0];
+                dragStart = { x: left.x, y: left.y, tx: tx, ty: ty };
+                pinchStart = null;
+                return;
+            }
+            if (count() > 0) return;
+
+            pinchStart = null;
+            dragStart = null;
+            if (moved) return;
+            if (e.target.closest('.lightbox-close')) return;
+
+            var now = Date.now();
+            if (now - lastTap < 300) {
+                // Double tap: 2.5x about the finger, or back to fit.
+                lastTap = 0;
+                zoomAt(scale > 1 ? 1 : 2.5, e.clientX, e.clientY);
+                return;
+            }
+            lastTap = now;
+
+            // A single tap at 1x closes, once we know no second tap follows.
+            if (scale === 1) {
+                setTimeout(function () {
+                    if (lastTap === now && box.classList.contains('is-open')) close();
+                }, 300);
+            }
+        }
+
+        function onWheel(e) {
+            e.preventDefault();
+            zoomAt(scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY);
+        }
+
+        document.addEventListener('click', function (e) {
+            var img = e.target.closest(sel);
+            if (!img) return;
+            // A picture that is itself a link keeps its link.
+            if (img.closest('a')) return;
+            var src = img.currentSrc || img.src;
+            if (!src) return;
+            e.preventDefault();
+            open(src);
+        });
+    }
+
+    /* ------------------------------------------------- system bar fallback
+       Some app WebViews draw the page under the phone's status bar and
+       navigation buttons but report both safe-area insets as 0, so the CSS
+       has nothing to pad for and the tabs end up under back/home/recents.
+       Chrome on the same phone keeps the page clear of the bars itself.
+       Spot the case — insets 0 yet the page as tall as the whole screen —
+       and pad for Android's usual button bar instead. */
+    function initSystemBarFallback() {
+        if (!window.matchMedia('(pointer: coarse)').matches) return;
+
+        var probe = document.createElement('div');
+        probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom, 0px)';
+        document.body.appendChild(probe);
+
+        function apply() {
+            var reported = parseFloat(getComputedStyle(probe).height) > 0;
+            var fullScreen = screen.height - window.innerHeight < 20
+                && window.innerHeight > window.innerWidth;
+            var root = document.documentElement.style;
+            if (!reported && fullScreen) {
+                root.setProperty('--inset-b', '48px');
+            } else {
+                root.removeProperty('--inset-b');
+            }
+        }
+
+        apply();
+        window.addEventListener('resize', apply);
+    }
+
+    /* ------------------------------------------------------ viewport probe
+       Open any page with ?debug=viewport to read, on the phone itself, the
+       numbers that size the bottom bar: the viewport, the safe-area inset
+       the phone reports, and whether the page runs in a browser, a home
+       screen shortcut or an app's WebView. For chasing layout gaps that only
+       show on one device. */
+    function initViewportProbe() {
+        if (!/[?&]debug=viewport(&|$)/.test(location.search)) return;
+
+        var probe = document.createElement('div');
+        probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom, 0px)';
+        document.body.appendChild(probe);
+
+        var nav = document.querySelector('.bottom-nav');
+        var box = document.createElement('pre');
+        box.style.cssText = 'position:fixed;left:8px;top:8px;z-index:9999;margin:0;padding:8px 10px;' +
+            'background:rgba(0,0,0,.85);color:#fff;font:12px/1.5 monospace;border-radius:6px;white-space:pre-wrap';
+        box.textContent = [
+            'inner      ' + window.innerWidth + ' x ' + window.innerHeight,
+            'screen     ' + screen.width + ' x ' + screen.height,
+            'dpr        ' + window.devicePixelRatio,
+            'inset-b    ' + getComputedStyle(probe).height,
+            'fallback   ' + (document.documentElement.style.getPropertyValue('--inset-b') ? 'on' : 'off'),
+            'nav height ' + (nav ? nav.getBoundingClientRect().height + 'px' : 'n/a'),
+            'standalone ' + window.matchMedia('(display-mode: standalone)').matches,
+            'webview    ' + /; wv\)/.test(navigator.userAgent),
+            'ua         ' + navigator.userAgent,
+        ].join('\n');
+        document.body.appendChild(box);
     }
 
     document.addEventListener('DOMContentLoaded', function () {
@@ -301,5 +634,8 @@
         initShare();
         initImageFallbacks();
         initEmbeds();
+        initImageViewer();
+        initSystemBarFallback();
+        initViewportProbe();
     });
 })();

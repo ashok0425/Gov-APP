@@ -9,14 +9,20 @@ use App\Models\Category;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 class BlogController extends Controller
 {
     use ReturnsToList;
 
     public function index(Request $request)
     {
+        if (! Auth::user()->can('post:view')) {
+            abort(403);
+        }
+
         $posts = Blog::query()
-              ->accessibleBy(Auth::user())
+            ->with('author')
+            ->accessibleBy(Auth::user())
             ->when($request->status!=''||$request->status,function($query) use ($request){
            $query->where('status',$request->status);
             })
@@ -49,18 +55,28 @@ class BlogController extends Controller
 
         return view('blog.index', [
             'posts' => $posts,
-            'categoryTree' => $this->categoryTree(),
+            'categoryTree' => Category::treeFor(Auth::user()),
             'selectedTrail' => $this->selectedTrail($request),
         ]);
     }
 
     public function create()
     {
-        return view('blog.create', ['categoryTree' => $this->categoryTree()]);
+        if (! Auth::user()->can('post:create')) {
+            abort(403);
+        }
+
+        return view('blog.create', [
+            'categoryTree' => Category::treeFor(Auth::user()),
+        ]);
     }
 
     public function store(Request $request)
     {
+        if (! Auth::user()->can('post:create')) {
+            abort(403);
+        }
+
         $request->validate([
             'title' => 'required',
             'long_description' => 'required',
@@ -69,6 +85,7 @@ class BlogController extends Controller
             'child' => 'nullable|exists:categories,id',
             'grandchild' => 'nullable|exists:categories,id',
         ]);
+        $this->guardTrail($request);
 
         $post = new Blog;
         $category=Category::find($request->category);
@@ -90,7 +107,7 @@ class BlogController extends Controller
 
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Post  Added',
+            'message' => __('Post Added'),
 
         ];
 
@@ -99,23 +116,37 @@ class BlogController extends Controller
 
     public function edit(Blog $post)
     {
-        if(!Blog::accessibleby(Auth::user())->where('id',$post->id)->first()){
-            $notification = [
-                'alert-type' => 'error',
-                'message' => 'unauthorized Request',
-
-            ];
-            return redirect()->route('blogs.index')->with($notification);
+        if (! Auth::user()->can('post:edit')) {
+            abort(403);
         }
+
+        if (! $this->canManage($post)) {
+            return redirect()->route('blogs.index')->with([
+                'alert-type' => 'error',
+                'message' => __('You can only edit posts you created.'),
+            ]);
+        }
+
         return view('blog.edit', [
             'post' => $post,
-            'categoryTree' => $this->categoryTree(),
+            'categoryTree' => Category::treeFor(Auth::user()),
             'selectedTrail' => $post->only(\App\Models\Blog::TRAIL_COLUMNS),
         ]);
     }
 
     public function update(Request $request, Blog $post)
     {
+        if (! Auth::user()->can('post:edit')) {
+            abort(403);
+        }
+
+        if (! $this->canManage($post)) {
+            return redirect()->route('blogs.index')->with([
+                'alert-type' => 'error',
+                'message' => __('You can only edit posts you created.'),
+            ]);
+        }
+
         $request->validate([
             'title' => 'required',
             'long_description' => 'required',
@@ -124,6 +155,7 @@ class BlogController extends Controller
             'child' => 'nullable|exists:categories,id',
             'grandchild' => 'nullable|exists:categories,id',
         ]);
+        $this->guardTrail($request);
         // if(!Auth::user()->can('can:do-anything') && $post->business_id!=Auth::user()->business_id){
         //     $notification = [
         //         'alert-type' => 'error',
@@ -133,6 +165,12 @@ class BlogController extends Controller
 
         //     return redirect()->route('blogs.index')->with($notification);
         // }
+        // "Remove current image" clears it; a fresh upload still wins.
+        if ($request->boolean('remove_thumbnail')) {
+            \Storage::disk('public')->delete((string) $post->thumbnail);
+            $post->thumbnail = null;
+        }
+
         $thumbnail = $request->file('thumbnail')?->store('uploads', 'public') ?? $post->thumbnail;
         $cover = $request->file('cover')?->store('uploads', 'public') ?? $post->thumbnail;
 
@@ -150,7 +188,7 @@ class BlogController extends Controller
         $post->save();
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Post  updated',
+            'message' => __('Post updated'),
 
         ];
 
@@ -158,9 +196,13 @@ class BlogController extends Controller
     }
 
     public function show(Blog $post) {
+        if (! Auth::user()->can('post:view')) {
+            abort(403);
+        }
+
         if(!Auth::user()->can('do:anything')){
             if($post->business_id!=Auth::user()->business_id){
-                return redirect()->back()->with('error','You are not allowed to delete this blog');
+                return redirect()->back()->with('error',__('You are not allowed to delete this blog'));
                 }
 
         }
@@ -170,47 +212,50 @@ class BlogController extends Controller
 
     public function destroy(Blog $post)
     {
-          if(!Blog::accessibleby(Auth::user())->where('id',$post->id)->first()){
-            $notification = [
-                'alert-type' => 'error',
-                'message' => 'unauthorized Request',
+        if (! Auth::user()->can('post:delete')) {
+            abort(403);
+        }
 
-            ];
-            return redirect()->route('blogs.index')->with($notification);
+        if (! $this->canManage($post)) {
+            return redirect()->route('blogs.index')->with([
+                'alert-type' => 'error',
+                'message' => __('You can only delete posts you created.'),
+            ]);
         }
 
         $post->delete();
         $notification = [
             'alert-type' => 'success',
-            'message' => 'Post  Deleted',
+            'message' => __('Post Deleted'),
         ];
 
         return redirect()->route('blogs.index')->with($notification);
     }
 
     /**
-     * The whole menu as nested arrays, which is what the cascade selects run
-     * on: one payload, every level, no round trip when a level changes.
+     * Whether the current user may edit or delete this post: it has to be
+     * within their reach, and — unless they are a super admin — their own.
      */
-    protected function categoryTree()
+    protected function canManage(Blog $post)
     {
-        $categories = Category::accessibleBy(Auth::user())
-            ->ordered()
-            ->get(['id', 'name', 'parent_id'])
-            ->groupBy('parent_id');
+        return Blog::manageableBy(Auth::user())->where('id', $post->id)->exists();
+    }
 
-        $build = function ($parentId) use (&$build, $categories) {
-            // groupBy turns a null parent into an empty-string key.
-            return $categories->get($parentId ?? '', collect())
-                ->map(fn ($category) => [
-                    'id' => $category->id,
-                    'name' => $category->name,
-                    'children' => $build($category->id),
-                ])
-                ->values();
-        };
+    /**
+     * The deepest node the form picked has to be one this user may file
+     * under — a pinned employee's own nodes, or anything published for
+     * everyone else. The check runs server-side too, whatever the browser
+     * offered.
+     */
+    protected function guardTrail(Request $request)
+    {
+        $deepest = $this->deepestOf($request);
 
-        return $build(null);
+        if ($deepest && ! Category::accessibleBy(Auth::user())->where('id', $deepest)->exists()) {
+            throw ValidationException::withMessages([
+                'category' => 'You can only file posts under your own category.',
+            ]);
+        }
     }
 
     /** The four ids the cascade holds, deepest last. */

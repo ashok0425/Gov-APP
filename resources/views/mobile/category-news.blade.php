@@ -3,11 +3,22 @@
 @section('title', $title)
 
 @section('appbar')
-    <header class="appbar appbar-white">
-        @include('mobile.partials.back-button', ['fallback' => $backRoute])
-        <span class="appbar-title">{{ $title }}</span>
-        <span class="icon-btn"></span>
-    </header>
+    {{-- With a top image the bar becomes the picture, the back arrow
+         floating over it — the same treatment a palika's cover gets.
+         Without one the plain white title bar stays. --}}
+    @if (filled($category->top_image))
+        <header class="appbar-cover">
+            <img src="{{ asset('storage/' . $category->top_image) }}"
+                 alt=""
+                 data-fallback-hide>
+        </header>
+    @else
+        <header class="appbar appbar-white">
+            <span class="icon-btn"></span>
+            <span class="appbar-title">{{ $title }}</span>
+            <span class="icon-btn"></span>
+        </header>
+    @endif
 @endsection
 
 @section('content')
@@ -36,16 +47,21 @@
         </div>
     @endif
 
-    {{-- Then the posts, which for a parent means everything filed below it. --}}
+    {{-- Then the posts, which for a parent means the three newest filed
+         below it; a leaf gets the full paginated list. --}}
     @if ($blogs->isNotEmpty())
         @if (($subcategories ?? collect())->isNotEmpty())
             <h2 class="section-title">सूचना तथा समाचार</h2>
-        @endif
 
-        @include('mobile.partials.infinite-list', [
-            'blogs' => $blogs,
-            'url' => $listUrl,
-        ])
+            <div class="blog-list">
+                @include('mobile.partials.blog-rows', ['blogs' => $blogs])
+            </div>
+        @else
+            @include('mobile.partials.infinite-list', [
+                'blogs' => $blogs,
+                'url' => $listUrl,
+            ])
+        @endif
     @elseif (($subcategories ?? collect())->isEmpty())
         <div class="state"><p>कुनै विवरण भेटिएन</p></div>
     @endif
@@ -60,7 +76,7 @@
     @if ($category->hasContact())
         @include('mobile.partials.contact-fab', [
             'entity' => $category,
-            'ownerLabel' => 'सम्पर्क व्यक्ति',
+            'ownerLabel' => '',
         ])
     @endif
 @endsection

@@ -9,7 +9,8 @@
             <img src="{{ asset('storage/' . $notice->thumbnail) }}"
                  alt=""
                  loading="lazy"
-                 data-fallback="{{ asset('mobile/img/placeholder-thumb.jpeg') }}">
+                 data-fallback-icon="campaign"
+                 data-fallback-wrap="notice-mark">
         @else
             <span class="notice-mark">
                 <span class="material-symbols-rounded">campaign</span>
@@ -23,7 +24,7 @@
                 <span class="blog-row-desc">{{ $notice->short_description }}</span>
             @endif
 
-            <span class="blog-row-meta">{{ $notice->sent_at?->format('Y-m-d H:i') }}</span>
+            <span class="blog-row-meta">{{ bs_datetime($notice->sent_at) }}</span>
         </span>
     </a>
 @endforeach

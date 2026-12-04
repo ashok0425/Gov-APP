@@ -4,20 +4,16 @@
 @section('shell-class', 'has-nav')
 
 @section('appbar')
-    <header class="appbar">
-        @include('mobile.partials.back-button', ['fallback' => route('m.home')])
-        <span class="appbar-title">मेनु</span>
-        <span class="icon-btn"></span>
-    </header>
+    @include('mobile.partials.app-banner')
 @endsection
 
 @section('content')
-    @if ($categories->isNotEmpty())
+    @if ($organizations->isNotEmpty())
         <div class="grid grid-categories">
-            @foreach ($categories as $category)
+            @foreach ($organizations as $organization)
                 @include('mobile.partials.category-tile', [
-                    'category' => $category,
-                    'href' => route('m.category', $category->id),
+                    'category' => $organization,
+                    'href' => route('m.organization', $organization->id),
                 ])
             @endforeach
         </div>

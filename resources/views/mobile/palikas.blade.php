@@ -5,7 +5,7 @@
 
 @section('appbar')
     <header class="appbar">
-        @include('mobile.partials.back-button')
+        <span class="icon-btn"></span>
         <span class="appbar-title">Palika</span>
         <span class="icon-btn"></span>
     </header>
@@ -20,7 +20,7 @@
                         <img src="{{ asset('storage/' . $palika->thumbnail) }}"
                              alt=""
                              loading="lazy"
-                             data-fallback="{{ asset('mobile/img/placeholder-thumb.jpeg') }}">
+                             data-fallback-icon="location_city">
                     @else
                         <span class="material-symbols-rounded">location_city</span>
                     @endif

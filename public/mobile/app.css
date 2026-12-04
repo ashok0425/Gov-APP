@@ -25,7 +25,13 @@
     --text-body: #252525;
 
     --navbar-h: 70px;
-    --cover-h: 105px;
+    /* Normally 0: the page is laid out above the phone's navigation bar, not
+       under it, so the bar keeps its own default colour. This only bites for
+       app WebViews that go edge-to-edge whatever the viewport says — there it
+       is room for the buttons, capped at 48px (Android's 3-button bar) so a
+       phone that over-reports its inset can't leave a blank strip. */
+    --inset-b: min(env(safe-area-inset-bottom, 0px), 48px);
+    --cover-max-h: 180px;
     --shell: 480px;
 }
 
@@ -80,9 +86,9 @@ button {
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    /* The shadow alone sets the column apart on a desktop. Side borders would
+       sit inside it and inset every screen — banner included — by a pixel. */
     box-shadow: 0 0 24px rgba(0, 0, 0, 0.12);
-    border-left: 1px solid var(--line);
-    border-right: 1px solid var(--line);
 }
 
 .scroll-area {
@@ -91,21 +97,18 @@ button {
     -webkit-overflow-scrolling: touch;
 }
 
-/* A little air under the last row, above the bottom bar. */
+/* Air under the last row so it can scroll fully clear of the bottom bar. */
 .has-nav .scroll-area {
-    padding-bottom: 12px;
+    padding-bottom: 24px;
 }
 
 /* --------------------------------------------------------------- appbars */
 
 /* Home / notifications: the animated banner strip. */
-/* Fixed 900x150 shape: the strip is always 6:1, and the image fills it.
-   Upload the banner at 900x150 and it fits exactly; any other ratio gets
-   cropped to the strip. */
+/* The whole banner, never cropped: it spans the full width of the strip and
+   scales its height to keep the picture's proportions. */
 .appbar-banner {
-    aspect-ratio: 900 / 150;
     background: var(--scaffold);
-    overflow: hidden;
     flex: none;
     position: relative;
 }
@@ -113,24 +116,26 @@ button {
 .appbar-banner img {
     display: block;
     width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: center;
+    height: auto;
+    margin: 0;
 }
 
-/* Ward / palika: the cover image behind a translucent green wash. */
+/* Ward / palika / organization: the cover image, edge to edge like the home
+   banner. It keeps its own proportions instead of sitting letterboxed in a
+   fixed box — the pictures admins upload here are banner strips. A tall one
+   is capped, and only then is shown whole on the plain background. */
 .appbar-cover {
-    height: var(--cover-h);
-    background: var(--green-90);
     position: relative;
     flex: none;
     overflow: hidden;
 }
 
 .appbar-cover img {
+    display: block;
     width: 100%;
-    height: 100%;
-    object-fit: cover;
+    height: auto;
+    max-height: var(--cover-max-h);
+    object-fit: contain;
 }
 
 /* A white bar with a centred title, held apart from the page by a line. */
@@ -180,33 +185,20 @@ button {
     background: rgba(0, 0, 0, 0.08);
 }
 
-/* Back button floating over an image appbar — white there, because it sits on
-   a dark disc over the photograph rather than on paper. */
-.appbar-cover .icon-btn {
-    position: absolute;
-    top: 8px;
-    left: 6px;
-    z-index: 2;
-    color: var(--white);
-    background: rgba(0, 0, 0, 0.25);
-}
-
-.appbar-cover .icon-btn:active {
-    background: rgba(0, 0, 0, 0.45);
-}
-
 /* -------------------------------------------------------------- carousel
-   CustomSlider: 16 / 9, square corners, autoplay 5s, dots at the bottom.  */
+   CustomSlider: square corners, autoplay 5s, dots at the bottom. The
+   images decide the height — every slide is shown whole, never cropped or
+   stretched in either direction. */
 .carousel {
     position: relative;
     overflow: hidden;
-    aspect-ratio: 16 / 9;
+    border-radius: 10px;
     background: var(--light-grey);
 }
 
 .carousel-track {
     display: flex;
-    height: 100%;
+    align-items: center;
     transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -216,12 +208,13 @@ button {
 
 .carousel-slide {
     flex: 0 0 100%;
-    height: 100%;
 }
 
 .carousel-slide img {
+    display: block;
     width: 100%;
-    height: 100%;
+    /* Banners are uploaded at 1080x400; anything else is cropped to fit. */
+    aspect-ratio: 1080 / 400;
     object-fit: cover;
 }
 
@@ -262,6 +255,23 @@ button {
     to {
         background-position: -200% 0;
     }
+}
+
+/* Icon font still on its way (or never came): keep the ligature's name off
+   the screen and hold the icon's own square, shimmering while it loads. */
+.icons-loading .material-symbols-rounded,
+.icons-missing .material-symbols-rounded {
+    width: 1em;
+    height: 1em;
+    overflow: hidden;
+    color: transparent !important;
+}
+
+.icons-loading .material-symbols-rounded {
+    border-radius: 50%;
+    background: linear-gradient(90deg, #e0e0e0 25%, #f5f5f5 50%, #e0e0e0 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s infinite;
 }
 
 /* ---------------------------------------------------------- location bar
@@ -423,6 +433,18 @@ button {
     overflow-wrap: anywhere;
 }
 
+/* The post's own title, shown in the body when the bar carries a picture
+   instead of the title. */
+.post-title {
+    margin: 8px 0 0;
+    padding: 0 15px;
+    font-size: 19px;
+    line-height: 1.3;
+    font-weight: 600;
+    color: var(--black);
+    overflow-wrap: anywhere;
+}
+
 /* --------------------------------------------------------------- section */
 .section {
     padding: 10px 15px;
@@ -435,6 +457,52 @@ button {
     color: var(--matte-black);
     padding: 10px 15px 0;
     margin: 0;
+}
+
+/* Home's news heading: left-aligned, a shade bolder, and led by the same
+   megaphone that marks सूचना everywhere else. */
+.section-title-lead {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    text-align: left;
+    font-size: 19px;
+    font-weight: 700;
+    padding: 12px 12px 4px;
+}
+
+.section-title-lead img {
+    width: 37px;
+    height: 37px;
+    object-fit: contain;
+    flex: none;
+}
+
+/* Home's compact news row: no description, so the thumbnail and the title sit
+   on one centred line. */
+.blog-row-compact {
+    align-items: center;
+}
+
+/* Doubled class to outrank the base .blog-row img rule further down. */
+.blog-row.blog-row-compact img,
+.blog-row.blog-row-compact .blog-row-glyph {
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: 1px;
+}
+
+.blog-row.blog-row-compact .blog-row-glyph .material-symbols-rounded {
+    font-size: 26px;
+}
+
+.blog-row-compact .blog-row-title {
+    font-size: 12px;
+    line-height: 1.4;
+    display: flex;
+    align-items: center;
+    min-height: 48px;
 }
 
 /* --------------------------------------------------------------- blog row
@@ -454,13 +522,42 @@ button {
     border-radius: 8px;
 }
 
-.blog-row img {
+/* Home's news block: one borderless white sheet, every row underlined by a
+   hairline — no side or outer border at all. */
+.blog-list-card {
+    background: var(--white);
+    margin: 10px 12px 25px;
+    padding: 0;
+}
+
+.blog-list-card .blog-row {
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    margin: 0;
+    gap: 6px;
+}
+
+.blog-row img,
+.blog-row-glyph {
     width: 60px;
     height: 60px;
     object-fit: cover;
     border-radius: 1px;
     flex: none;
-    background: var(--light-grey);
+}
+
+/* No picture on the post — the same kind of glyph the menu tiles fall back
+   to, centred in the thumbnail's box. */
+.blog-row-glyph {
+    display: grid;
+    place-items: center;
+}
+
+.blog-row-glyph .material-symbols-rounded {
+    font-size: 30px;
+    color: var(--green);
 }
 
 .blog-row-body {
@@ -512,9 +609,13 @@ button {
 }
 
 /* ------------------------------------------------------------- bottom nav
-   White bar, five equal tabs, the active one green under a short indicator. */
+   White bar, five equal tabs, the active one dark under a short indicator. */
 .bottom-nav {
-    height: var(--navbar-h);
+    /* Zero on a phone that lays the page out above its navigation bar. On an
+       app WebView that draws under the bar regardless, pad the tabs up above
+       it, or the buttons sit on top of ours and nothing can be tapped. */
+    height: calc(var(--navbar-h) + var(--inset-b));
+    padding-bottom: var(--inset-b);
     background: var(--white);
     border-top: 1px solid var(--line);
     border-radius: 16px 16px 0 0;
@@ -651,6 +752,68 @@ button {
     font-size: 14px;
 }
 
+/* Organization and category hits: a short list above the news. */
+.search-menu {
+    padding: 6px 15px 0;
+}
+
+.search-menu-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+    color: var(--black);
+}
+
+.search-menu-row:last-child {
+    border-bottom: 0;
+}
+
+.search-menu-icon {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--light-grey);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--green);
+}
+
+.search-menu-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.search-menu-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.search-menu-name {
+    font-weight: 600;
+    font-size: 15px;
+}
+
+.search-menu-sub {
+    color: var(--grey);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.search-menu-chevron {
+    color: var(--grey);
+    flex: none;
+}
+
 .search-hint {
     color: var(--grey);
 }
@@ -663,30 +826,30 @@ button {
 
 /* ------------------------------------------------- floating contact button
    Sits over the palika page, bottom-right, and opens the contact sheet.    */
+/* The contact button is an artwork of its own; no disc behind it. */
 .fab-contact {
     position: absolute;
     right: 16px;
-    bottom: 20px;
+    bottom: calc(20px + var(--inset-b));
     width: 56px;
     height: 56px;
-    border-radius: 50%;
-    background: var(--green);
-    color: var(--white);
+    padding: 0;
+    border: 0;
+    background: none;
     display: grid;
     place-items: center;
     z-index: 12;
-    box-shadow:
-        0 3px 5px -1px rgba(0, 0, 0, 0.2),
-        0 6px 10px 0 rgba(0, 0, 0, 0.14),
-        0 1px 18px 0 rgba(0, 0, 0, 0.12);
+}
+
+.fab-contact img {
+    width: 56px;
+    height: 56px;
+    object-fit: contain;
+    filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.25));
 }
 
 .fab-contact:active {
-    background: #0c6d5c;
-}
-
-.fab-contact .material-symbols-rounded {
-    font-size: 26px;
+    opacity: 0.8;
 }
 
 /* ------------------------------------------------------------ menu sheet
@@ -715,7 +878,7 @@ button {
     transform: translate(-50%, 100%);
     background: var(--scaffold);
     border-radius: 28px 28px 0 0;
-    padding: 0 16px 12px;
+    padding: 0 16px calc(12px + var(--inset-b));
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     z-index: 41;
 }
@@ -823,6 +986,12 @@ button {
     width: 100%;
     height: 100%;
     object-fit: cover;
+}
+
+/* No picture, or one that will not load: the generic glyph holds the tile. */
+.grid-palikas .material-symbols-rounded {
+    font-size: 34px;
+    color: var(--green);
 }
 
 /* -------------------------------------------------------- contact cards
@@ -983,10 +1152,34 @@ button {
     border-radius: 4px;
 }
 
+/* Pictures open full screen on tap, where they can be pinched to zoom. The
+   page itself is locked at 1x (a native-app feel), so this is the only way
+   to read the small print on a scanned notice. */
+.rich img,
+.appbar-cover img {
+    cursor: zoom-in;
+}
+
+
+/* CKEditor saves every table inside <figure class="table" style="width:28%">
+   — the width the author dragged it to on a desktop. On a phone that leaves
+   a sliver of a table floating in the middle, so the figure spans the
+   column and the table fills it; the <colgroup> keeps the column ratio. */
+.rich figure.table {
+    width: 100% !important;
+    max-width: 100%;
+    margin: 8px 0;
+    display: block;
+}
+
 .rich table {
-    width: 100%;
+    width: 100% !important;
     border-collapse: collapse;
     margin: 8px 0;
+}
+
+.rich figure.table table {
+    margin: 0;
 }
 
 .rich thead {
@@ -1004,9 +1197,29 @@ button {
     border: 1px solid #ccc;
 }
 
+/* Whole words in cells: .rich breaks anywhere so a long URL cannot widen the
+   page, but in a table that turns a squeezed column into one letter per line.
+   The scroller below takes the width instead. */
+.rich td,
+.rich th {
+    overflow-wrap: normal;
+}
+
 /* Tables stay inside their own scroller so the page never pans sideways. */
 .rich .table-scroll {
     overflow-x: auto;
+}
+
+/* Four columns or more never fit a phone. Rather than crush them, the table
+   grows to what its cells need and the scroller pans across it. */
+.rich .table-scroll.is-wide table {
+    width: auto !important;
+    min-width: 100%;
+}
+
+.rich .table-scroll.is-wide td,
+.rich .table-scroll.is-wide th {
+    min-width: 110px;
 }
 
 .rich a {
@@ -1069,4 +1282,207 @@ button {
         'GRAD' 0,
         'opsz' 24;
     user-select: none;
+}
+
+/* -------------------------------------------------------------- lightbox
+   Full-screen picture viewer: pinch to zoom, drag to pan, double-tap to
+   toggle 2.5x, tap the picture (at 1x) or the cross to close. */
+.lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgba(0, 0, 0, 0.94);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.lightbox.is-open {
+    display: flex;
+}
+
+.lightbox img {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    display: block;
+    transform-origin: 0 0;
+    will-change: transform;
+    -webkit-user-drag: none;
+}
+
+.lightbox-close {
+    position: absolute;
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    right: 8px;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.15);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    z-index: 1;
+}
+
+.lightbox-close .material-symbols-rounded {
+    font-size: 26px;
+}
+
+/* No page scroll behind the viewer. */
+body.lightbox-open {
+    overflow: hidden;
+}
+
+/* ------------------------------------------------------- tablet & desktop
+   On a phone the app is one column. From tablet width up it uses the room
+   instead of sitting as a phone-wide strip in the middle of the screen:
+   the column fills the screen (up to 1200px), more tiles go on a row, and
+   the news runs in two columns, then three. The phone layout is unchanged. */
+@media (min-width: 768px) {
+    :root {
+        --shell: 100%;
+        --cover-max-h: 320px;
+    }
+
+    body {
+        background: var(--scaffold);
+    }
+
+    .shell {
+        box-shadow: none;
+    }
+
+    .section {
+        padding: 14px 24px;
+    }
+
+    .section-title-lead {
+        padding: 18px 24px 6px;
+        font-size: 21px;
+    }
+
+    .grid-categories {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 22px 12px;
+        margin: 16px 24px;
+        padding: 22px 12px;
+    }
+
+    .grid-palikas {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 16px;
+        padding: 16px 24px;
+    }
+
+    .cat-icon {
+        width: 72px;
+        height: 72px;
+    }
+
+    .cat-name {
+        font-size: 14px;
+    }
+
+    /* News: two columns of rows. Anything else in the list (an empty state,
+       the "loading" row) spans the full width. */
+    .blog-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        padding: 14px 24px 30px;
+        align-items: start;
+    }
+
+    .blog-list > :not(.blog-row) {
+        grid-column: 1 / -1;
+    }
+
+    .blog-list .blog-row {
+        margin: 0;
+        height: 100%;
+    }
+
+    .blog-list-card {
+        column-gap: 28px;
+        row-gap: 0;
+        margin: 10px 24px 30px;
+        padding: 0;
+    }
+
+    .blog-list-card .blog-row {
+        height: auto;
+    }
+
+    .blog-row-compact .blog-row-title {
+        font-size: 14px;
+    }
+
+    .blog-row-title {
+        font-size: 17px;
+    }
+
+    /* The bottom bar keeps its tabs together in the middle, not stretched to the edges. */
+    .bottom-nav {
+        justify-content: center;
+        border-radius: 0;
+    }
+
+    .nav-tab {
+        flex: 0 1 150px;
+        font-size: 14px;
+    }
+
+    /* The menu sheet stays a comfortable width instead of filling a tablet. */
+    .sheet {
+        max-width: 640px;
+    }
+
+    .fab-contact {
+        right: 28px;
+    }
+}
+
+@media (min-width: 1200px) {
+    :root {
+        --shell: 1200px;
+    }
+
+    body {
+        background: #dfdfdf;
+    }
+
+    .shell {
+        box-shadow: 0 0 24px rgba(0, 0, 0, 0.12);
+    }
+
+    .grid-categories {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .grid-palikas {
+        grid-template-columns: repeat(8, minmax(0, 1fr));
+    }
+
+    .blog-list {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .blog-list-card {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    /* A full-width banner would be taller than the screen; keep it to a strip. */
+    .carousel {
+        max-width: 1000px;
+        margin-left: auto;
+        margin-right: auto;
+    }
 }

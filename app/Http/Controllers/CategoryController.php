@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ReturnsToList;
 use App\Models\Category;
+use App\Models\Organization;
 use Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -62,7 +63,7 @@ class CategoryController extends Controller
      */
     protected function levelList(Request $request, $level)
     {
-        if (! Auth::user()->can('category:view')) {
+        if (! Auth::user()->can('subcategory:view')) {
             abort(403);
         }
 
@@ -76,6 +77,7 @@ class CategoryController extends Controller
                 $query->where('name', 'LIKE', '%'.$request->keyword.'%');
             })
             ->orderBy('parent_id')
+            ->orderBy('position')
             ->orderBy('name')
             ->paginate(15)
             ->withQueryString();
@@ -96,10 +98,6 @@ class CategoryController extends Controller
 
     public function create(Request $request)
     {
-        if (! Auth::user()->can('category:create')) {
-            abort(403);
-        }
-
         // "Add Subcategory" / "Add Child Category" land here with the parent
         // already chosen, so the cascade opens on that branch. Which button
         // was pressed decides the level, and the form only asks for the
@@ -110,16 +108,24 @@ class CategoryController extends Controller
             ? min($parent->level() + 1, Category::MAX_DEPTH)
             : max(1, min((int) $request->query('level', 1), Category::MAX_DEPTH));
 
+        if (! Auth::user()->can($level === 1 ? 'category:create' : 'subcategory:create')) {
+            abort(403);
+        }
+
         return view('category.create', [
             'categoryTree' => $this->parentTree(),
             'parentTrail' => $this->trailOf($parent),
             'level' => $level,
+            'organizations' => Organization::ordered()->get(),
+            'parentOrganization' => $this->organizationOf($parent),
         ]);
     }
 
     public function store(Request $request)
     {
-        if (! Auth::user()->can('category:create')) {
+        $level = max(1, min((int) $request->input('level', 1), Category::MAX_DEPTH));
+
+        if (! Auth::user()->can($level === 1 ? 'category:create' : 'subcategory:create')) {
             abort(403);
         }
 
@@ -127,12 +133,18 @@ class CategoryController extends Controller
 
         $category = new Category;
         $category->parent_id = $this->parentFrom($request);
+        // Only a main category names its organization; the levels below
+        // belong to whatever organization their root does.
+        $category->organization_id = $category->parent_id ? null : $request->input('organization');
         $category->name = $request->name;
         $category->slug = Str::slug($request->name);
         $category->thumbnail = $request->file('thumbnail')?->store('uploads/category', 'public');
+        $category->top_image = $request->file('top_image')?->store('uploads/category-tops', 'public');
         $category->status = $request->status ?? 1;
         $category->show_cover = $request->boolean('show_cover');
         $this->fillContact($category, $request);
+        // A new one lands after its siblings, not in front of them.
+        $category->position = (int) Category::where('parent_id', $category->parent_id)->max('position') + 1;
         $category->save();
         $this->syncCovers($category, $request);
 
@@ -140,43 +152,59 @@ class CategoryController extends Controller
             ->to($this->returnUrl($request, $this->listRouteFor($category)))
             ->with([
                 'alert-type' => 'success',
-                'message' => $category->levelName().' Added',
+                'message' => __(':level added', ['level' => __($category->levelName())]),
             ]);
     }
 
     public function edit(Category $category)
     {
-        if (! Auth::user()->can('category:edit')) {
+        if (! Auth::user()->can($category->level() === 1 ? 'category:edit' : 'subcategory:edit')) {
             abort(403);
         }
 
-        // However many levels this one spans, that many are unavailable at the
-        // bottom of the tree — it has to fit underneath whatever it moves to.
-        $levels = Category::MAX_DEPTH - $category->height();
-
+        // The record keeps its level: like the create form, editing asks only
+        // for the parents above it — a subcategory shows one Category picker,
+        // nothing about deeper levels.
         return view('category.edit', [
             'category' => $category,
             'categoryTree' => $this->parentTree($category),
             'parentTrail' => $this->trailOf($category->parent),
-            'levels' => $levels,
+            'level' => $category->level(),
+            'organizations' => Organization::ordered()->get(),
+            'parentOrganization' => $this->organizationOf($category->parent),
         ]);
     }
 
     public function update(Request $request, Category $category)
     {
-        if (! Auth::user()->can('category:edit')) {
+        if (! Auth::user()->can($category->level() === 1 ? 'category:edit' : 'subcategory:edit')) {
             abort(403);
         }
 
         $request->validate($this->rules($request, $category));
 
         $category->parent_id = $this->parentFrom($request);
+        $category->organization_id = $category->parent_id ? null : $request->input('organization');
         $category->name = $request->name;
         $category->slug = Str::slug($request->name);
         $category->status = $request->status;
 
+        if ($request->boolean('remove_thumbnail')) {
+            \Storage::disk('public')->delete((string) $category->thumbnail);
+            $category->thumbnail = null;
+        }
+
         if ($thumbnail = $request->file('thumbnail')?->store('uploads/category', 'public')) {
             $category->thumbnail = $thumbnail;
+        }
+
+        if ($request->boolean('remove_top_image')) {
+            \Storage::disk('public')->delete((string) $category->top_image);
+            $category->top_image = null;
+        }
+
+        if ($topImage = $request->file('top_image')?->store('uploads/category-tops', 'public')) {
+            $category->top_image = $topImage;
         }
 
         $category->show_cover = $request->boolean('show_cover');
@@ -188,7 +216,7 @@ class CategoryController extends Controller
             ->to($this->returnUrl($request, $this->listRouteFor($category)))
             ->with([
                 'alert-type' => 'success',
-                'message' => $category->levelName().' updated',
+                'message' => __(':level updated', ['level' => __($category->levelName())]),
             ]);
     }
 
@@ -196,7 +224,7 @@ class CategoryController extends Controller
 
     public function destroy(Category $category)
     {
-        if (! Auth::user()->can('category:delete')) {
+        if (! Auth::user()->can($category->level() === 1 ? 'category:delete' : 'subcategory:delete')) {
             abort(403);
         }
 
@@ -207,8 +235,72 @@ class CategoryController extends Controller
 
         return redirect()->back()->with([
             'alert-type' => 'success',
-            'message' => 'Category Deleted',
+            'message' => __('Category Deleted'),
         ]);
+    }
+
+    /**
+     * One page with every row of a level on it, for dragging into order.
+     * Below the top level the rows are grouped by parent, since that is the
+     * only order the app ever shows them in; ?parent narrows to one group.
+     */
+    public function reorderPage(Request $request)
+    {
+        $level = max(1, min((int) $request->query('level', 1), Category::MAX_DEPTH));
+
+        if (! Auth::user()->can($level === 1 ? 'category:edit' : 'subcategory:edit')) {
+            abort(403);
+        }
+
+        $rows = Category::atLevel($level)
+            ->with('parent.parent.parent')
+            ->when($request->parent, fn ($q) => $q->where('parent_id', $request->parent))
+            ->orderBy('position')
+            ->orderBy('name')
+            ->get();
+
+        $groups = $level === 1
+            ? collect([null => $rows])
+            : $rows->groupBy('parent_id');
+
+        $parents = Category::atLevel($level - 1)
+            ->with('parent.parent')
+            ->orderBy('name')
+            ->get();
+
+        return view('category.reorder', [
+            'level' => $level,
+            'groups' => $groups,
+            'parents' => $parents,
+            'listRoute' => $this->listRoute($level),
+        ]);
+    }
+
+    /** Drag-and-drop order from a list: positions follow the given ids. */
+    public function reorder(Request $request)
+    {
+        $request->validate([
+            'ids' => ['required', 'array'],
+            'ids.*' => ['integer'],
+            'start' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        // A list only ever holds rows of one level, so the first id says
+        // which permission the drag needs: the top level is "category",
+        // everything beneath it "subcategory".
+        $first = Category::find(collect($request->ids)->first());
+
+        if (! Auth::user()->can($first && $first->level() === 1 ? 'category:edit' : 'subcategory:edit')) {
+            abort(403);
+        }
+
+        $start = (int) $request->input('start', 0);
+
+        foreach ($request->ids as $index => $id) {
+            Category::where('id', $id)->update(['position' => $start + $index]);
+        }
+
+        return response()->json(['ok' => true]);
     }
 
     /**
@@ -250,6 +342,7 @@ class CategoryController extends Controller
                     ->where(fn ($q) => $q->where('parent_id', $parentId)),
             ],
             'thumbnail' => ['nullable', 'image'],
+            'top_image' => ['nullable', 'image'],
             'cover_images' => ['nullable', 'array'],
             'cover_images.*' => ['image'],
             'remove_covers' => ['nullable', 'array'],
@@ -268,6 +361,11 @@ class CategoryController extends Controller
         foreach ($this->cascadeFields() as $index => $field) {
             $rules[$field] = [$index < $level - 1 ? 'required' : 'nullable', Rule::in($allowed)];
         }
+
+        // A main category must say whose menu it belongs to.
+        $rules['organization'] = $level === 1
+            ? ['required', Rule::exists('organizations', 'id')]
+            : ['nullable'];
 
         return $rules;
     }
@@ -288,6 +386,16 @@ class CategoryController extends Controller
         }
 
         return null;
+    }
+
+    /** The organization at the root of a branch — what its whole tree belongs to. */
+    protected function organizationOf(?Category $category)
+    {
+        if (! $category) {
+            return null;
+        }
+
+        return ($category->ancestors()->first() ?? $category)->organization_id;
     }
 
     /** A category and its ancestors, top first — what the cascade opens on. */
@@ -315,6 +423,9 @@ class CategoryController extends Controller
                 ->map(fn ($option) => [
                     'id' => $option->id,
                     'name' => $option->name,
+                    // Only roots carry one; the cascade's organization
+                    // select filters the top level by it.
+                    'organization_id' => $option->organization_id,
                     'children' => $build($option->id),
                 ])
                 ->values();
@@ -350,18 +461,15 @@ class CategoryController extends Controller
     }
 
     /**
-     * The contact card the app floats behind the phone button. Only levels
-     * below the top carry one — a main category is a heading, not an office —
-     * so a record saved at the top has its contact cleared.
+     * The contact card the app floats behind the phone button. Every level
+     * may carry one, main categories included.
      */
     protected function fillContact(Category $category, Request $request)
     {
-        $isMain = $this->parentFrom($request) === null;
-
-        $category->show_contact = ! $isMain && $request->boolean('show_contact');
+        $category->show_contact = $request->boolean('show_contact');
 
         foreach (['owner_name', 'address', 'google_map_link', 'email', 'phone', 'whatsapp', 'messanger', 'facebook', 'other'] as $field) {
-            $category->{$field} = $isMain ? null : ($request->input($field) ?: null);
+            $category->{$field} = $request->input($field) ?: null;
         }
     }
 

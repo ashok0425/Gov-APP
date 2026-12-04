@@ -29,6 +29,7 @@ class AuthServiceProvider extends ServiceProvider
             if ($user->role==1) {
                 return true;
             }
+
             return null;
         });
     }
