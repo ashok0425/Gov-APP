@@ -58,6 +58,15 @@ class ReceivablesPageTest extends TestCase
         $this->post(route('accounts.receivables.store'), ['side' => 'receivable', 'invoice_id' => $bill->id, 'date' => today()->toDateString(), 'method' => 'cash', 'amount' => 1000])->assertSessionHasNoErrors();
         $this->assertSame('RCV-00002', Payment::withoutGlobalScopes()->latest('id')->first()->number);
         $this->assertSame(1000.0, $bill->fresh()->paid);
+
+        // A draft cancelled with a reason stays as 'रद्द गरिएको' and cannot be posted.
+        $this->post(route('accounts.receivables.store'), ['side' => 'receivable', 'draft' => 1, 'invoice_id' => $bill->id, 'amount' => 50])->assertSessionHasNoErrors();
+        $draft = PaymentDraft::withoutGlobalScopes()->latest('id')->firstOrFail();
+        $this->delete(route('accounts.receivables.drafts.destroy', $draft))->assertSessionHasErrors('reason');
+        $this->delete(route('accounts.receivables.drafts.destroy', $draft), ['reason' => 'Typed twice'])->assertSessionHasNoErrors();
+        $this->assertNotNull($draft->fresh()->cancelled_at);
+        $this->get(route('accounts.receivables.index'))->assertSee('"status":"cancelled"', false)->assertSee('Typed twice');
+        $this->post(route('accounts.receivables.store'), ['side' => 'receivable', 'invoice_id' => $bill->id, 'date' => today()->toDateString(), 'method' => 'cash', 'amount' => 1, 'draft_id' => $draft->id])->assertSessionHasErrors('draft_id');
     }
 
     public function test_posting_is_on_the_day_into_a_complete_account_with_its_decision_receipt_and_history(): void

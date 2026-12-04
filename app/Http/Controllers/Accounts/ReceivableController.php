@@ -69,7 +69,7 @@ class ReceivableController extends Controller
         }
         $history = AuditLog::with('user:id,name')->where('subject_type', 'Payment')->whereIn('subject_id', $payments->pluck('id'))
             ->latest('created_at')->latest('id')->get();
-        $drafts = PaymentDraft::where('type', $type)->with(['party:id,name,code', 'invoice:id,number', 'creator:id,name'])->latest('id')->get();
+        $drafts = PaymentDraft::where('type', $type)->with(['party:id,name,code', 'invoice:id,number', 'creator:id,name', 'canceller:id,name'])->latest('id')->get();
 
         return view('accounts.receivables.index', [
             'side' => $side,
@@ -96,9 +96,10 @@ class ReceivableController extends Controller
                 'id' => 'd'.$d->id, 'draftId' => $d->id, 'number' => __('Draft').' #'.$d->id, 'date' => $d->date?->toDateString(), 'bs' => $d->date ? bs_date($d->date) : '',
                 'party' => $d->party?->name, 'partyId' => $d->party_id, 'invoice' => $d->invoice?->number, 'invoiceId' => $d->invoice_id, 'amount' => $d->amount, 'method' => $d->method, 'moneyAccount' => $d->money_account_id,
                 'minuteId' => $d->minute_id, 'agreementId' => $d->agreement_id, 'refNote' => $d->reference_note, 'createdAt' => $d->created_at?->format('Y-m-d H:i'), 'history' => [],
-                'reference' => $d->reference, 'note' => $d->note, 'status' => 'draft', 'by' => $d->creator?->name,
+                'reference' => $d->reference, 'note' => $d->note, 'status' => $d->cancelled_at ? 'cancelled' : 'draft', 'by' => $d->creator?->name,
+                'reason' => $d->cancel_reason, 'cancelledAt' => $d->cancelled_at?->format('Y-m-d H:i'), 'cancelledBy' => $d->canceller?->name,
                 'file' => $d->attachment ? ['name' => $d->attachment_name, 'url' => asset('storage/'.$d->attachment)] : null,
-                'destroy' => route('accounts.receivables.drafts.destroy', $d),
+                'destroy' => $d->cancelled_at ? null : route('accounts.receivables.drafts.destroy', $d),
             ]))->values(),
             'parties' => Party::ofType($type === 'expense' ? 'supplier' : 'customer')->orderBy('name')->get(['id', 'name', 'code']),
             'moneyAccounts' => MoneyAccount::active()->orderBy('kind')->orderBy('name')->get()->map(fn ($a) => [
@@ -140,7 +141,7 @@ class ReceivableController extends Controller
             'minute_id' => ['nullable', $this->ours('minutes')],
             'agreement_id' => ['nullable', Rule::exists('office_records', 'id')->where('office_id', Office::currentId())->where('module', 'agreements')],
             'reference_note' => 'nullable|string|max:500',
-            'draft_id' => ['nullable', $this->ours('payment_drafts')],
+            'draft_id' => ['nullable', $this->ours('payment_drafts')->whereNull('cancelled_at')],
         ], [
             'date.after_or_equal' => __('Post it with today\'s date. Keep an earlier date as a draft.'),
         ]);
@@ -222,15 +223,19 @@ class ReceivableController extends Controller
         return $this->back($type === 'expense' ? 'payable' : 'receivable', __(':number reversed', ['number' => $payment->number]));
     }
 
-    public function destroyDraft(PaymentDraft $draft)
+    /**
+     * मस्यौदा रद्द: the draft is cancelled with its reason and kept in the
+     * records as 'रद्द गरिएको', as in the reference. Nothing in the books moves.
+     */
+    public function destroyDraft(Request $request, PaymentDraft $draft)
     {
         $this->allow('create', $draft->type);
-        if ($draft->attachment) {
-            Storage::disk('public')->delete($draft->attachment);
+        $data = $request->validate(['reason' => 'required|string|max:255'], ['reason.required' => __('कारण राख्नुहोस्। / Enter a reason.')]);
+        if (! $draft->cancelled_at) {
+            $draft->update(['cancelled_at' => now(), 'cancel_reason' => $data['reason'], 'cancelled_by' => Auth::id()]);
         }
-        $draft->delete();
 
-        return $this->back($draft->type === 'expense' ? 'payable' : 'receivable', __('Draft deleted'));
+        return $this->back($draft->type === 'expense' ? 'payable' : 'receivable', __('मस्यौदा रद्द गरियो। / Draft cancelled.'));
     }
 
     // ------------------------------------------------------------------

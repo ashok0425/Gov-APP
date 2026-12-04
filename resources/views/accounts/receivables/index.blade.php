@@ -187,6 +187,7 @@
     <div id="viewContent"></div>
     <form id="reverseForm" method="POST" hidden>
         @csrf
+        <input type="hidden" name="_method" value="DELETE" id="reverseMethod" disabled>
         <label for="reason" id="lReason"></label><textarea id="reason" name="reason" rows="2" maxlength="255" required style="width:100%"></textarea>
         <div class="dialog-actions"><button type="button" id="cancelReverse"></button><button type="submit" class="primary" id="confirmReverse"></button></div>
     </form>
@@ -256,7 +257,7 @@ document.querySelectorAll('[data-date]').forEach(box => {
 });
 
 const METHODS = {cash: ['नगद', 'Cash'], bank: ['बैंक / अनलाइन', 'Bank / online'], cheque: ['चेक (साटिएको)', 'Cheque (cleared)'], online: ['बैंक / अनलाइन', 'Bank / online'], other: ['अन्य', 'Other']};
-const STATE = {posted: ['सुरक्षित / लागू', 'Saved / posted'], draft: ['मस्यौदा', 'Draft'], reversed: ['उल्ट्याइएको', 'Reversed']};
+const STATE = {posted: ['सुरक्षित / लागू', 'Saved / posted'], draft: ['मस्यौदा', 'Draft'], reversed: ['उल्ट्याइएको', 'Reversed'], cancelled: ['रद्द गरिएको', 'Cancelled']};
 const methodLabel = m => METHODS[m] ? t(METHODS[m][0], METHODS[m][1]) : (m || '');
 const partyLabel = id => { const p = DATA.parties.find(p => String(p.id) === String(id)); return p ? p.name + (p.code ? ' · ' + p.code : '') : t('नगद कारोबार', 'Cash transaction'); };
 const findInv = id => DATA.invoices.find(i => String(i.id) === String(id));
@@ -339,7 +340,7 @@ function openBill(i) {
     $('billTitle').textContent = io('बिलको हिसाब र प्राप्ति इतिहास', 'Invoice balance and collection history', 'बिलको हिसाब र भुक्तानी इतिहास', 'Bill balance and payment history');
     $('billBody').innerHTML = '<p><b>' + esc(i.partyName || t('नगद कारोबार', 'Cash transaction')) + '</b><br>' + t('बिल: ', 'Invoice: ') + esc(i.number) + ' · ' + esc(dateLabel(i.date)) + (i.dueDate ? '<br>' + t('तिर्ने म्याद: ', 'Due date: ') + esc(dateLabel(i.dueDate)) : '') + ' · <a href="' + esc(i.show) + '">' + t('बिल खोल्नुहोस्', 'Open the bill') + '</a></p>'
         + '<div class="tot">' + [[t('बिल रकम', 'Invoice amount'), i.total], [io('खुद प्राप्त', 'Net collected', 'खुद भुक्तानी', 'Net paid'), i.paid], [io('लिन बाँकी', 'Outstanding', 'तिर्न बाँकी', 'Payable'), i.due]].map(([a, b]) => '<div><span>' + esc(a) + '</span><strong>' + money(b) + '</strong></div>').join('') + '</div>'
-        + (list.length ? list.map(r => '<article><div><b>' + esc(r.number) + '</b> · ' + esc(dateLabel(r.date)) + '<br><small>' + esc(t(STATE[r.status][0], STATE[r.status][1])) + (r.status === 'reversed' ? ' · ' + t('कारण: ', 'Reason: ') + esc(r.reason || '') : '') + '</small></div><div><b>' + t('रु. ', 'Rs. ') + money(r.amount) + '</b> <button type="button" data-rec="' + esc(r.id) + '">' + (r.status === 'draft' ? t('मस्यौदा खोल्नुहोस्', 'Open draft') : t('रसिद हेर्नुहोस्', 'View receipt')) + '</button></div></article>').join('')
+        + (list.length ? list.map(r => '<article><div><b>' + esc(r.number) + '</b> · ' + esc(dateLabel(r.date)) + '<br><small>' + esc(t(STATE[r.status][0], STATE[r.status][1])) + (r.status === 'reversed' || r.status === 'cancelled' ? ' · ' + t('कारण: ', 'Reason: ') + esc(r.reason || '') : '') + '</small></div><div><b>' + t('रु. ', 'Rs. ') + money(r.amount) + '</b> <button type="button" data-rec="' + esc(r.id) + '">' + (r.status === 'draft' ? t('मस्यौदा खोल्नुहोस्', 'Open draft') : r.status === 'cancelled' ? t('हेर्नुहोस्', 'View') : t('रसिद हेर्नुहोस्', 'View receipt')) + '</button></div></article>').join('')
             : '<p class="field-hint">' + io('यो बिलमा अझै प्राप्ति दर्ता भएको छैन।', 'No collections have been recorded for this invoice.', 'यो बिलमा अझै भुक्तानी दर्ता भएको छैन।', 'No payments have been recorded for this bill.') + '</p>')
         + '<p class="field-hint">' + io('मस्यौदा र उल्ट्याइएको अभिलेख खुद प्राप्तिमा जोडिँदैनन्।', 'Drafts and reversed records do not count as collected.', 'मस्यौदा र उल्ट्याइएको अभिलेख खुद भुक्तानीमा जोडिँदैनन्।', 'Drafts and reversed records do not count as paid.') + '</p>';
     $('billBody').onclick = e => { const b = e.target.closest('[data-rec]'); if (b) { $('billDialog').close(); const r = DATA.records.find(x => String(x.id) === b.dataset.rec); r.status === 'draft' ? loadDraft(r) : view(r); } };
@@ -517,8 +518,8 @@ function paintRecords() {
         .map(([l, v]) => '<div><small>' + esc(l) + '</small><strong>' + esc(v) + '</strong></div>').join('');
     $('results').innerHTML = list.map(r => '<article class="archive-card"><header><strong>' + esc(r.number) + '</strong><small>' + esc(dateLabel(r.date)) + '</small></header>'
         + '<h4>' + esc(r.party || t('नगद कारोबार', 'Cash transaction')) + '</h4><small>' + esc([r.invoice ? t('बिल: ', 'Invoice: ') + r.invoice : '', methodLabel(r.method) + (r.account ? ' · ' + r.account : ''), r.reference].filter(Boolean).join(' · ')) + '</small>'
-        + '<div class="archive-metrics"><div><small>' + (r.status === 'draft' ? t('मस्यौदा रकम', 'Draft amount') : r.status === 'reversed' ? t('उल्ट्याइएको', 'Reversed') : io('प्राप्त रकम', 'Received', 'भुक्तानी रकम', 'Amount paid')) + '</small><strong' + (r.status === 'reversed' ? ' style="text-decoration:line-through"' : '') + '>' + money(r.amount) + '</strong></div></div>'
-        + '<footer><span class="badge-pos ' + (r.status === 'posted' ? 'paid' : r.status === 'reversed' ? 'overdue' : '') + '">' + esc(t(STATE[r.status][0], STATE[r.status][1])) + '</span><div><button type="button" data-view="' + esc(r.id) + '">' + t('हेर्नुहोस्', 'View') + '</button></div></footer></article>').join('') || '<p>' + io('मिल्ने प्राप्ति अभिलेख छैन।', 'No matching collection records.', 'मिल्ने भुक्तानी अभिलेख छैन।', 'No matching payment records.') + '</p>';
+        + '<div class="archive-metrics"><div><small>' + (r.status === 'draft' ? t('मस्यौदा रकम', 'Draft amount') : r.status === 'reversed' ? t('उल्ट्याइएको', 'Reversed') : r.status === 'cancelled' ? t('रद्द गरिएको', 'Cancelled') : io('प्राप्त रकम', 'Received', 'भुक्तानी रकम', 'Amount paid')) + '</small><strong' + (r.status === 'reversed' || r.status === 'cancelled' ? ' style="text-decoration:line-through"' : '') + '>' + money(r.amount) + '</strong></div></div>'
+        + '<footer><span class="badge-pos ' + (r.status === 'posted' ? 'paid' : r.status === 'reversed' || r.status === 'cancelled' ? 'overdue' : '') + '">' + esc(t(STATE[r.status][0], STATE[r.status][1])) + '</span><div><button type="button" data-view="' + esc(r.id) + '">' + t('हेर्नुहोस्', 'View') + '</button></div></footer></article>').join('') || '<p>' + io('मिल्ने प्राप्ति अभिलेख छैन।', 'No matching collection records.', 'मिल्ने भुक्तानी अभिलेख छैन।', 'No matching payment records.') + '</p>';
 }
 $('results').onclick = e => { const b = e.target.closest('[data-view]'); if (b) view(DATA.records.find(r => String(r.id) === b.dataset.view)); };
 $('recordsToggle').onclick = () => { $('records').hidden = !$('records').hidden; $('recordsToggle').setAttribute('aria-expanded', String(!$('records').hidden)); $('recordsToggle').querySelector('.nc-fold-arrow').textContent = $('records').hidden ? '👇' : '👆'; };
@@ -564,19 +565,26 @@ function paintHistory() {
 }
 function view(r) {
     const hist = r.history || [];
-    $('viewContent').innerHTML = (r.status === 'draft'
-        ? '<h2 style="color:#741128">' + esc(t('मस्यौदा', 'Draft') + ' · ' + r.number) + '</h2><dl>' + [[t('मिति', 'Date'), dateLabel(r.date)], [t('पक्ष', 'Party'), r.party], [t('बिल', 'Invoice'), r.invoice], [t('मस्यौदा रकम', 'Draft amount'), r.amount ? t('रु. ', 'Rs. ') + money(r.amount) : ''], [t('तयार गर्ने', 'Prepared by'), r.by]].filter(([, v]) => v).map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl>'
+    const drafted = r.status === 'draft' || r.status === 'cancelled';
+    $('viewContent').innerHTML = (drafted
+        ? '<h2 style="color:#741128">' + esc(t(STATE[r.status][0], STATE[r.status][1]) + ' · ' + r.number) + '</h2><dl>' + [[t('मिति', 'Date'), dateLabel(r.date)], [t('पक्ष', 'Party'), r.party], [t('बिल', 'Invoice'), r.invoice], [t('मस्यौदा रकम', 'Draft amount'), r.amount ? t('रु. ', 'Rs. ') + money(r.amount) : ''], [t('तयार गर्ने', 'Prepared by'), r.by], [t('रद्द गर्ने', 'Cancelled by'), r.cancelledBy ? r.cancelledBy + ' · ' + (r.cancelledAt || '') : ''], [t('रद्दको कारण', 'Reason for cancelling'), r.reason]].filter(([, v]) => v).map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl>'
         : receiptBody(r) + '<p class="field-hint">' + t('तयार गर्ने: ', 'Prepared by: ') + esc([r.by, r.createdAt].filter(Boolean).join(' · ')) + (r.reversedBy ? ' · ' + t('उल्ट्याउने: ', 'Reversed by: ') + esc([r.reversedBy, r.reversedAt].filter(Boolean).join(' · ')) : '') + '</p>')
         + (r.file ? '<p><a href="' + esc(r.file.url) + '" target="_blank">📎 ' + esc(r.file.name) + '</a></p>' : '')
         + '<details><summary>' + t('परिवर्तनको इतिहास · ', 'Change history · ') + hist.length + '</summary>' + historyRows(hist) + '</details>';
-    const actions = [...(r.status !== 'draft' ? [['print', t('रसिद प्रिन्ट', 'Print receipt')]] : []), ...(r.status === 'draft' && DATA.can.post ? [['open', t('खोलेर लागू गर्नुहोस्', 'Open and post')], ['delete', t('मस्यौदा हटाउनुहोस्', 'Delete draft')]] : []), ...(r.status === 'posted' && DATA.can.reverse && r.reverse ? [['reverse', t('उल्ट्याउनुहोस्', 'Reverse')]] : []), ['close', t('बन्द गर्नुहोस्', 'Close')]];
+    const actions = [...(!drafted ? [['print', t('रसिद प्रिन्ट', 'Print receipt')]] : []), ...(r.status === 'draft' && DATA.can.post ? [['open', t('खोलेर लागू गर्नुहोस्', 'Open and post')], ['cancel', t('मस्यौदा रद्द गर्नुहोस्', 'Cancel draft')]] : []), ...(r.status === 'posted' && DATA.can.reverse && r.reverse ? [['reverse', t('उल्ट्याउनुहोस्', 'Reverse')]] : []), ['close', t('बन्द गर्नुहोस्', 'Close')]];
     $('viewActions').innerHTML = actions.map(([k, l]) => '<button type="button" data-act="' + k + '">' + esc(l) + '</button>').join('');
     $('viewActions').onclick = e => {
         const k = e.target.closest('[data-act]')?.dataset.act;
         if (k === 'close') $('viewDialog').close();
         if (k === 'print') { $('viewDialog').close(); printReceipt(r); }
-        if (k === 'reverse') { $('reverseForm').hidden = false; $('reverseForm').action = r.reverse; $('viewActions').hidden = true; $('reason').focus(); }
-        if (k === 'delete') { $('viewDialog').close(); $('clearTitle').textContent = t('यो मस्यौदा हटाउने?', 'Delete this draft?'); $('clearText').textContent = r.number; $('clearNo').textContent = t('रद्द', 'Cancel'); $('clearYes').textContent = t('हटाउनुहोस्', 'Delete'); $('clearYes').onclick = () => { const f = document.createElement('form'); f.method = 'POST'; f.action = r.destroy; f.innerHTML = '<input type="hidden" name="_token" value="' + esc(DATA.csrf) + '"><input type="hidden" name="_method" value="DELETE">'; document.body.append(f); f.submit(); }; $('clearDialog').showModal(); }
+        if (k === 'reverse' || k === 'cancel') {
+            // The reason box: a reversal of a posted record, or a draft cancelled (kept as 'रद्द गरिएको').
+            const cancel = k === 'cancel';
+            $('reverseForm').action = cancel ? r.destroy : r.reverse; $('reverseMethod').disabled = !cancel;
+            $('lReason').textContent = cancel ? t('रद्द गर्नुको कारण *', 'Reason for cancelling *') : t('उल्ट्याउनुको कारण *', 'Reason for reversal *');
+            $('confirmReverse').textContent = cancel ? t('मस्यौदा रद्द गर्नुहोस्', 'Cancel the draft') : t('उल्ट्याउने पुष्टि गर्नुहोस्', 'Confirm reversal');
+            $('reverseForm').hidden = false; $('viewActions').hidden = true; $('reason').focus();
+        }
         if (k === 'open') { $('viewDialog').close(); loadDraft(r); }
     };
     $('lReason').textContent = t('उल्ट्याउनुको कारण *', 'Reason for reversal *'); $('cancelReverse').textContent = t('रद्द', 'Cancel'); $('confirmReverse').textContent = t('उल्ट्याउने पुष्टि गर्नुहोस्', 'Confirm reversal');
