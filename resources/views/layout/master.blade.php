@@ -7,6 +7,9 @@
         <meta name="description" content="{{ cms('meta_description') }}" />
         <meta name="author" content="Drebba" />
         <meta name="csrf-token" content="{{ csrf_token() }}" />
+        {{-- Who is signed in and which office is open: entries saved offline are sent only for these (admin/js/nc-offline.js). --}}
+        <meta name="nc-user" content="{{ auth()->id() }}" />
+        <meta name="nc-office" content="{{ \App\Models\Office::current()?->id }}" />
 
         <meta name="keywords" content="{{ cms('meta_keyword') }}" />
 
@@ -35,7 +38,7 @@
         {{-- The reference's frame: dark drawer menu, top bar, copyright footer. --}}
         <link href="{{ asset('admin/css/nc-shell.css') }}?v=6" rel="stylesheet" />
         {{-- The shared building blocks: A4 preview, drafts, approval requests, period filter, validation summary. --}}
-        <link href="{{ asset('admin/css/nc-shared.css') }}?v=2" rel="stylesheet" />
+        <link href="{{ asset('admin/css/nc-shared.css') }}?v=3" rel="stylesheet" />
         {{-- Nepali (BS) date picker, @sajanm/nepali-date-picker; above Bootstrap modals --}}
         <link href="{{ asset('vendor/nepali-datepicker/nepali.datepicker.v5.0.6.min.css') }}" rel="stylesheet" />
         {{-- select2: every dropdown searchable (admin/js/searchable.js) --}}
@@ -224,6 +227,8 @@
         <script src="{{ asset('admin/js/searchable.js') }}?v=2"></script>
         {{-- NC, NCPeriod, NCPreview, NCDrafts, the validation summary and the unsaved-work warning (before the pages' own scripts). --}}
         <script src="{{ asset('admin/js/nc-shared.js') }}?v=1"></script>
+        {{-- Works without internet: saved pages, saves kept and sent later (public/sw.js). --}}
+        <script src="{{ asset('admin/js/nc-offline.js') }}?v=1"></script>
         @stack('scripts')
         {{-- The Nepal Connect page structure: date under the title, the "+ new" bar, the records bar. --}}
         <script src="{{ asset('admin/js/nc-skin.js') }}?v=5"></script>

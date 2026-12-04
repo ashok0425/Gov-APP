@@ -1512,5 +1512,12 @@
     "Account holder": "खातावाला",
     "Bank account type": "बैंक खाताको प्रकार",
     "POS sale (made offline)": "POS बिक्री (अफलाइनमा गरिएको)",
-    "This offline sale is more than :days days old. Enter it on the sales page instead.": "यो अफलाइन बिक्री :days दिनभन्दा पुरानो छ। बिक्री व्यवस्थापनबाट प्रविष्ट गर्नुहोस्।"
+    "This offline sale is more than :days days old. Enter it on the sales page instead.": "यो अफलाइन बिक्री :days दिनभन्दा पुरानो छ। बिक्री व्यवस्थापनबाट प्रविष्ट गर्नुहोस्।",
+    "This offline entry cannot be read.": "यो अफलाइन प्रविष्टि पढ्न सकिएन।",
+    "This entry was made offline more than :days days ago. Enter it again.": "यो प्रविष्टि :days दिनभन्दा अघि अफलाइनमा गरिएको हो। फेरि प्रविष्ट गर्नुहोस्।",
+    "Already being sent.": "पठाउँदै छ।",
+    "Signed out. Sign in again to send what was saved offline.": "लगइन सकिएको छ। अफलाइनमा सुरक्षित गरेको पठाउन फेरि लगइन गर्नुहोस्।",
+    "You are not allowed to do this.": "तपाईंलाई यो गर्ने अनुमति छैन।",
+    "This entry was not accepted.": "यो प्रविष्टि स्वीकार भएन।",
+    "The server had a problem. It will be sent again.": "सर्भरमा समस्या आयो। फेरि पठाइनेछ।"
 }

@@ -194,10 +194,10 @@
 })();
 </script>
 <script src="{{ asset('admin/js/no-autofill.js') }}?v=1"></script>
-{{-- Signed out: the POS counter page kept for offline use belongs to the last login, so it goes.
-     Offline sales still waiting to be sent stay; they are sent after that login signs in again. --}}
+{{-- Signed out: the pages and data kept for offline use belong to the last login, so they go.
+     Entries saved offline and still waiting stay; they are sent after that login signs in again. --}}
 <script>
-    if ('caches' in window) caches.delete('nc-pos-pages-v1').catch(function () {});
+    if ('caches' in window) ['nc-pages-v1', 'nc-data-v1', 'nc-pos-pages-v1'].forEach(function (c) { caches.delete(c).catch(function () {}); });
 </script>
 </body>
 </html>

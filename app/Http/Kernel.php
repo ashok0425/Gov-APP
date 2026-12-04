@@ -37,6 +37,8 @@ class Kernel extends HttpKernel
             \Laravel\Jetstream\Http\Middleware\AuthenticateSession::class,
             \Illuminate\View\Middleware\ShareErrorsFromSession::class,
             \App\Http\Middleware\VerifyCsrfToken::class,
+            // Entries saved offline in the browser, sent in later (see public/sw.js).
+            \App\Http\Middleware\OfflineReplay::class,
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
         ],
 

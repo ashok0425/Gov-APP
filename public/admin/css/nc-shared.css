@@ -77,3 +77,13 @@ details.nc-approvals .pill.rejected{background:#eee;color:#666}
 .nc-daily-links-row a{display:inline-block;padding:6px 12px;border:1px solid #d9b8c1;border-radius:8px;color:#741128;background:#fffbfc;text-decoration:none;font-weight:600}
 .nc-daily-links-row a:hover{background:#f7e9ec}
 
+
+/* Offline (admin/js/nc-offline.js): no internet, a saved copy of a page, entries waiting to be sent. */
+.nc-offline-bar{position:fixed;z-index:1070;left:50%;bottom:14px;transform:translateX(-50%);width:min(760px,calc(100% - 24px));max-height:45vh;overflow:auto;padding:10px 14px;border:1px solid #f0d58a;border-left:4px solid #c98a00;background:#fff8e3;color:#6b4a00;border-radius:8px;box-shadow:0 8px 26px #32152322;font-size:14px;line-height:1.8}
+.nc-offline-bar.is-offline{border-color:#e7b9c2;border-left-color:#741128;background:#fdf0f3;color:#5d0d20}
+.nc-offline-bar.is-bad{border-color:#efc2c8;border-left-color:#962938;background:#fff0f1;color:#962938}
+.nc-offline-bar button,.nc-offline-bar a{border:1px solid currentColor;background:#fff;color:inherit;border-radius:6px;padding:0 9px;font:inherit;font-size:13px;cursor:pointer;text-decoration:none;margin-left:4px}
+.nc-offline-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin-top:6px;padding-top:6px;border-top:1px dashed currentColor}
+.nc-offline-toast{position:fixed;z-index:1080;left:50%;top:78px;transform:translateX(-50%);width:min(560px,calc(100% - 28px));padding:11px 15px;border:1px solid #b7dfc6;border-left:4px solid #25834e;color:#17633b;background:#eaf8ef;border-radius:8px;box-shadow:0 7px 24px #32152318;font-size:15px;cursor:pointer}
+.nc-offline-toast.bad{background:#fff0f1;color:#962938;border-color:#efc2c8}
+@media print{.nc-offline-bar,.nc-offline-toast{display:none!important}}
