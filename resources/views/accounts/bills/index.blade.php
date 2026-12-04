@@ -174,6 +174,7 @@
                         <label for="sTaxPick" id="sRateLabel"></label>
                         {{-- From the office's tax rates ("＋ कर छान्नुहोस्"); typed only when the office has none. --}}
                         <select id="sTaxPick" data-no-search></select>
+                        @if ($can['settings'] ?? false)<button type="button" class="link-btn" id="sNewTax" style="margin-top:6px"></button>@endif
                         <input id="sRate" name="tax_rate" type="number" min="0" max="100" step="0.001" inputmode="decimal" value="0" style="margin-top:8px">
                         <p class="field-hint" id="sRateHint"></p>
                     </div>
@@ -476,6 +477,19 @@
 <dialog id="listPreview" class="ncpos-dlg" style="width:min(940px,94vw)"></dialog>
 
 {{-- Income / Expenses: a new source or heading is just its name. --}}
+{{-- ＋ नयाँ कर बनाउनुहोस्, as in the reference: a tax made here goes in the office's tax list (settings) and is picked at once. --}}
+@if ($free && ($can['settings'] ?? false))
+<dialog id="taxDialog" class="ncpos-dlg">
+    <h2 id="tdTitle"></h2>
+    <div class="dlg-fields">
+        <div><label for="tdName" id="tdNameLabel"></label><input id="tdName" maxlength="60"></div>
+        <div><label for="tdRate" id="tdRateLabel"></label><input id="tdRate" type="number" min="0.001" max="100" step="0.001" inputmode="decimal"></div>
+        <p class="field-hint" id="tdHint"></p>
+        <div class="form-errors" id="tdErrors"></div>
+    </div>
+    <div class="dialog-actions"><button type="button" id="tdCancel"></button><button type="button" class="primary" id="tdSave"></button></div>
+</dialog>
+@endif
 <dialog id="sourceDialog" class="ncpos-dlg">
     <h2 id="sdTitle"></h2>
     <div class="dlg-fields">
@@ -534,6 +548,7 @@ const DATA = {
     items: @json($items),
     parties: @json($parties),
     taxes: @json($taxes),
+    taxStore: @json(($can['settings'] ?? false) ? route('accounts.taxes.store') : null),
     accounts: @json($accounts),
     decisions: @json($decisions),
     agreements: @json($agreements),
@@ -639,6 +654,7 @@ function paintSimpleLabels() {
         .map(([v, l]) => '<option value="' + v + '">' + esc(l) + '</option>').join('');
     $('sTaxMode').value = mode;
     $('sRateLabel').textContent = t('＋ कर छान्नुहोस् *', '＋ Choose the tax *');
+    if ($('sNewTax')) $('sNewTax').textContent = t('＋ नयाँ कर बनाउनुहोस्', '＋ Create a tax');
     const pick = $('sTaxPick').value;
     $('sTaxPick').innerHTML = '<option value="">' + t('कर छान्नुहोस्', 'Choose a tax') + '</option>' + DATA.taxes.map(x => '<option value="' + x.id + '">' + esc(x.name + ' ' + x.rate + '%') + '</option>').join('') + '<option value="other">' + t('अन्य दर लेख्नुहोस्', 'Type another rate') + '</option>';
     $('sTaxPick').value = pick;
@@ -1476,6 +1492,29 @@ function useItem(it) {
     Object.assign(rows[at], {item: it.id, name: it.name, unit: it.unit || '', rate: Number(it.rate || 0)});
     if (at === rows.length - 1 && DATA.side !== 'purchases') rows.push(blankRow());
     paintLines();
+}
+
+/* ---------- Income / Expenses: ＋ नयाँ कर बनाउनुहोस् ---------- */
+if ($('sNewTax') && $('taxDialog')) {
+    $('sNewTax').onclick = () => {
+        $('tdTitle').textContent = t('नयाँ कर बनाउनुहोस्', 'Create a tax'); $('tdNameLabel').textContent = t('करको नाम *', 'Tax name *'); $('tdRateLabel').textContent = t('करको दर (%) *', 'Tax rate (%) *');
+        $('tdName').placeholder = t('जस्तै: TDS वा घरबहाल कर', 'Example: TDS or rental tax');
+        $('tdHint').textContent = t('यो कर संस्थाको कर सूचीमा थपिन्छ र आम्दानी तथा खर्च दुवैमा छान्न मिल्छ।', 'It is added to the tax list of the office and can be picked on income and expenses alike.');
+        $('tdCancel').textContent = t('रद्द गर्नुहोस्', 'Cancel'); $('tdSave').textContent = t('सुरक्षित गरी छान्नुहोस्', 'Save and pick');
+        $('tdName').value = ''; $('tdRate').value = ''; $('tdErrors').textContent = ''; $('taxDialog').showModal(); $('tdName').focus();
+    };
+    $('tdCancel').onclick = () => $('taxDialog').close();
+    $('tdSave').onclick = async () => {
+        const name = $('tdName').value.trim(), rate = Number($('tdRate').value);
+        if (!name || !(rate > 0 && rate <= 100)) { $('tdErrors').textContent = t('करको नाम र ० भन्दा बढी, १०० सम्मको दर राख्नुहोस्।', 'Enter the tax name and a rate above 0, up to 100.'); return; }
+        const body = new FormData(); body.append('name', name); body.append('rate', rate); body.append('applies_to', 'both'); body.append('status', '1');
+        try {
+            const tax = await post(DATA.taxStore, body);
+            DATA.taxes.push({id: tax.id, name: tax.name, rate: Number(tax.rate)}); DATA.taxes.sort((a, b) => a.name.localeCompare(b.name));
+            paintSimpleLabels(); $('sTaxPick').value = String(tax.id); $('sRate').value = tax.rate; paintTotals();
+            $('taxDialog').close(); notify(t('कर बनाइयो: ', 'Tax created: ') + name + ' ' + tax.rate + '%');
+        } catch (e) { $('tdErrors').textContent = e.message; }
+    };
 }
 
 /* ---------- Income / Expenses: a new source or heading is just its name ---------- */

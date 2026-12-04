@@ -274,6 +274,12 @@ class BillsPageTest extends TestCase
         $both = Invoice::latest('id')->first();
         $this->assertSame([11300.0, 1300.0, 11300.0, 0.0], [$both->total, $both->tax_amount, $both->paid, $both->due]);
         $this->assertSame([10800.0, 500.0], [(float) $both->payments()->where('method', 'cash')->sum('amount'), (float) $both->payments()->where('method', 'tds')->sum('amount')]);
+
+        // ＋ नयाँ कर बनाउनुहोस् from the form: kept in the office's tax list and offered at once.
+        $this->get(route('accounts.bills.income'))->assertSee('id="sNewTax"', false);
+        $made = $this->postJson(route('accounts.taxes.store'), ['name' => 'House rent tax', 'rate' => 10, 'applies_to' => 'both', 'status' => 1])->assertCreated()->json();
+        $this->assertSame(['House rent tax', 10.0], [$made['name'], (float) $made['rate']]);
+        $this->get(route('accounts.bills.income'))->assertSee('House rent tax');
     }
 
     public function test_income_keeps_drafts_links_a_budget_programme_and_shows_the_references_figures(): void

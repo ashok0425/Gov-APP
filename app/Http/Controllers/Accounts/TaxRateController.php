@@ -33,6 +33,10 @@ class TaxRateController extends Controller
     {
         $this->allow('edit', 'settings');
         $rate = TaxRate::create($this->validated($request));
+        // From the income / expense form (＋ नयाँ कर बनाउनुहोस्): picked there at once.
+        if ($request->expectsJson()) {
+            return response()->json(['id' => $rate->id, 'name' => $rate->name, 'rate' => (float) $rate->rate], 201);
+        }
 
         return back()->with(['alert-type' => 'success', 'message' => __(':name added', ['name' => $rate->label])]);
     }
