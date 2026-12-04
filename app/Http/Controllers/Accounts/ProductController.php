@@ -13,6 +13,9 @@ use App\Models\StockMove;
 use App\Models\StockProduct;
 use App\Models\Unit;
 use App\Support\Accounts\Ledger;
+use App\Support\Accounts\Approvals;
+use App\Support\Accounts\ReplaysApprovals;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +35,7 @@ use Illuminate\Validation\ValidationException;
  * stock, had opening stock or is on a bill keeps its name (a spelling
  * correction needs a reason), and one holding stock cannot be deleted.
  */
-class ProductController extends Controller
+class ProductController extends Controller implements ReplaysApprovals
 {
     use GuardsAccounts;
 
@@ -112,7 +115,7 @@ class ProductController extends Controller
 
         $data = $this->validated($request);
 
-        DB::transaction(function () use ($data) {
+        $pending = DB::transaction(function () use ($data) {
             $product = StockProduct::create($this->fields($data) + ['quantity' => 0]);
             $this->syncItems($product, $data);
 
@@ -120,7 +123,24 @@ class ProductController extends Controller
                 $product->moves()->create(['date' => today(), 'quantity' => $data['opening'], 'note' => __('Opening stock'), 'created_by' => Auth::id()]);
                 $product->refreshQuantity();
             }
+
+            // आधिकारिक व्यक्ति/साहु → सामान स्वीकृति: priced below cost by someone who may not approve,
+            // it is kept (it can be bought) but goes on sale only once the owner approves.
+            return ! empty($data['awaits_approval'])
+                ? Approvals::file('stock', 'sell', $product, ['price' => (float) $data['price'], 'cost' => (float) $data['cost']], $this,
+                    ['बिक्रीदर लागतभन्दा कम — सामान स्वीकृति', 'Selling below cost — item approval'],
+                    'लागत '.money($data['cost']).' · बिक्रीदर '.money($data['price']).' · प्रतिएकाइ घाटा '.money($data['cost'] - $data['price']))
+                : null;
         });
+
+        if ($pending) {
+            $message = __('सामानको अनुरोध सुरक्षित भयो (:n)। आधिकारिक व्यक्ति/साहुको स्वीकृति बाँकी छ। स्वीकृतिपछि मात्र बिक्रीमा देखिन्छ। / Item saved (:n). The owner\'s approval is pending; it can be sold only once approved.', ['n' => $pending->number]);
+            if ($request->expectsJson()) {
+                return response()->json(['pending' => $pending->number, 'message' => $message], 201);
+            }
+
+            return redirect()->route('accounts.products.index', ['tab' => 'products'])->with(['alert-type' => 'info', 'message' => $message]);
+        }
 
         return $this->back('products', __('Product added'));
     }
@@ -235,6 +255,17 @@ class ProductController extends Controller
     }
 
     // ------------------------------------------------------------------
+
+    /** The owner approved selling a product below cost: it goes on sale at the price asked. */
+    public function replayApproval(string $action, Model $record, array $payload)
+    {
+        abort_unless($action === 'sell' && $record instanceof StockProduct, 404);
+        $record->update(['sellable' => true]);
+        $record->items()->whereHas('category', fn ($q) => $q->where('type', 'income'))
+            ->update(['rate' => $payload['price'], 'status' => $record->active ? 1 : 0]);
+
+        return $record;
+    }
 
     protected function back($tab, $message)
     {
@@ -360,7 +391,12 @@ class ProductController extends Controller
         $cost = (float) ($data['cost'] ?? 0);
         $price = (float) ($data['price'] ?? 0);
         if ($data['sellable'] && $price > 0 && $price < $cost && ! Auth::user()->can('stock:approve')) {
-            throw ValidationException::withMessages(['price' => 'लागतभन्दा कम बिक्रीदरका लागि आधिकारिक व्यक्तिको स्वीकृति आवश्यक छ। / Selling below cost needs the owner\'s approval.']);
+            // A new product waits for the owner (store); an existing one keeps its price until someone who may approve changes it.
+            if ($product) {
+                throw ValidationException::withMessages(['price' => 'लागतभन्दा कम बिक्रीदरका लागि आधिकारिक व्यक्तिको स्वीकृति आवश्यक छ। / Selling below cost needs the owner\'s approval.']);
+            }
+            $data['sellable'] = false;
+            $data['awaits_approval'] = true;
         }
 
         return $data;

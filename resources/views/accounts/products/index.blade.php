@@ -65,6 +65,8 @@
         @if ($errors->any())<div class="form-errors" style="margin:0 0 12px">@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
 
         @if ($can['create'])<div class="create-row"><button type="button" class="primary" id="add"></button></div>@endif
+        {{-- Items priced below cost wait here for the owner (आधिकारिक व्यक्ति/साहु → सामान स्वीकृति). --}}
+        @include('accounts.partials.approval-requests', ['module' => 'stock'])
         {{-- The records start folded, as in the reference; an error or a chosen tab opens them. --}}
         @php $foldOpen = $errors->any() || request()->has('tab'); @endphp
         <button type="button" class="nc-archive-toggle" id="recordsToggle" aria-expanded="{{ $foldOpen ? 'true' : 'false' }}"><span class="nc-fold-label" id="recordsTitle"></span><span class="nc-fold-arrow" aria-hidden="true">{{ $foldOpen ? '👆' : '👇' }}</span></button>
@@ -445,7 +447,7 @@ if ($('productForm')) {
         $('lpAlert').textContent = t('म्यादको सूचना कति दिनअघि', 'Expiry warning days'); $('hAlert').textContent = t('जस्तै ३० राख्दा म्याद सकिन ३० दिन बाँकी हुँदा सूचना दिने सीमा हुन्छ।', 'For example, 30 sets the warning threshold to 30 days before expiry.');
         $('lpMin').textContent = t('न्यूनतम स्टक सूचना सीमा', 'Low-stock warning level'); $('hMin').textContent = t('जस्तै ५ राख्दा स्टक ५ वा कम हुँदा सूचना दिने सीमा हुन्छ।', 'For example, 5 is the warning threshold when stock is 5 or less.');
         $('lpDesc').textContent = t('विवरण — ऐच्छिक', 'Description — optional');
-        $('pHelp').textContent = DATA.can.approve ? '' : t('लागतभन्दा कम बिक्रीदरका लागि आधिकारिक व्यक्तिको स्वीकृति चाहिन्छ।', 'Selling below cost needs the owner\'s approval.');
+        $('pHelp').textContent = DATA.can.approve ? '' : t('लागतभन्दा कम बिक्रीदर राखे आधिकारिक व्यक्ति/साहुको स्वीकृतिपछि मात्र बिक्रीमा देखिन्छ।', 'Priced below cost, it goes on sale only once the owner approves.');
         // Change history, from the audit trail.
         const h = p ? p.history || [] : [];
         $('pHistory').hidden = !h.length; $('pHistoryTitle').textContent = t('परिवर्तन इतिहास', 'Change history');
@@ -474,7 +476,7 @@ if ($('productForm')) {
         }
         const cost = Number($('p-cost').value || 0), price = Number($('p-price').value || 0);
         if (!(cost >= 0) || !(price >= 0)) errors.push(t('सही लागत र बिक्रीदर राख्नुहोस्।', 'Enter valid cost and selling prices.'));
-        if ($('p-sellable').checked && price > 0 && price < cost && !DATA.can.approve) errors.push(t('लागतभन्दा कम बिक्रीदरका लागि आधिकारिक व्यक्तिको स्वीकृति आवश्यक छ।', 'Selling below cost needs the owner\'s approval.'));
+        if (editing && $('p-sellable').checked && price > 0 && price < cost && !DATA.can.approve) errors.push(t('लागतभन्दा कम बिक्रीदरका लागि आधिकारिक व्यक्तिको स्वीकृति आवश्यक छ।', 'Selling below cost needs the owner\'s approval.'));
         if (editing && editing.protected && $('p-name').value.trim() !== editing.name && (!$('pSpelling').checked || !$('p-reason').value.trim())) errors.push(t('फरक सामान बनाउन मिल्दैन। हिज्जे सुधार मात्र पुष्टि गरेर कारण राख्नुहोस्।', 'Confirm spelling correction and enter a reason. Create a new product for a different item.'));
         if (editing && editing.keepStock && !stock && (editing.stock !== 0 || editing.damaged !== 0)) errors.push(t('स्टक बाँकी हुँदा स्टक ट्र्याकिङ हटाउन मिल्दैन।', 'Cannot stop tracking while stock remains.'));
         if (errors.length) { e.preventDefault(); $('pError').innerHTML = errors.map(x => '<div>• ' + esc(x) + '</div>').join(''); return; }

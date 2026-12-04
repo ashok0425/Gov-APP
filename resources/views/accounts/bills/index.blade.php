@@ -370,6 +370,10 @@
             <div class="archive-page"><button type="button" id="prev">‹</button><span id="pageNo"></span><button type="button" id="next">›</button></div>
         </section>
 
+        {{-- आधिकारिक व्यक्ति/साहु → सामान स्वीकृति: items priced below cost, waiting for the owner (sales and purchases). --}}
+        @if (in_array($side, ['sales', 'purchases'], true) && \App\Models\Office::uses('inventory'))
+            @include('accounts.partials.approval-requests', ['module' => 'stock'])
+        @endif
         <details class="fold" id="corrFold">
             <summary id="corrTitle"></summary>
             <div id="corrList"></div>
@@ -1436,7 +1440,9 @@ if ($('newItem')) {
                 if ($('idStock').checked && $('idTrack').checked) { body.append('track_expiry', '1'); body.append('expiry_alert_days', $('idAlert').value || ''); }
                 if (sell) body.append('sellable', '1');
                 if ($('idStock').checked && opening > 0) { body.append('has_opening', '1'); body.append('opening', opening); body.append('opening_batch', $('idBatch').value); body.append('opening_expiry', $('idExpiry').value); }
-                await post(DATA.routes.products, body).catch(e => { if (!/JSON|Unexpected/.test(e.message)) throw e; });
+                const made = await post(DATA.routes.products, body).catch(e => { if (!/JSON|Unexpected/.test(e.message)) throw e; return {}; });
+                // Priced below cost by someone who may not approve: kept, but on sale only once the owner approves it.
+                if (made && made.pending && SALES) { $('itemDialog').close(); notify(made.message); return; }
                 const list = await (await fetch(DATA.routes.itemList, {headers: {'Accept': 'application/json'}, credentials: 'same-origin'})).json();
                 DATA.items = list;
                 const it = list.find(i => key(i.name) === key(name));

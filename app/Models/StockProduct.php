@@ -47,6 +47,15 @@ class StockProduct extends Model
         return $this->hasMany(AccountItem::class);
     }
 
+    /**
+     * What an approval request (Approvals) checks has not changed since it
+     * was filed: the product itself, not its stock, which purchases move.
+     */
+    public function approvalFingerprint(): array
+    {
+        return $this->fresh()?->only(['name', 'sku', 'unit', 'sellable', 'active']) ?? [];
+    }
+
     /** What one unit cost: the purchase item's rate, when one is linked. */
     public function getCostAttribute()
     {
