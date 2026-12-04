@@ -242,6 +242,8 @@
                     <button type="button" class="link-btn" id="addTax"></button>
                     <p class="field-hint" id="taxHint"></p>
                 </details>
+                {{-- कर सेटिङ / VAT, as in the reference: no tax or VAT 13% at a glance; the office's other rates under "अन्य कर". --}}
+                <div class="sumrow"><label for="vatPick" id="vatLabel" style="margin:0"></label><select id="vatPick" name="vat" data-no-search style="width:auto;max-width:190px"></select></div>
                 <input type="hidden" name="discount" id="discount" value="0">
                 <input type="hidden" name="discount_type" value="amount">
                 <input type="hidden" name="tax_percent" id="taxPercent" value="0">
@@ -909,19 +911,44 @@ $('addLine').onclick = () => { foldDone(); rows.push(blankRow()); paintLines(); 
 /* ---------- totals and payment ---------- */
 /* Taxes on a sale or purchase: one or more of the office's rates, each on the net amount or compound (on the net plus the taxes before it). */
 let taxRows = [];
+/* VAT 13% with no 13% rate in the office's list: a plain 13% VAT on the net amount (BillController::meta does the same). */
+let quickVat = false;
+const vat13 = () => DATA.taxes.find(x => Number(x.rate) === 13);
+function syncVat() {
+    if (!$('vatPick')) return;
+    const picked = taxRows.filter(r => r.id), one = picked.length === 1 && picked[0].basis !== 'compound' ? DATA.taxes.find(x => String(x.id) === String(picked[0].id)) : null;
+    $('vatPick').value = quickVat ? '13' : !taxRows.length ? '0' : one && Number(one.rate) === 13 && taxRows.length === 1 ? '13' : (DATA.taxes.length ? 'other' : '0');
+}
+function paintVatOptions() {
+    if (!$('vatPick')) return;
+    $('vatLabel').textContent = t('कर सेटिङ / VAT', 'Tax / VAT');
+    $('vatPick').innerHTML = '<option value="0">' + t('कर नलाग्ने (०%)', 'No tax (0%)') + '</option><option value="13">' + t('VAT १३%', 'VAT 13%') + '</option>'
+        + (DATA.taxes.length ? '<option value="other">' + t('अन्य कर / धेरै कर…', 'Other / several taxes…') + '</option>' : '');
+    syncVat();
+}
+if ($('vatPick')) $('vatPick').addEventListener('change', () => {
+    const v = $('vatPick').value, x = vat13();
+    quickVat = v === '13' && !x;
+    if (v === '0') taxRows = [];
+    if (v === '13') taxRows = x ? [{id: String(x.id), basis: 'net'}] : [];
+    if (v === 'other') { $('adjFold').open = true; if (!taxRows.length) taxRows.push({id: '', basis: 'net'}); }
+    paintTaxes(); paintTotals();
+});
 function paintTaxes() {
     $('taxList').innerHTML = taxRows.map((r, i) => '<div class="inline tax-row" style="margin-top:6px">'
         + '<select data-tax="' + i + '" name="taxes[' + i + '][id]" data-no-search><option value="">' + t('कर छान्नुहोस्', 'Choose a tax') + '</option>' + DATA.taxes.map(x => '<option value="' + x.id + '"' + (String(x.id) === String(r.id) ? ' selected' : '') + '>' + esc(x.name + ' ' + x.rate + '%') + '</option>').join('') + '</select>'
         + '<select data-basis="' + i + '" name="taxes[' + i + '][basis]" data-no-search><option value="net">' + t('खुद रकममा', 'On the net amount') + '</option><option value="compound"' + (r.basis === 'compound' ? ' selected' : '') + '>' + t('अघिल्लो करसहित (कम्पाउन्ड)', 'Compound (with taxes before)') + '</option></select>'
         + '<button type="button" class="remove" data-untax="' + i + '" aria-label="Remove">×</button></div>').join('');
     $('addTax').hidden = !DATA.taxes.length;
+    if (taxRows.length) quickVat = false;
+    syncVat();
 }
 $('taxList').addEventListener('change', e => {
     const i = e.target.dataset.tax ?? e.target.dataset.basis; if (i === undefined) return;
     taxRows[Number(i)][e.target.dataset.tax !== undefined ? 'id' : 'basis'] = e.target.value; paintTotals();
 });
 $('taxList').addEventListener('click', e => { const b = e.target.closest('[data-untax]'); if (b) { taxRows.splice(Number(b.dataset.untax), 1); paintTaxes(); paintTotals(); } });
-$('addTax').onclick = () => { taxRows.push({id: '', basis: 'net'}); paintTaxes(); $('taxList').lastElementChild?.querySelector('select')?.focus(); };
+$('addTax').onclick = () => { quickVat = false; taxRows.push({id: '', basis: 'net'}); paintTaxes(); $('taxList').lastElementChild?.querySelector('select')?.focus(); };
 function totals() {
     if (FREE) return simpleTotals();
     const subtotal = round(rows.reduce((n, r) => n + lineAmount(r), 0)),
@@ -930,6 +957,7 @@ function totals() {
         net = Math.max(0, round(subtotal - discount));
     let taxAmount = 0;
     const taxes = taxRows.map(r => DATA.taxes.find(x => String(x.id) === String(r.id)) ? {...DATA.taxes.find(x => String(x.id) === String(r.id)), basis: r.basis} : null).filter(Boolean);
+    if (quickVat && !taxes.length) taxes.push({id: '', name: 'VAT', rate: 13, basis: 'net'});
     taxes.forEach(x => { x.amount = round((x.basis === 'compound' ? net + taxAmount : net) * Number(x.rate) / 100); taxAmount = round(taxAmount + x.amount); });
     const total = round(net + taxAmount),
         paid = Number($('paidNow').value || 0),
@@ -1081,7 +1109,7 @@ function resetForm() {
     $('editBanner').hidden = true; $('reason').value = '';
     setParty(''); datepairs.date.set(today()); datepairs.due.set('');
     $('billNumber').value = ''; $('note').value = ''; $('discountInput').value = 0; $('discountType').value = 'amount';
-    taxRows = []; if (!FREE) paintTaxes();
+    taxRows = []; quickVat = false; if (!FREE) paintTaxes();
     $('paidNow').value = ''; $('method').value = ''; $('payRef').value = '';
     $('refNote').value = ''; refDecision = ''; refAgreement = '';
     rows = [blankRow()];
@@ -1103,8 +1131,9 @@ function startCorrection(bill) {
     setParty(bill.party_id || ''); datepairs.date.set(bill.date); datepairs.due.set(bill.due_date || '');
     $('billNumber').value = bill.bill_number || ''; $('note').value = bill.note || '';
     $('discountInput').value = bill.discount; $('discountType').value = 'amount';
-    taxRows = (bill.taxes || []).map(x => ({id: String(x.id), basis: x.basis || 'net'}));
+    taxRows = (bill.taxes || []).filter(x => x.id).map(x => ({id: String(x.id), basis: x.basis || 'net'}));
     if (!taxRows.length && Number(bill.tax_percent) > 0) { const tx = DATA.taxes.find(x => Number(x.rate) === Number(bill.tax_percent)); if (tx) taxRows = [{id: String(tx.id), basis: 'net'}]; }
+    quickVat = !taxRows.length && Number(bill.tax_percent) === 13;
     if (!FREE) paintTaxes();
     $('refNote').value = bill.referenceNote || ''; refDecision = bill.minute_id ? String(bill.minute_id) : ''; refAgreement = bill.agreementId ? String(bill.agreementId) : '';
     if ($('budgetProgram')) $('budgetProgram').value = bill.budget || '';
@@ -1253,6 +1282,7 @@ function paintLabels() {
     $('subtotalLabel').textContent = t('उपजम्मा', 'Subtotal'); $('discountLabel').textContent = t('छुट', 'Discount');
     $('discountAmountLabel').textContent = t('छुट रकम', 'Discount amount'); $('taxLabel').textContent = t('कर — लागू भए मात्र', 'Tax — only if it applies');
     $('addTax').textContent = t('＋ कर छान्नुहोस्', '＋ Choose a tax');
+    if (!FREE) paintVatOptions();
     $('taxHint').textContent = DATA.taxes.length ? t('आधिकारिक व्यक्तिले स्वीकृत गरेका कर मात्र देखिन्छन्। कम्पाउन्ड कर अघिल्लो करसहितको रकममा लाग्छ।', 'Only the approved tax rates are listed. A compound tax is charged on the amount with the taxes before it.') : t('कर दर सेटिङमा कर थपिएको छैन।', 'No tax rates have been set up.');
     if (!FREE) paintTaxes();
     $('taxAmountLabel').textContent = t('कर रकम', 'Tax amount'); $('totalLabel').textContent = t('कुल', 'Total');
@@ -1823,7 +1853,9 @@ if (FREE) {
 function restoreBill(o) {
     setParty(o.party_id || ''); datepairs.date.set(o.date || today()); datepairs.due.set(o.due_date || '');
     $('billNumber').value = o.bill_number || ''; $('note').value = o.note || ''; $('discountInput').value = o.discount || 0;
-    taxRows = Array.isArray(o.taxes) ? o.taxes.filter(x => x && x.id).map(x => ({id: String(x.id), basis: x.basis || 'net'})) : (o.tax_rate_id ? [{id: String(o.tax_rate_id), basis: 'net'}] : []); paintTaxes();
+    taxRows = (Array.isArray(o.taxes) ? o.taxes : Object.values(o.taxes || {})).filter(x => x && x.id).map(x => ({id: String(x.id), basis: x.basis || 'net'}));
+    if (!taxRows.length && o.tax_rate_id) taxRows = [{id: String(o.tax_rate_id), basis: 'net'}];
+    quickVat = !taxRows.length && String(o.vat) === '13'; paintTaxes();
     $('paidNow').value = o.paid_now ?? ''; $('method').value = o.method || ''; $('payRef').value = o.payment_reference || '';
     $('refNote').value = o.reference_note || ''; refDecision = o.minute_id || ''; refAgreement = o.agreement_id || '';
     if ($('budgetProgram')) $('budgetProgram').value = o.budget_program || '';

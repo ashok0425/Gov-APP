@@ -813,6 +813,11 @@ class BillController extends InvoiceController
             $taxes[] = ['id' => $rate->id, 'name' => $rate->name, 'rate' => (float) $rate->rate, 'basis' => $basis, 'amount' => $amount];
             $taxTotal = round($taxTotal + $amount, 2);
         }
+        // कर सेटिङ / VAT १३% chosen where the office keeps no 13% rate: a plain 13% VAT on the net amount.
+        if (! $taxes && (string) $request->input('vat') === '13') {
+            $taxes[] = ['id' => null, 'name' => 'VAT', 'rate' => 13.0, 'basis' => 'net', 'amount' => round($net * 0.13, 2)];
+            $taxTotal = $taxes[0]['amount'];
+        }
         // One tax on the net amount is a plain percentage; more, or compound, keep their exact amount.
         $exact = count($taxes) > 1 || ($taxes[0]['basis'] ?? 'net') === 'compound';
         $percent = count($taxes) === 1 && ! $exact ? $taxes[0]['rate'] : ($net > 0 ? round($taxTotal / $net * 100, 2) : 0);

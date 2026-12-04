@@ -349,6 +349,24 @@ class BillsPageTest extends TestCase
         $this->as($this->admin)->post(route('accounts.bill-corrections.approve', BillCorrection::latest('id')->first()))->assertRedirect(route('accounts.bills.expenses'));
         $this->assertSame(2500.0, $expense->fresh()->total);
     }
+    public function test_vat_13_is_offered_even_without_the_offices_own_tax_rates(): void
+    {
+        [, $buy] = $this->product('Sugar', 100, 150);
+        $supplier = Party::create(['type' => 'supplier', 'name' => 'Wholesaler', 'status' => 1]);
+        $this->get(route('accounts.bills.purchases'))->assertOk()->assertSee('id="vatPick"', false);
+
+        // कर सेटिङ / VAT १३%: 13% on the amount after discount.
+        $this->post(route('accounts.bills.store', 'purchases'), ['type' => 'expense', 'party_id' => $supplier->id, 'date' => today()->toDateString(), 'vat' => '13',
+            'discount' => 100, 'lines' => [['account_item_id' => $buy->id, 'quantity' => 10, 'rate' => 100]], 'paid_now' => 0])->assertSessionHasNoErrors();
+        $bill = Invoice::withSaved()->latest('id')->firstOrFail();
+        $this->assertEquals([900.0, 13.0, 117.0, 1017.0], [$bill->subtotal - $bill->discount, (float) $bill->tax_percent, (float) $bill->tax_amount, (float) $bill->total]);
+
+        // No tax (0%).
+        $this->post(route('accounts.bills.store', 'purchases'), ['type' => 'expense', 'party_id' => $supplier->id, 'date' => today()->toDateString(), 'vat' => '0',
+            'lines' => [['account_item_id' => $buy->id, 'quantity' => 1, 'rate' => 100]], 'paid_now' => 0])->assertSessionHasNoErrors();
+        $this->assertEquals(100.0, (float) Invoice::withSaved()->latest('id')->first()->total);
+    }
+
     public function test_a_sale_is_saved_first_and_counts_nowhere_until_it_is_issued(): void
     {
         [$product, $buy, $sell] = $this->product('Sugar', 60, 90);
