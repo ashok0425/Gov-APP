@@ -1510,5 +1510,7 @@
     "Valid from": "लागू हुने मिति",
     "Valid to": "लागू रहने अन्तिम मिति",
     "Account holder": "खातावाला",
-    "Bank account type": "बैंक खाताको प्रकार"
+    "Bank account type": "बैंक खाताको प्रकार",
+    "POS sale (made offline)": "POS बिक्री (अफलाइनमा गरिएको)",
+    "This offline sale is more than :days days old. Enter it on the sales page instead.": "यो अफलाइन बिक्री :days दिनभन्दा पुरानो छ। बिक्री व्यवस्थापनबाट प्रविष्ट गर्नुहोस्।"
 }

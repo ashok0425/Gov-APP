@@ -47,7 +47,7 @@ class Invoice extends Model
     protected $fillable = [
         'type', 'kind', 'sequence', 'number', 'bill_number', 'party_id', 'minute_id', 'date', 'due_date',
         'subtotal', 'discount', 'tax_percent', 'tax_amount', 'total', 'paid',
-        'note', 'created_by', 'source', 'pos', 'stage', 'issued_at', 'issued_by',
+        'note', 'created_by', 'source', 'client_ref', 'pos', 'stage', 'issued_at', 'issued_by',
     ];
 
     protected $casts = [

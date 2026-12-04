@@ -41,6 +41,9 @@ class PosController extends Controller
     /** POS bills listed on the page, newest first. */
     protected const RECORDS = 500;
 
+    /** How old a sale made offline may be when it is finally sent in. */
+    public const OFFLINE_DAYS = 30;
+
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
@@ -100,6 +103,9 @@ class PosController extends Controller
             'banners' => collect(Office::current()?->pos_banners ?? [])->filter()->map(fn ($path) => getImage($path))->values(),
             'settings' => InvoiceSetting::current(),
             'related' => $this->related(),
+            // Sales made offline wait in this browser, tagged with the office and login they belong to.
+            'office' => Office::current()?->id,
+            'user' => Auth::id(),
         ]);
     }
 
@@ -122,9 +128,27 @@ class PosController extends Controller
             'minute_id' => ['nullable', $this->ours('minutes')],
             'agreement_id' => ['nullable', $this->agreementRule()],
             'reference_note' => 'nullable|string|max:4000',
+            // The counter's own id for the sale: the same sale sent twice is booked once.
+            'client_ref' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9-]+$/'],
+            // A sale made while the counter was offline, sent when the internet came back.
+            'offline' => 'nullable|boolean',
+            'sold_on' => 'nullable|date|before_or_equal:today|after_or_equal:'.today()->subDays(self::OFFLINE_DAYS)->toDateString(),
+            'lines.*.rate' => 'nullable|numeric|min:0.01',
         ], [
             'lines.required' => __('Pick goods first.'),
+            'sold_on.after_or_equal' => __('This offline sale is more than :days days old. Enter it on the sales page instead.', ['days' => self::OFFLINE_DAYS]),
         ]);
+
+        $ref = $data['client_ref'] ?? null;
+        if ($ref && $existing = $this->byRef($ref)) {
+            // Already booked (the reply was lost, or the counter sent it again): hand back the same bill.
+            return $this->posted($request, $existing, collect());
+        }
+
+        // Offline: the sale keeps the day it was made and the prices the counter showed then.
+        $offline = (bool) ($data['offline'] ?? false);
+        $date = $offline && ! empty($data['sold_on']) ? \Illuminate\Support\Carbon::parse($data['sold_on'])->startOfDay() : today();
+        $rates = $offline ? collect($data['lines'])->filter(fn ($l) => isset($l['rate']))->mapWithKeys(fn ($l) => [(int) $l['item'] => round((float) $l['rate'], 2)]) : collect();
 
         $items = $this->saleItems(false)->whereIn('id', collect($data['lines'])->pluck('item'))->keyBy('id');
         $batches = Stock::batches();
@@ -140,11 +164,12 @@ class PosController extends Controller
             if (! $item->status || $item->category?->type !== 'income') {
                 throw ValidationException::withMessages(['lines' => __(':name is not for sale.', ['name' => $item->name])]);
             }
-            if ($item->rate <= 0) {
+            $rate = (float) ($rates[$item->id] ?? $item->rate);
+            if ($rate <= 0) {
                 throw ValidationException::withMessages(['lines' => __('Set the selling price of :name first.', ['name' => $item->name])]);
             }
             $unitCost = $item->stockProduct?->cost;
-            if ($unitCost !== null && $item->rate < $unitCost) {
+            if ($unitCost !== null && $rate < $unitCost) {
                 throw ValidationException::withMessages(['lines' => __(':name sells below its cost.', ['name' => $item->name])]);
             }
             $cost += $qty * ($unitCost ?? 0);
@@ -155,10 +180,10 @@ class PosController extends Controller
                     'account_category_id' => $item->account_category_id,
                     'description' => $item->name,
                     'quantity' => $part['quantity'],
-                    'rate' => (float) $item->rate,
+                    'rate' => $rate,
                     'batch' => $part['batch'],
                     'expiry_date' => $part['expiry'],
-                    'amount' => round($part['quantity'] * $item->rate, 2),
+                    'amount' => round($part['quantity'] * $rate, 2),
                 ]);
             }
         }
@@ -224,76 +249,98 @@ class PosController extends Controller
             }
         }
 
-        $invoice = DB::transaction(function () use ($rows, $party, $subtotal, $discount, $taxRate, $taxPercent, $tax, $total, $received, $cheque, $change, $tendered, $method, $account, $data) {
-            [$sequence, $number] = Invoice::nextNumber('income');
-            $reference = trim((string) ($data['reference'] ?? ''));
+        try {
+            $invoice = DB::transaction(function () use ($rows, $party, $subtotal, $discount, $taxRate, $taxPercent, $tax, $total, $received, $cheque, $change, $tendered, $method, $account, $data, $ref, $offline, $date) {
+                [$sequence, $number] = Invoice::nextNumber('income');
+                $reference = trim((string) ($data['reference'] ?? ''));
 
-            $invoice = Invoice::create([
-                'type' => 'income',
-                'source' => 'pos',
-                'sequence' => $sequence,
-                'number' => $number,
-                'party_id' => $party?->id,
-                'minute_id' => $data['minute_id'] ?? null,
-                'date' => today(),
-                'subtotal' => $subtotal,
-                'discount' => $discount,
-                'tax_percent' => $taxPercent,
-                'tax_amount' => $tax,
-                'total' => $total,
-                'note' => $cheque > 0
-                    ? __('POS sale').' · '.__('Cheque :number of :amount awaiting clearance', ['number' => $reference, 'amount' => money($cheque)])
-                    : __('POS sale'),
-                'pos' => [
-                    'method' => $tendered > 0 ? $method : 'credit',
-                    'tendered' => $tendered,
-                    'change' => $change,
-                    'reference' => $reference,
-                    'cheque' => $cheque,
-                    'account' => $account?->label,
-                    'account_id' => $account?->id,
-                    'tax' => $taxRate?->label,
-                    'reference_note' => trim((string) ($data['reference_note'] ?? '')),
-                    'agreement_id' => $data['agreement_id'] ?? null,
-                ],
-                'created_by' => Auth::id(),
-            ]);
-            $invoice->lines()->createMany($rows->all());
-            $invoice->syncStock();
-
-            if ($received > 0) {
-                $invoice->payments()->create([
+                $invoice = Invoice::create([
                     'type' => 'income',
-                    'party_id' => $invoice->party_id,
-                    'date' => $invoice->date,
-                    'amount' => $received,
-                    'method' => self::METHODS[$method],
-                    'money_account_id' => $account?->id,
-                    'reference' => $reference ?: null,
+                    'source' => 'pos',
+                    'client_ref' => $ref,
+                    'sequence' => $sequence,
+                    'number' => $number,
+                    'party_id' => $party?->id,
+                    'minute_id' => $data['minute_id'] ?? null,
+                    'date' => $date,
+                    'subtotal' => $subtotal,
+                    'discount' => $discount,
+                    'tax_percent' => $taxPercent,
+                    'tax_amount' => $tax,
+                    'total' => $total,
+                    'note' => ($offline ? __('POS sale (made offline)') : __('POS sale'))
+                        .($cheque > 0 ? ' · '.__('Cheque :number of :amount awaiting clearance', ['number' => $reference, 'amount' => money($cheque)]) : ''),
+                    'pos' => [
+                        'method' => $tendered > 0 ? $method : 'credit',
+                        'tendered' => $tendered,
+                        'change' => $change,
+                        'reference' => $reference,
+                        'cheque' => $cheque,
+                        'account' => $account?->label,
+                        'account_id' => $account?->id,
+                        'tax' => $taxRate?->label,
+                        'reference_note' => trim((string) ($data['reference_note'] ?? '')),
+                        'agreement_id' => $data['agreement_id'] ?? null,
+                        // Made with no internet: when it was sent in, for the records.
+                        'offline' => $offline,
+                        'synced_at' => $offline ? now()->toDateTimeString() : null,
+                    ],
                     'created_by' => Auth::id(),
                 ]);
+                $invoice->lines()->createMany($rows->all());
+                $invoice->syncStock();
+
+                if ($received > 0) {
+                    $invoice->payments()->create([
+                        'type' => 'income',
+                        'party_id' => $invoice->party_id,
+                        'date' => $invoice->date,
+                        'amount' => $received,
+                        'method' => self::METHODS[$method],
+                        'money_account_id' => $account?->id,
+                        'reference' => $reference ?: null,
+                        'created_by' => Auth::id(),
+                    ]);
+                }
+
+                return $invoice->refreshPaid();
+            });
+        } catch (\Illuminate\Database\QueryException $e) {
+            // Two sends of the same sale at once: the second finds the first one's bill.
+            if ($ref && $existing = $this->byRef($ref)) {
+                return $this->posted($request, $existing, collect());
             }
+            throw $e;
+        }
 
-            return $invoice->refreshPaid();
-        });
+        return $this->posted($request, $invoice, $rows->pluck('account_item_id'));
+    }
 
-        $invoice->load(['party', 'lines.item.category', 'payments.moneyAccount', 'minute']);
+    /** The POS bill already booked under the counter's id for it. */
+    protected function byRef($ref)
+    {
+        return Invoice::withoutGlobalScope('issued')->where('source', 'pos')->where('client_ref', $ref)->first();
+    }
+
+    /** The answer to a posted sale: the bill and the fresh stock of what it sold. */
+    protected function posted(Request $request, Invoice $invoice, $itemIds)
+    {
+        $invoice->load(['party', 'lines.item.category', 'lines.item.stockProduct', 'payments.moneyAccount', 'minute']);
+        $message = __('Sale :number posted — :total', ['number' => $invoice->number, 'total' => money($invoice->total)]);
 
         if ($request->wantsJson()) {
             $fresh = Stock::batches();
+            $ids = collect($itemIds)->merge($invoice->lines->pluck('account_item_id'))->unique();
 
             return response()->json([
-                'message' => __('Sale :number posted — :total', ['number' => $invoice->number, 'total' => money($invoice->total)]),
+                'message' => $message,
                 'bill' => $this->bill($invoice),
-                'products' => $this->saleItems()->whereIn('id', $rows->pluck('account_item_id'))
+                'products' => $this->saleItems()->whereIn('id', $ids)
                     ->map(fn ($item) => $this->product($item, $fresh))->values(),
             ]);
         }
 
-        return redirect()->route('accounts.pos.index')->with([
-            'alert-type' => 'success',
-            'message' => __('Sale :number posted — :total', ['number' => $invoice->number, 'total' => money($invoice->total)]),
-        ]);
+        return redirect()->route('accounts.pos.index')->with(['alert-type' => 'success', 'message' => $message]);
     }
 
     /** Parks the cart. Nothing leaves the shelf and no money moves. */
@@ -434,6 +481,8 @@ class PosController extends Controller
 
         return [
             'id' => $invoice->id,
+            'ref' => $invoice->client_ref,
+            'offline' => (bool) ($pos['offline'] ?? false),
             'number' => $invoice->number,
             'date' => $invoice->date->toDateString(),
             'customer' => $invoice->party?->name,

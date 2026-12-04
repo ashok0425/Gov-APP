@@ -194,5 +194,10 @@
 })();
 </script>
 <script src="{{ asset('admin/js/no-autofill.js') }}?v=1"></script>
+{{-- Signed out: the POS counter page kept for offline use belongs to the last login, so it goes.
+     Offline sales still waiting to be sent stay; they are sent after that login signs in again. --}}
+<script>
+    if ('caches' in window) caches.delete('nc-pos-pages-v1').catch(function () {});
+</script>
 </body>
 </html>

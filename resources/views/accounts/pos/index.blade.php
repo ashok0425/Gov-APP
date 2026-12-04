@@ -5,7 +5,7 @@
     rules. Prices, stock and the bill itself are checked again on the server.
 --}}
 @section('main-content')
-<link href="{{ asset('admin/css/pos.css') }}?v=5" rel="stylesheet" />
+<link href="{{ asset('admin/css/pos.css') }}?v=6" rel="stylesheet" />
 
 <div class="ncpos" id="ncpos">
     <section class="pos-intro">
@@ -22,6 +22,9 @@
             </select>
         </div>
     </section>
+
+    {{-- Offline: no internet, or sales made offline still waiting to be sent. --}}
+    <div class="pos-offline" id="posOffline" hidden role="status" aria-live="polite"></div>
 
     @if ($mode === 'counter')
         {{-- Photos set by the super admin on the client form; the maroon design when there are none. --}}
@@ -213,8 +216,11 @@ const DATA = {
         store: @json(route('accounts.pos.store')),
         hold: @json(route('accounts.pos.holds.store')),
         release: @json(url('accounts/pos/holds')),
+        login: @json(route('login')),
     },
     csrf: @json(csrf_token()),
+    office: @json($office),
+    user: @json($user),
 };
 
 const NCSearch = window.NCSearch;
@@ -235,7 +241,7 @@ for (const id of ['receiptDialog', 'confirmDialog', 'posArchivePreview', 'refPic
 function products() { return DATA.products; }
 function customers() { return DATA.customers; }
 function holds() { return DATA.holds; }
-function sales() { return DATA.sales; }
+function sales() { return [...queue().map(e => ({...e.bill, error: e.error})), ...DATA.sales]; }
 function taxes() { return DATA.taxes; }
 function find(id) { return products().find(p => String(p.id) === String(id)); }
 function customer(id) { return customers().find(c => String(c.id) === String(id)); }
@@ -252,8 +258,26 @@ function notify(s, bad = false) {
     noticeTimer = setTimeout(() => n.hidden = true, bad ? 8000 : 6000);
 }
 
+/* The sign-in's current token, from its cookie: a page opened from the offline copy may carry an old one. */
+function tokenHeaders() {
+    const cookie = document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='));
+    return cookie ? {'X-XSRF-TOKEN': decodeURIComponent(cookie.slice(11))} : {'X-CSRF-TOKEN': DATA.csrf};
+}
+
 async function send(url, method, body) {
-    const res = await fetch(url, {method, headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': DATA.csrf, 'X-Requested-With': 'XMLHttpRequest'}, body: body ? JSON.stringify(body) : undefined});
+    let res;
+    try {
+        res = await fetch(url, {method, credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...tokenHeaders()}, body: body ? JSON.stringify(body) : undefined});
+        unreachable = false;
+    } catch (e) {
+        unreachable = true;
+        throw Object.assign(Error(t('इन्टरनेट छैन। इन्टरनेट आएपछि फेरि प्रयास गर्नुहोस्।', 'No internet connection. Try again when it is back.')), {network: true});
+    }
+    // Signed out (or the office closed): the answer is the login page, not the sale.
+    if (res.status === 401 || res.status === 419 || res.redirected || !(res.headers.get('content-type') || '').includes('json')) {
+        throw Object.assign(Error(t('लगइन सकिएको छ। फेरि लगइन गर्नुहोस्; अफलाइन बिक्री यही उपकरणमा सुरक्षित छन्।', 'You are signed out. Sign in again; offline sales stay saved on this device.')), {auth: true});
+    }
+    if (res.status >= 500) throw Object.assign(Error(t('सर्भरमा समस्या आयो। केही बेरपछि फेरि पठाइन्छ।', 'The server had a problem. It will be sent again shortly.')), {network: true});
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
         const first = json.errors ? Object.values(json.errors)[0]?.[0] : null;
@@ -478,7 +502,7 @@ function showReceipt(bill, saved = false) {
         + [[t('बैठक / निर्णय', 'Meeting / decision'), bill.decision], [t('सम्झौता', 'Agreement'), bill.agreement], [t('सन्दर्भ नोट', 'Reference note'), bill.referenceNote]]
             .filter(([, v]) => v).map(([label, v]) => '<p class="receipt-ref">' + label + ': ' + esc(v) + '</p>').join('')
         + '<div class="center" style="margin-top:18px">' + t('धन्यवाद। फेरि आउनुहोला।', 'Thank you. Please visit again.') + '</div>'
-        + '<p id="receiptNote" class="center">' + (saved ? t('जारी बिल · संशोधनका लागि बिक्री व्यवस्थापन प्रयोग गर्नुहोस्।', 'Issued receipt · use Sales management for correction requests.') : t('प्रिभ्यु मात्र — बिक्री जारी भएको छैन।', 'Preview only — sale not issued.')) + '</p>';
+        + '<p id="receiptNote" class="center">' + (bill.pending ? t('अफलाइन बिक्री — इन्टरनेट आएपछि आफैं पठाइन्छ र बिल नम्बर दिइन्छ।', 'Offline sale — sent automatically when the internet is back, then given its bill number.') : saved ? t('जारी बिल · संशोधनका लागि बिक्री व्यवस्थापन प्रयोग गर्नुहोस्।', 'Issued receipt · use Sales management for correction requests.') : t('प्रिभ्यु मात्र — बिक्री जारी भएको छैन।', 'Preview only — sale not issued.')) + '</p>';
     $('receiptClose').textContent = t('बन्द', 'Close');
     $('receiptPrint').textContent = t('प्रिन्ट / PDF', 'Print / PDF');
     $('receiptPrint').disabled = !saved;
@@ -521,17 +545,23 @@ async function checkout() {
     try {
         const v = validateSale();
         if (!await ask(t('बिक्री जारी गर्ने?', 'Complete sale?'), t('कुल: रु. ', 'Total: Rs. ') + money(v.total) + ' · ' + t('प्राप्त: ', 'Received: ') + money(v.received) + (v.pending ? ' · ' + t('साटिन बाँकी चेक: ', 'Pending cheque: ') + money(v.pending) : '') + ' · ' + t('बाँकी: ', 'Due: ') + money(v.balance), t('जारी गर्नुहोस्', 'Complete sale'))) return;
-        const res = await send(DATA.routes.store, 'POST', {
+        const payload = {
+            // The counter's own id for this sale: sent twice (a lost reply, or from the offline queue) it is still booked once.
+            client_ref: newRef(),
             party_id: selectedCustomer?.id || null,
-            lines: cart.map(l => ({item: l.id, qty: l.qty})),
+            lines: cart.map(l => ({item: l.id, qty: l.qty, rate: l.rate})),
             discount: v.discount, tax_rate_id: v.taxConfig ? v.taxConfig.id : null,
             method: v.tender > 0 ? $('method').value : null, tendered: v.tender,
             account_id: v.tender > 0 && $('account').value ? Number($('account').value) : null,
             reference: $('reference').value.trim(),
             minute_id: refDecision || null, agreement_id: refAgreement || null, reference_note: $('refNote').value.trim(),
-        });
-        for (const fresh of res.products || []) { const i = DATA.products.findIndex(p => p.id === fresh.id); if (i > -1) DATA.products[i] = fresh; }
-        DATA.sales.unshift(res.bill);
+        };
+        if (!navigator.onLine) return keepOffline(payload, v);
+        let res;
+        try { res = await send(DATA.routes.store, 'POST', payload); }
+        catch (e) { if (e.network) return keepOffline(payload, v); throw e; }
+        freshProducts(res.products || []);
+        if (!DATA.sales.some(b => b.id === res.bill.id)) DATA.sales.unshift(res.bill);
         resetCart(); render();
         showReceipt(res.bill, true);
         notify(t('बिक्री जारी भयो। बिल र स्टक सुरक्षित भयो।', 'Sale issued. Invoice and stock saved.') + ' ' + res.bill.number);
@@ -731,7 +761,7 @@ function paint(kind) {
     $(kind + 'ArchivePreview').textContent = filtering ? t('फिल्टर अनुसार प्रिभ्यु', 'Filtered preview') : t('प्रिभ्यु', 'Preview');
     $(kind + 'ArchiveResults').innerHTML = list.slice(f.page * 20, f.page * 20 + 20).map(b => '<article class="archive-card"><header><strong>' + esc(b.id) + '</strong><small>' + esc(b.date) + '</small></header><h4>' + esc(b.person) + '</h4><small>' + esc(b.items.map(i => i.name).join(' · ')) + '</small>'
         + '<div class="archive-metrics"><div><small>' + t(b.draft ? 'सामान' : 'जम्मा बिक्री', b.draft ? 'Items' : 'Total') + '</small><strong>' + (b.draft ? b.items.length : money(b.total)) + '</strong></div><div><small>' + t(b.draft ? 'छुट' : 'प्राप्त रकम', b.draft ? 'Discount' : 'Received') + '</small><strong>' + money(b.draft ? b.discount : b.received) + '</strong></div><div><small>' + t(b.draft ? 'करअघिको रकम' : 'लिन बाँकी', b.draft ? 'Before tax' : 'Due') + '</small><strong>' + money(b.draft ? b.total : b.balance) + '</strong></div></div>'
-        + '<footer><span class="badge-pos">' + t(b.draft ? 'मस्यौदा' : b.balance <= 0 ? 'रकम प्राप्त भएको' : b.received > 0 ? 'आंशिक प्राप्त' : 'लिन बाँकी', b.draft ? 'Held' : b.balance <= 0 ? 'Paid' : b.received > 0 ? 'Partial' : 'Unpaid') + '</span><div>'
+        + '<footer><span class="badge-pos' + (b.pending ? ' is-pending' : '') + '">' + (b.pending ? (b.error ? t('पठाउन सकिएन', 'Not accepted') : t('पठाउन बाँकी', 'Not sent yet')) : '') + (b.pending ? '' : t(b.draft ? 'मस्यौदा' : b.balance <= 0 ? 'रकम प्राप्त भएको' : b.received > 0 ? 'आंशिक प्राप्त' : 'लिन बाँकी', b.draft ? 'Held' : b.balance <= 0 ? 'Paid' : b.received > 0 ? 'Partial' : 'Unpaid')) + '</span><div>'
         + (b.draft ? '<button type="button" data-load="' + esc(b.key) + '">' + t('खोल्नुहोस्', 'Open') + '</button> <button type="button" data-delete-hold="' + esc(b.key) + '" aria-label="' + t('मस्यौदा हटाउनुहोस्', 'Delete held order') + '">×</button>' : '<button type="button" data-view="' + esc(b.key) + '">' + t('हेर्नुहोस्', 'View') + '</button>')
         + '</div></footer></article>').join('') || '<p>' + t('मिल्ने अभिलेख भेटिएन।', 'No matching records.') + '</p>';
 }
@@ -853,6 +883,7 @@ $('checkout').onclick = checkout;
 $('clearCart').onclick = async () => { if (!cart.length || await ask(t('कार्ट खाली गर्ने?', 'Clear cart?'), t('कार्टको विवरण हट्नेछ। सुरक्षित बिक्री बदलिँदैन।', 'Current entries will be removed. Saved sales stay unchanged.'))) resetCart(); };
 $('holdCart').onclick = async () => {
     if (!cart.length) return;
+    if (!navigator.onLine) return notify(t('मस्यौदा राख्न इन्टरनेट चाहिन्छ। अफलाइनमा बिक्री जारी गर्न मिल्छ।', 'Holding an order needs the internet. You can still complete sales offline.'), true);
     try {
         const res = await send(DATA.routes.hold, 'POST', {party_id: selectedCustomer?.id || null, cart: cart.map(l => ({item: l.id, qty: l.qty})), discount: Number($('discount').value || 0), tax_rate_id: $('tax').value ? Number($('tax').value) : null,
             minute_id: refDecision || null, agreement_id: refAgreement || null, reference_note: $('refNote').value.trim()});
@@ -868,11 +899,158 @@ $('fillTotal').onclick = () => { $('tender').value = totals().total; paintCart()
 $('language').onchange = () => {
     lang = $('language').value; render(); paintCart();
     // The rest of the app follows (menu, top bar); the cart on screen is kept as it is.
-    fetch(DATA.localeUrl + '/' + lang, {credentials: 'same-origin', redirect: 'manual'});
+    fetch(DATA.localeUrl + '/' + lang, {credentials: 'same-origin', redirect: 'manual'}).catch(() => {});
 };
 
+/* Offline. With no internet the counter keeps selling: each sale waits in this
+   browser (tagged with the office and the login) with a receipt marked
+   "offline", the goods leave the shelf on screen at once, and the sale is sent
+   by itself when the internet is back. The server books it under the counter's
+   own id for it, so a sale is never booked twice, with the day it was made and
+   the prices shown then. A sale the server refuses (stock gone, credit limit…)
+   stays here with the reason, to send again or to open in the cart. */
+const QKEY = 'nc-pos-queue';
+let syncing = false, signedOut = false;
+// The device says it is online but the server cannot be reached (Wi-Fi with no internet, server down).
+var unreachable = false;
+function queueAll() { try { return JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch (e) { return []; } }
+function queueSave(list) { localStorage.setItem(QKEY, JSON.stringify(list)); }
+function mine(e) { return String(e.office) === String(DATA.office) && String(e.user) === String(DATA.user); }
+function queue() { return queueAll().filter(mine); }
+function newRef() { return window.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14); }
+function updateQueued(ref, fn) { queueSave(queueAll().flatMap(e => e.ref !== ref ? [e] : fn(e) || [])); }
+function pendingQty(id) { return queue().reduce((n, e) => n + e.payload.lines.filter(l => String(l.item) === String(id)).reduce((m, l) => m + Number(l.qty), 0), 0); }
+
+/* What is still waiting comes off the shelf on screen (the page may be the copy kept before those sales). */
+function applyQueue() {
+    for (const p of DATA.products) if (p.stock !== null) p.stock = qround(Math.max(0, Number(p.stock) - pendingQty(p.id)));
+}
+/* Fresh figures from the server, less what is still waiting here. */
+function freshProducts(list) {
+    for (const fresh of list) {
+        if (fresh.stock !== null) fresh.stock = qround(Math.max(0, Number(fresh.stock) - pendingQty(fresh.id)));
+        const i = DATA.products.findIndex(p => p.id === fresh.id);
+        if (i > -1) DATA.products[i] = fresh; else DATA.products.push(fresh);
+    }
+}
+
+function keepOffline(payload, v) {
+    const ref = payload.client_ref, method = payload.method,
+        bill = {id: ref, ref, pending: true, number: 'OFF-' + ref.replace(/-/g, '').slice(0, 6).toUpperCase(), date: today(),
+            customer: selectedCustomer?.name || null, party_id: selectedCustomer?.id || null,
+            items: cart.map(l => ({name: l.name, code: l.code, qty: l.qty, unit: l.unit, rate: l.rate, amount: round(l.qty * l.rate), category: find(l.id)?.category})),
+            subtotal: v.subtotal, discount: v.discount, tax: v.tax, taxPercent: Number(v.taxConfig?.rate || 0), taxName: v.taxConfig ? v.taxConfig.name + ' ' + v.taxConfig.rate + '%' : '',
+            total: v.total, received: v.received, due: v.balance, method: method || 'credit',
+            account: payload.account_id ? $('account').selectedOptions[0]?.textContent : '', change: v.change, cheque: v.pending, reference: payload.reference,
+            decision: refRecord('decision', refDecision) ? decisionLabel(refRecord('decision', refDecision)) : null,
+            agreement: refRecord('agreement', refAgreement) ? decisionLabel(refRecord('agreement', refAgreement)) : null, referenceNote: payload.reference_note};
+    const list = queueAll();
+    list.push({ref, office: DATA.office, user: DATA.user, at: new Date().toISOString(), payload: {...payload, offline: true, sold_on: today()}, bill, error: null});
+    // Throws when the browser's storage is full: then nothing is kept and the cart stays.
+    queueSave(list);
+    for (const l of payload.lines) { const p = find(l.item); if (p && p.stock !== null) p.stock = qround(Math.max(0, Number(p.stock) - Number(l.qty))); }
+    resetCart(); render();
+    showReceipt(bill, true);
+    notify(t('इन्टरनेट छैन — बिक्री यही उपकरणमा सुरक्षित भयो र इन्टरनेट आएपछि आफैं पठाइन्छ।', 'No internet — the sale is saved on this device and will be sent automatically when the internet is back.') + ' ' + bill.number);
+    paintOffline();
+}
+
+async function sync(retryRefused = false) {
+    if (syncing || !navigator.onLine) return paintOffline();
+    const list = queue().filter(e => retryRefused || !e.error);
+    if (!list.length) return paintOffline();
+    syncing = true; paintOffline();
+    let sent = 0;
+    try {
+        for (const e of list) {
+            try {
+                const res = await send(DATA.routes.store, 'POST', e.payload);
+                updateQueued(e.ref, () => null);
+                if (!DATA.sales.some(b => b.id === res.bill.id)) DATA.sales.unshift(res.bill);
+                freshProducts(res.products || []);
+                sent++; signedOut = false;
+            } catch (err) {
+                if (err.network) break;
+                if (err.auth) { signedOut = true; break; }
+                updateQueued(e.ref, x => ({...x, error: err.message}));
+            }
+        }
+    } finally { syncing = false; }
+    if (sent) notify(t('इन्टरनेट आयो — अफलाइन बिक्री पठाइयो: ', 'Back online — offline sales sent: ') + sent);
+    paintProducts(); paintRecent(); paintOffline();
+}
+
+/* A refused offline sale back into the cart, at today's prices, to fix and complete again. */
+async function reopenQueued(ref) {
+    const e = queue().find(x => x.ref === ref);
+    if (!e) return;
+    if (cart.length && !await ask(t('हालको कार्ट बदल्ने?', 'Replace current cart?'), t('पहिले हालको कार्ट मस्यौदामा राख्नु राम्रो हुन्छ।', 'Hold the current cart first if you need it.'))) return;
+    updateQueued(ref, () => null);
+    for (const l of e.payload.lines) { const p = find(l.item); if (p && p.stock !== null) p.stock = qround(Number(p.stock) + Number(l.qty)); }
+    cart = e.payload.lines.map(l => { const p = find(l.item); return p ? {id: p.id, code: p.code, name: p.name, unit: p.unit, qty: Number(l.qty), rate: Number(p.price)} : null; }).filter(Boolean);
+    $('discount').value = e.payload.discount || 0;
+    $('tax').value = e.payload.tax_rate_id && taxes().some(x => x.id === e.payload.tax_rate_id) ? String(e.payload.tax_rate_id) : '';
+    chooseCustomer(e.payload.party_id ? String(e.payload.party_id) : '');
+    $('method').value = e.payload.method || ''; syncAccounts();
+    $('tender').value = e.payload.tendered || ''; $('account').value = e.payload.account_id ? String(e.payload.account_id) : '';
+    $('reference').value = e.payload.reference || '';
+    setReferences({minute_id: e.payload.minute_id, agreement_id: e.payload.agreement_id, note: e.payload.reference_note});
+    paintCart(); paintProducts(); paintRecent(); paintOffline();
+    $('cartPanel')?.scrollIntoView({block: 'start', behavior: 'smooth'});
+    notify(t('बिक्री कार्टमा खुल्यो। मिलाएर फेरि जारी गर्नुहोस्।', 'The sale is back in the cart. Fix it and complete it again.'));
+}
+
+function paintOffline() {
+    const bar = $('posOffline'), waiting = queue(), refused = waiting.filter(e => e.error), online = navigator.onLine && !unreachable;
+    bar.hidden = online && !waiting.length && !signedOut;
+    if (bar.hidden) return;
+    bar.className = 'pos-offline' + (!online ? ' is-offline' : refused.length || signedOut ? ' is-bad' : '');
+    const head = !online
+        ? t('इन्टरनेट छैन — बिक्री जारी गर्न मिल्छ। बिक्री यही उपकरणमा सुरक्षित हुन्छ र इन्टरनेट आएपछि आफैं पठाइन्छ।', 'No internet — you can keep selling. Sales are saved on this device and sent automatically when the internet is back.')
+        : signedOut ? t('लगइन सकिएको छ। फेरि लगइन गरेपछि अफलाइन बिक्री पठाइन्छ।', 'You are signed out. Offline sales are sent after you sign in again.')
+        : syncing ? t('अफलाइन बिक्री पठाउँदै…', 'Sending offline sales…') : '';
+    bar.innerHTML = '<div class="pos-offline-head"><strong>' + esc(head || t('अफलाइन बिक्री', 'Offline sales')) + '</strong>'
+        + (waiting.length ? '<span>' + t('पठाउन बाँकी: ', 'Waiting to be sent: ') + waiting.length + ' · ' + t('रु. ', 'Rs. ') + money(waiting.reduce((n, e) => n + Number(e.bill.total || 0), 0)) + '</span>' : '')
+        + (online && waiting.length && !syncing ? '<button type="button" data-sync>' + (signedOut ? t('फेरि प्रयास', 'Try again') : t('अहिले पठाउनुहोस्', 'Send now')) + '</button>' : '')
+        + (signedOut ? '<a href="' + esc(DATA.routes.login) + '">' + t('लगइन', 'Sign in') + '</a>' : '') + '</div>'
+        + refused.map(e => '<div class="pos-offline-row"><span><b>' + esc(e.bill.number) + '</b> · ' + esc(e.bill.date) + ' · ' + t('रु. ', 'Rs. ') + money(e.bill.total) + ' — ' + esc(e.error) + '</span>'
+            + '<span><button type="button" data-sync-one="' + esc(e.ref) + '">' + t('फेरि पठाउनुहोस्', 'Send again') + '</button> <button type="button" data-reopen="' + esc(e.ref) + '">' + t('कार्टमा खोल्नुहोस्', 'Open in cart') + '</button></span></div>').join('');
+}
+$('posOffline').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.reopen) return reopenQueued(b.dataset.reopen);
+    if (b.dataset.syncOne) updateQueued(b.dataset.syncOne, x => ({...x, error: null}));
+    sync(!!b.dataset.sync);
+};
+
+function startOffline() {
+    window.addEventListener('online', () => sync());
+    window.addEventListener('offline', paintOffline);
+    // Another tab of the counter sent or kept a sale.
+    window.addEventListener('storage', e => { if (e.key === QKEY) { paintRecent(); paintOffline(); } });
+    setInterval(() => {
+        if (queue().some(e => !e.error)) return sync();
+        // Nothing waiting: just see whether the server answers again, to clear the "no internet" bar.
+        if (unreachable && navigator.onLine) fetch(location.pathname, {method: 'HEAD', cache: 'no-store', credentials: 'same-origin'}).then(() => { unreachable = false; paintOffline(); }).catch(() => {});
+    }, 30000);
+    sync();
+    // Keep this page and its files for offline use (see public/sw.js).
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+        const first = !navigator.serviceWorker.controller;
+        navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(reg => {
+            if (!first || !navigator.onLine || !reg.active) return;
+            const files = performance.getEntriesByType('resource').filter(r => ['link', 'script', 'css', 'img'].includes(r.initiatorType)).map(r => r.name).filter(u => /^https?:/.test(u));
+            reg.active.postMessage({type: 'pos-keep', page: location.href, files: [...new Set(files)]});
+        }).catch(() => {});
+    }
+}
+
+applyQueue();
 render();
 paintCart();
+paintOffline();
+startOffline();
 
 if (window.matchMedia('(min-width: 992px)').matches) document.getElementById('sidebar')?.classList.add('collapsed');
 document.body.classList.add('ncpos-page');
