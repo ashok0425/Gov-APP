@@ -178,7 +178,9 @@ function page(request) {
             keep(PAGES, request.url, res.clone(), MAX_PAGES, true);
             return res;
         }
-        if (res.status >= 500) {
+        // The server down or unreachable behind its proxy: the kept copy. A fault in the app itself (500)
+        // is shown as it is, so it is seen and fixed, not hidden behind an old copy.
+        if (res.status === 502 || res.status === 503 || res.status === 504) {
             return caches.match(request.url, { cacheName: PAGES }).then(function (hit) { return hit ? savedCopy(hit) : res; });
         }
         return res;
