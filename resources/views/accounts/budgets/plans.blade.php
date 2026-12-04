@@ -108,6 +108,8 @@
             </section>
         </section>
 
+        @include('accounts.partials.approval-requests', ['module' => 'plans'])
+
         <button type="button" class="nc-archive-toggle" id="recordsToggle" aria-expanded="false"><span class="nc-fold-label" id="recordsTitle"></span><span class="nc-fold-arrow" aria-hidden="true">👇</span></button>
         <section class="panel bcard" id="records" style="position:relative" hidden>
             <button type="button" class="archive-search-icon" id="filtersToggle" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg></button>

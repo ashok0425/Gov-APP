@@ -96,6 +96,7 @@
 
         {{-- Drafts (मस्यौदा): the shared drafts, kept for the signed-in user --}}
         @include('accounts.partials.drafts', ['module' => 'members'])
+        @include('accounts.partials.approval-requests', ['module' => 'members'])
 
         <button type="button" class="nc-archive-toggle" id="recordsToggle" aria-expanded="true"><span class="nc-fold-label" id="recordsTitle"></span><span class="nc-fold-arrow" aria-hidden="true">👆</span></button>
         <section class="panel bcard" id="records" style="position:relative">

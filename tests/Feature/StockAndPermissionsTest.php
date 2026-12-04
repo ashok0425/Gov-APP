@@ -152,11 +152,11 @@ class StockAndPermissionsTest extends TestCase
 
     public function test_every_part_of_the_books_has_view_add_edit_and_delete(): void
     {
-        foreach (['dues', 'minutes', 'items'] as $group) {
+        foreach (['dues', 'items'] as $group) {
             $this->assertSame(['view', 'create', 'edit', 'delete'], Permissions::GROUPS[$group][2], $group);
         }
         // The office modules' approval requests (Support\Accounts\Approvals) are decided by "approve".
-        foreach (['labour', 'advances', 'registers'] as $group) {
+        foreach (['labour', 'advances', 'registers', 'minutes', 'letters', 'agreements'] as $group) {
             $this->assertSame(['view', 'create', 'edit', 'delete', 'approve'], Permissions::GROUPS[$group][2], $group);
         }
         // Sales and purchases also have the owner's approval of corrections, stock of adjustments.
@@ -215,6 +215,47 @@ class StockAndPermissionsTest extends TestCase
         $this->get('/dashboard')->assertSee(route('accounts.minutes.index'), false);
         $this->put(route('accounts.minutes.update', $minute), ['number' => '1', 'date' => today()->toDateString(), 'title' => 'B'])->assertSessionHasNoErrors();
         $this->post(route('accounts.minutes.store'), ['number' => '9', 'date' => today()->toDateString(), 'title' => 'C'])->assertForbidden();
+    }
+
+    public function test_a_clerks_letter_and_minutes_actions_wait_for_approval(): void
+    {
+        foreach (Permissions::names() as $name) {
+            Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+        }
+        [$letter, $minute] = Office::within($this->office, fn () => [
+            \App\Models\OfficeRecord::create(['module' => 'letters', 'kind' => 'incoming', 'title' => 'Road letter', 'party' => 'Ward', 'date' => today(), 'status' => 'active']),
+            Minute::create(['number' => 'MIN-0001', 'date' => today(), 'title' => 'Meeting', 'status' => 'recorded', 'signed' => true]),
+        ]);
+        $clerk = new User;
+        $clerk->forceFill(['name' => 'Clerk', 'email' => 'clerk@example.com', 'phone' => '9811111111', 'password' => bcrypt('x'), 'role' => 2, 'status' => 1, 'office_id' => $this->office->id])->save();
+        $clerk->givePermissionTo(['letters:view', 'letters:edit', 'minutes:view', 'minutes:edit']);
+        $admin = auth()->user();
+
+        $this->flushSession();
+        $this->actingAs($clerk);
+        $this->post(route('accounts.office-records.act', [$letter, 'resolve']), ['date' => today()->toDateString(), 'reason' => 'Replied'])->assertSessionHasNoErrors();
+        $this->post(route('accounts.minutes.approve', $minute))->assertSessionHasNoErrors();
+        // Asked, not done; the requests show on the page.
+        $this->assertSame('active', $letter->fresh()->status);
+        $this->assertSame('recorded', $minute->fresh()->status);
+        $this->get(route('accounts.letters.index'))->assertOk()->assertSee('स्वीकृति अनुरोध')->assertSee('Road letter');
+        $requests = \App\Models\ApprovalRequest::orderBy('id')->get();
+        $this->assertSame(['letters', 'minutes'], $requests->pluck('module')->all());
+
+        // The admin approves; the actions run.
+        $this->flushSession();
+        $this->actingAs($admin)->withSession(['office_id' => $this->office->id]);
+        foreach ($requests as $r) {
+            $this->post(route('accounts.approval-requests.decide', $r), ['decision' => 'approve', 'note' => 'OK'])->assertSessionHasNoErrors();
+        }
+        $this->assertSame('resolved', $letter->fresh()->status);
+        $this->assertSame('Replied', collect($letter->fresh()->data['events'])->last()['reason']);
+        $this->assertSame('approved', $minute->fresh()->status);
+        // The admin's own action runs at once.
+        $this->get(route('accounts.minutes.index'))->assertOk()->assertSee('स्वीकृति अनुरोध');
+        foreach (['members', 'budgets', 'plans', 'writing'] as $page) {
+            $this->get(route("accounts.{$page}.index"))->assertOk()->assertSee('स्वीकृति अनुरोध');
+        }
     }
 
     public function test_expenses_are_typed_in_and_items_show_their_stock(): void

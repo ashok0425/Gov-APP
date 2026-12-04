@@ -7,7 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Models\InvoiceSetting;
 use App\Models\Minute;
 use App\Models\OfficeDraft;
+use App\Support\Accounts\Approvals;
 use App\Support\Accounts\OfficeRecordsHub;
+use App\Support\Accounts\ReplaysApprovals;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -17,8 +20,11 @@ use Illuminate\Support\Facades\Auth;
  * post, the proposals with the decision on each, the signed copy, and the
  * minutes' approval. Bills, advances and register entries point to the
  * decision behind them.
+ *
+ * As in the reference, attaching the signed copy and approving the minutes
+ * wait for review (स्वीकृति अनुरोध) unless the user may approve meetings.
  */
-class MinuteController extends Controller
+class MinuteController extends Controller implements ReplaysApprovals
 {
     use GuardsAccounts;
 
@@ -97,11 +103,11 @@ class MinuteController extends Controller
         if ($minute->status === 'approved') {
             return back()->with(['alert-type' => 'warning', 'message' => __('Approved minutes cannot be changed.')]);
         }
-        $files = collect($minute->files ?? [])->concat($this->stored($request))->values()->all();
-        // The signed attendance sheet / minutes: the meeting is now registered.
-        $minute->update(['files' => $files, 'signed' => true, 'status' => 'recorded']);
+        // Kept now; joined to the minutes when it runs (at once, or once approved).
+        $done = Approvals::submit('minutes', 'evidence', $minute, ['stored' => $this->stored($request)], $this,
+            label: ['हस्ताक्षरयुक्त फोटो / PDF जोड्ने', 'Attach the signed copy']);
 
-        return back()->with(['alert-type' => 'success', 'message' => __('Signed copy attached'), 'saved' => ['label' => $minute->number, 'print' => route('accounts.minutes.print', $minute)]]);
+        return back()->with(Approvals::flash($done, __('Signed copy attached')) + ($done['done'] ? ['saved' => ['label' => $minute->number, 'print' => route('accounts.minutes.print', $minute)]] : []));
     }
 
     /** Approved: the decisions stand and the minutes are locked. */
@@ -111,9 +117,31 @@ class MinuteController extends Controller
         if ($minute->status === 'draft') {
             return back()->with(['alert-type' => 'warning', 'message' => __('हस्ताक्षरयुक्त फोटो / PDF जोडेपछि मात्र स्वीकृत गर्न मिल्छ। / Attach the signed copy before approving.')]);
         }
-        $minute->update(['status' => 'approved', 'approved_at' => now(), 'approved_by' => Auth::id()]);
+        if ($minute->status === 'approved') {
+            return back()->with(['alert-type' => 'warning', 'message' => __('Approved minutes cannot be changed.')]);
+        }
+        $done = Approvals::submit('minutes', 'approve', $minute, ['minute' => $minute->id], $this, label: ['बैठक निर्णय स्वीकृत गर्ने', 'Approve the meeting decision']);
 
-        return back()->with(['alert-type' => 'success', 'message' => __('Minutes approved')]);
+        return back()->with(Approvals::flash($done, __('Minutes approved')));
+    }
+
+    /** Runs an action now, or when its approval request is approved. */
+    public function replayApproval(string $action, Model $record, array $payload)
+    {
+        abort_unless($record instanceof Minute && in_array($action, ['evidence', 'approve'], true), 404);
+        if ($record->status === 'approved') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['approval' => __('Approved minutes cannot be changed.')]);
+        }
+        if ($action === 'evidence') {
+            $files = collect($record->files ?? [])->concat($payload['stored'] ?? [])->values()->all();
+            // The signed attendance sheet / minutes: the meeting is now registered.
+            return $record->update(['files' => $files, 'signed' => true, 'status' => 'recorded']);
+        }
+        if ($record->status === 'draft') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['approval' => __('हस्ताक्षरयुक्त फोटो / PDF जोडेपछि मात्र स्वीकृत गर्न मिल्छ। / Attach the signed copy before approving.')]);
+        }
+
+        return $record->update(['status' => 'approved', 'approved_at' => now(), 'approved_by' => Auth::id()]);
     }
 
     public function print(Minute $minute)

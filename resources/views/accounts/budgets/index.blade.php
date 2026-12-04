@@ -171,6 +171,7 @@
             <summary><span id="draftTitle"></span><span id="draftCount"></span></summary>
             <div id="drafts"></div>
         </details>
+        @include('accounts.partials.approval-requests', ['module' => 'budgets'])
 
         <button type="button" class="nc-archive-toggle" id="recordsToggle" aria-expanded="false"><span class="nc-fold-label" id="recordsTitle"></span><span class="nc-fold-arrow" aria-hidden="true">👇</span></button>
         <section class="panel bcard" id="records" style="position:relative" hidden>

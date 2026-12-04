@@ -240,6 +240,9 @@
         @include('accounts.partials.drafts', ['module' => $tab, 'drafts' => $drafts])
         @endif
 
+        {{-- स्वीकृति अनुरोध: this tab's approval requests, as in the reference --}}
+        @include('accounts.partials.approval-requests', ['module' => $tab])
+
         {{-- अभिलेख: the records --}}
         <button type="button" class="nc-archive-toggle archive-fold" id="archiveToggle" aria-expanded="false"><span class="nc-fold-label" data-ne="अभिलेख" data-en="Records">अभिलेख</span><span class="cnt">{{ count($records) }}</span><span class="nc-fold-arrow" aria-hidden="true">👇</span></button>
         <section class="archive-panel" id="archive" hidden>

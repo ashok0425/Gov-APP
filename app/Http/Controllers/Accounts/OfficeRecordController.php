@@ -9,7 +9,10 @@ use App\Models\InvoiceSetting;
 use App\Models\Office;
 use App\Models\OfficeDraft;
 use App\Models\OfficeRecord;
+use App\Support\Accounts\Approvals;
 use App\Support\Accounts\OfficeRecordsHub;
+use App\Support\Accounts\ReplaysApprovals;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +26,7 @@ use Illuminate\Validation\Rule;
  * records with search, filters and CSV), one controller for all four: the
  * register's fields and statuses come from OfficeRecord::MODULES.
  */
-class OfficeRecordController extends Controller
+class OfficeRecordController extends Controller implements ReplaysApprovals
 {
     use GuardsAccounts;
 
@@ -128,14 +131,15 @@ class OfficeRecordController extends Controller
     /**
      * An action on a saved letter or agreement (completed, cancelled,
      * reviewed, closed): its date, the reason, any evidence, and the record
-     * moved to the status the action leads to.
+     * moved to the status the action leads to. As in the reference, it waits
+     * for review (स्वीकृति अनुरोध) unless the user may approve the register.
      */
     public function act(Request $request, OfficeRecord $record, $action)
     {
         $this->allow('edit');
         $config = OfficeRecord::MODULES[$record->module];
         abort_unless(isset($config['actions'][$action]) && $action !== 'update', 404);
-        [, , $status, $reasonRequired] = $config['actions'][$action];
+        [$ne, $en, , $reasonRequired] = $config['actions'][$action];
         if (in_array($record->status, $config['closed'] ?? [], true)) {
             return $this->back($record->module, __('A completed or cancelled record cannot be changed.'), false, null, 'warning');
         }
@@ -145,24 +149,47 @@ class OfficeRecordController extends Controller
             'files' => 'nullable|array|max:5',
             'files.*' => 'file|max:2048|mimes:jpg,jpeg,png,webp,pdf',
         ]);
-        $data = $record->data ?? [];
-        foreach ($request->file('files', []) as $file) {
-            $data['files'][] = ['name' => $file->getClientOriginalName(), 'path' => $file->store('uploads/office-records', 'public')];
-        }
-        $data['events'] = $this->event($record, $action, $valid['date'], $valid['reason'] ?? null);
-        $record->update(['status' => $status, 'data' => $data]);
+        // The evidence is kept now and joined to the record when the action runs.
+        $stored = collect($request->file('files', []))->map(fn ($file) => ['name' => $file->getClientOriginalName(), 'path' => $file->store('uploads/office-records', 'public')])->values()->all();
+        $done = Approvals::submit($record->module, $action, $record, ['date' => $valid['date'], 'reason' => $valid['reason'] ?? null, 'stored' => $stored], $this,
+            label: [$ne, $en], reason: $valid['reason'] ?? null);
 
-        return $this->back($record->module, __(':name saved', ['name' => $record->title]), false, $record);
+        return $done['done']
+            ? $this->back($record->module, __(':name saved', ['name' => $record->title]), false, $record)
+            : $this->back($record->module, Approvals::flash($done, '')['message'], false, null, 'info');
     }
 
-    /** Moves a record along its statuses (pending → completed...). */
+    /** Moves a record along its statuses (pending → completed...), reviewed as any other action. */
     public function status(Request $request, OfficeRecord $record)
     {
         $this->allow('edit');
         $data = $request->validate(['status' => ['required', Rule::in(array_keys(OfficeRecord::MODULES[$record->module]['statuses']))]]);
-        $record->update($data);
+        $done = Approvals::submit($record->module, 'status', $record, $data, $this, label: ['अवस्था बदल्ने', 'Change status']);
 
-        return $this->back($record->module, __(':name saved', ['name' => $record->title]));
+        return $done['done']
+            ? $this->back($record->module, __(':name saved', ['name' => $record->title]))
+            : $this->back($record->module, Approvals::flash($done, '')['message'], false, null, 'info');
+    }
+
+    /** Runs an action now, or when its approval request is approved. */
+    public function replayApproval(string $action, Model $record, array $payload)
+    {
+        abort_unless($record instanceof OfficeRecord, 404);
+        $config = OfficeRecord::MODULES[$record->module];
+        if (in_array($record->status, $config['closed'] ?? [], true)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['approval' => __('A completed or cancelled record cannot be changed.')]);
+        }
+        if ($action === 'status') {
+            return $record->update(['status' => $payload['status']]);
+        }
+        abort_unless(isset($config['actions'][$action]) && $action !== 'update', 404);
+        $data = $record->data ?? [];
+        foreach ($payload['stored'] ?? [] as $file) {
+            $data['files'][] = $file;
+        }
+        $data['events'] = $this->event($record, $action, $payload['date'], $payload['reason'] ?? null);
+
+        return $record->update(['status' => $config['actions'][$action][2], 'data' => $data]);
     }
 
     public function destroy(OfficeRecord $record)

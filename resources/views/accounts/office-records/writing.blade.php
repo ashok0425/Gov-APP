@@ -75,6 +75,7 @@
         @endif
 
         @include('accounts.partials.drafts', ['module' => 'writing'])
+        @include('accounts.partials.approval-requests', ['module' => 'writing'])
 
         <button type="button" class="nc-archive-toggle" id="recordsToggle" aria-expanded="true"><span class="nc-fold-label" id="recordsTitle"></span><span class="nc-fold-arrow" aria-hidden="true">👆</span></button>
         <section class="panel bcard" id="records" style="position:relative">
