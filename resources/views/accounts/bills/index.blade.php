@@ -851,7 +851,9 @@ function paintLines() {
     const tb = $('lines');
     tb.innerHTML = rows.map((r, i) => {
         const it = item(r.item), lots = SALES && it ? it.lots || [] : [];
-        const stock = SALES && it && it.stock !== null ? '<span class="line-stock ' + (Number(it.stock) < Number(r.qty || 0) ? 'low' : '') + '">' + t('बिक्रीयोग्य स्टक: ', 'Saleable stock: ') + it.stock + ' ' + esc(it.unit || '') + '</span>'
+        // Sales, as the reference's line: code • saleable stock • expiry of the batch it takes (picked, else the soonest).
+        const lot = SALES && it && it.track ? (r.batch ? lots.find(l => l.batch === r.batch) : lots.find(l => l.expiry)) : null;
+        const stock = SALES && it && it.stock !== null ? '<span class="line-stock ' + (Number(it.stock) < Number(r.qty || 0) ? 'low' : '') + '">' + esc([it.code ? t('कोड ', 'Code ') + it.code : '', t('बिक्रीयोग्य स्टक: ', 'Saleable stock: ') + it.stock + ' ' + (it.unit || ''), lot && lot.expiry ? t('म्याद ', 'Expiry ') + lot.expiry : ''].filter(Boolean).join(' • ')) + '</span>'
             // Purchases: the item's code and what is in stock now, as the reference's compact line has it.
             : DATA.side === 'purchases' && it ? '<span class="line-stock">' + esc([it.code, it.stock !== null ? t('हालको स्टक: ', 'In stock: ') + it.stock + ' ' + (it.unit || '') : ''].filter(Boolean).join(' · ')) + '</span>' : '';
         // Batch and expiry only for goods that track expiry (or a batch already written).
@@ -899,7 +901,7 @@ $('lines').addEventListener('input', e => {
     tr.querySelector('.amt').textContent = money(lineAmount(rows[i]));
     paintTotals();
 });
-$('lines').addEventListener('change', e => { if (e.target.dataset.f === 'batch') { const i = [...$('lines').children].indexOf(e.target.closest('tr')); rows[i].batch = e.target.value; } });
+$('lines').addEventListener('change', e => { if (e.target.dataset.f === 'batch') { const i = [...$('lines').children].indexOf(e.target.closest('tr')); rows[i].batch = e.target.value; if (SALES) paintLines(); } });
 $('lines').addEventListener('click', e => {
     const open = e.target.closest('[data-expand-row]'), fold = e.target.closest('[data-collapse-row]');
     if (open || fold) { const r = rows[Number((open || fold).dataset[open ? 'expandRow' : 'collapseRow'])]; if (r) { r.folded = !open; paintLines(); } return; }
