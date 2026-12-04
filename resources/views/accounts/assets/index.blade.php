@@ -104,8 +104,7 @@
                 <label><span id="fqLabel"></span><input type="search" id="fq" autocomplete="off"></label>
                 <label><span id="fStateLabel"></span><select id="fState" data-no-search></select></label>
                 <label><span id="fKindLabel"></span><select id="fKind" data-no-search></select></label>
-                <label><span id="fFromLabel"></span><input type="date" id="fFrom"></label>
-                <label><span id="fToLabel"></span><input type="date" id="fTo"></label>
+                @include('accounts.partials.archive-period', ['id' => 'f'])
                 <button type="button" id="fClear"></button>
             </div>
             <div class="archive-actions"><button type="button" id="csv"></button><button type="button" id="previewAll"></button></div>
@@ -373,7 +372,8 @@ function paintTop() {
 $('todayCalendar').onclick = () => { showBS = !showBS; paintTop(); };
 
 /* Records */
-const F = {q: '', state: '', kind: '', from: '', to: ''};
+const F = {q: '', state: '', kind: ''};
+const period = window.NCPeriod ? NCPeriod.bind('f', () => paintRecords()) : {test: () => true, reset() {}};
 function info(r) {
     const out = [];
     if (r.due > 0) out.push([t('बाँकी रकम', 'Outstanding'), money(r.due)]);
@@ -384,14 +384,14 @@ function info(r) {
 }
 function filtered() {
     return DATA.records.filter(r => NCSearch.match([r.code, r.name, r.reference, r.description, r.location, r.unit, kindLabel(r.kind), statusLabel(r.status)].join(' '), F.q)
-        && (!F.state || r.status === F.state) && (!F.kind || r.kind === F.kind) && (!F.from || (r.date || '') >= F.from) && (!F.to || (r.date || '') <= F.to));
+        && (!F.state || r.status === F.state) && (!F.kind || r.kind === F.kind) && period.test(r.date || ''));
 }
 function paintRecords() {
     $('recordsTitle').textContent = t('सम्पत्ति / जिन्सी अभिलेख', 'Asset / supplies records') + ' · ' + DATA.records.length;
     $('fqLabel').textContent = t('नाम / कोड / सन्दर्भ', 'Name / code / reference'); $('fq').placeholder = t('सामानको नाम / कोड / राखिएको स्थान / सन्दर्भ', 'Item name / code / location / reference');
-    $('fStateLabel').textContent = t('अवस्था', 'Status'); $('fKindLabel').textContent = t('प्रकार', 'Type'); $('fFromLabel').textContent = t('मिति देखि', 'Date from'); $('fToLabel').textContent = t('मिति सम्म', 'Date to');
+    $('fStateLabel').textContent = t('अवस्था', 'Status'); $('fKindLabel').textContent = t('प्रकार', 'Type');
     $('fClear').textContent = t('फिल्टर हटाउनुहोस्', 'Clear filters'); $('csv').textContent = t('CSV निकाल्नुहोस्', 'Export CSV');
-    $('previewAll').textContent = Object.values(F).some(Boolean) ? t('फिल्टर अनुसार प्रिभ्यु', 'Filtered preview') : t('प्रिभ्यु', 'Preview');
+    $('previewAll').textContent = (Object.values(F).some(Boolean) || $('fPeriod').value) ? t('फिल्टर अनुसार प्रिभ्यु', 'Filtered preview') : t('प्रिभ्यु', 'Preview');
     const fill = (el, list) => { const v = el.value; el.innerHTML = list.map(([k, n]) => '<option value="' + esc(k) + '">' + esc(n) + '</option>').join(''); el.value = v; };
     fill($('fState'), [['', t('सबै', 'All')], ...Object.keys(STATUS).map(s => [s, statusLabel(s)])]);
     fill($('fKind'), [['', t('सबै', 'All')], ...Object.keys(KINDS).map(k => [k, kindLabel(k)])]);
@@ -440,8 +440,8 @@ $('printView').onclick = () => { const w = window.open('', '_blank'); if (!w) re
 $('recordsToggle').onclick = () => { $('records').hidden = !$('records').hidden; $('recordsToggle').querySelector('.nc-fold-arrow').textContent = $('records').hidden ? '👇' : '👆'; };
 $('filtersToggle').onclick = () => { $('filters').hidden = !$('filters').hidden; };
 $('fq').oninput = () => { F.q = $('fq').value; paintRecords(); };
-for (const [id, k] of [['fState', 'state'], ['fKind', 'kind'], ['fFrom', 'from'], ['fTo', 'to']]) $(id).onchange = () => { F[k] = $(id).value; paintRecords(); };
-$('fClear').onclick = () => { Object.keys(F).forEach(k => F[k] = ''); ['fq', 'fState', 'fKind', 'fFrom', 'fTo'].forEach(id => $(id).value = ''); paintRecords(); };
+for (const [id, k] of [['fState', 'state'], ['fKind', 'kind']]) $(id).onchange = () => { F[k] = $(id).value; paintRecords(); };
+$('fClear').onclick = () => { Object.keys(F).forEach(k => F[k] = ''); ['fq', 'fState', 'fKind'].forEach(id => $(id).value = ''); period.reset(); paintRecords(); };
 $('csv').onclick = () => {
     const head = ['Code', 'Name', 'Type', 'Date', 'Status', 'Cost', 'Quantity', 'Unit', 'Book value', 'Outstanding', 'Location', 'Reference'];
     const rows = filtered().map(r => [r.code, r.name, kindLabel(r.kind), r.date, statusLabel(r.status), r.cost, r.quantity, r.unit, r.posted ? r.bookValue : '', r.due || '', r.location || '', r.reference || '']);

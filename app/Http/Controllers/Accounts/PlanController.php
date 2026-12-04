@@ -121,6 +121,8 @@ class PlanController extends Controller
 
         return [
             'id' => $b->id, 'year' => $b->fiscal_year, 'title' => $b->title, 'available' => $b->available,
+            // For the period filter: when a plan was last kept (else when the budget was).
+            'updated' => substr((string) (collect($plans)->pluck('updated_at')->filter()->max() ?? $b->updated_at?->toDateString() ?? ''), 0, 10),
             'programs' => collect($b->programs ?? [])->map(fn ($p, $i) => [
                 'index' => $i, 'name' => $p['name'], 'sector' => $b->sectors[$p['sector']]['name'] ?? '', 'amount' => (float) $p['amount'],
                 'income' => round($actuals[$i]['income'] ?? 0, 2), 'spent' => round($actuals[$i]['spent'] ?? 0, 2),

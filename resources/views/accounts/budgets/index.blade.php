@@ -180,6 +180,7 @@
                 <label><span id="fqLabel"></span><input type="search" id="fq" autocomplete="off"></label>
                 <label><span id="fYearLabel"></span><select id="fYear" data-no-search></select></label>
                 <label><span id="fStateLabel"></span><select id="fState" data-no-search></select></label>
+                @include('accounts.partials.archive-period', ['id' => 'f'])
                 <button type="button" id="fClear"></button>
             </div>
             <div class="archive-actions"><button type="button" id="csv"></button><button type="button" id="previewAll"></button></div>
@@ -467,12 +468,14 @@ function card(r) {
         + (r.status === 'approved' && r.programs.length ? '<div class="field-hint" style="margin-top:6px">' + r.programs.map((p, i) => { const a = r.actuals[i] || {income: 0, spent: 0}; return '<div>' + esc(p.name) + ': ' + t('बजेट ', 'Budget ') + cash(p.amount) + ' · ' + t('खर्च ', 'Spent ') + cash(a.spent) + ' · ' + t('खर्चपछि बाँकी बजेट ', 'Budget left after spending ') + cash(Number(p.amount || 0) - a.spent) + (a.income ? ' · ' + t('आम्दानी ', 'Income ') + cash(a.income) : '') + '</div>'; }).join('') + '</div>' : '')
         + '<footer><span class="badge-pos ' + (r.status === 'approved' ? 'paid' : r.status === 'incomplete' ? 'overdue' : '') + '">' + esc(statusLabel(r.status)) + '</span><div>'
         + '<button type="button" data-view="' + r.id + '">' + t('हेर्नुहोस्', 'View') + '</button> '
+        + '<button type="button" data-preview="' + esc(r.print) + '">' + t('प्रिभ्यु', 'Preview') + '</button> '
         + '<a href="' + esc(r.print) + '" target="_blank"><button type="button">' + t('प्रिन्ट', 'Print') + '</button></a> '
         + (DATA.can.delete && r.status !== 'approved' ? '<form method="POST" action="' + esc(r.destroy) + '" style="display:inline" onsubmit="return confirm(' + esc(JSON.stringify(t('हटाउने? ', 'Delete? ') + (r.year || '') + ' ' + r.title)) + ')"><input type="hidden" name="_token" value="' + esc(DATA.csrf) + '"><input type="hidden" name="_method" value="DELETE"><button>×</button></form>' : '')
         + '</div></footer></article>';
 }
 const F = {q: '', year: '', state: ''};
-function filtered() { return DATA.records.filter(r => NCSearch.match([r.year, r.title, r.description, r.decision_no, r.minute, ...r.incomes.map(x => x.name), ...r.sectors.map(x => x.name), ...r.programs.map(x => x.name)].join(' '), F.q) && (!F.year || r.year === F.year) && (!F.state || r.status === F.state)); }
+const period = window.NCPeriod ? NCPeriod.bind('f', () => paintRecords()) : {test: () => true, reset() {}};
+function filtered() { return DATA.records.filter(r => period.test(r.updated || '') && NCSearch.match([r.year, r.title, r.description, r.decision_no, r.minute, ...r.incomes.map(x => x.name), ...r.sectors.map(x => x.name), ...r.programs.map(x => x.name)].join(' '), F.q) && (!F.year || r.year === F.year) && (!F.state || r.status === F.state)); }
 function paintRecords() {
     const drafts = DATA.records.filter(r => r.status === 'incomplete');
     $('draftTitle').textContent = t('मस्यौदा', 'Drafts'); $('draftCount').textContent = drafts.length;
@@ -481,7 +484,7 @@ function paintRecords() {
     $('fqLabel').textContent = t('नाम वा कार्यक्रम खोज्नुहोस्', 'Search name or program'); $('fq').placeholder = t('नाम / कार्यक्रम / निर्णय खोज्नुहोस्', 'Name / program / decision');
     $('fYearLabel').textContent = t('आर्थिक वर्ष', 'Fiscal year'); $('fStateLabel').textContent = t('अवस्था', 'Status');
     $('fClear').textContent = t('रिसेट', 'Reset'); $('csv').textContent = t('CSV निकाल्नुहोस्', 'Export CSV');
-    $('previewAll').textContent = F.q || F.year || F.state ? t('फिल्टर अनुसार Preview / Print', 'Filtered preview / print') : t('सबै अभिलेख Preview / Print', 'Preview / print all');
+    $('previewAll').textContent = F.q || F.year || F.state || $('fPeriod').value ? t('फिल्टर अनुसार Preview / Print', 'Filtered preview / print') : t('सबै अभिलेख Preview / Print', 'Preview / print all');
     const opts = (el, list) => { const v = el.value; el.innerHTML = list.map(([k, n]) => '<option value="' + esc(k) + '">' + esc(n) + '</option>').join(''); el.value = v; };
     opts($('fYear'), [['', t('सबै आर्थिक वर्ष', 'All fiscal years')], ...[...new Set(DATA.records.map(r => r.year).filter(Boolean))].sort().reverse().map(y => [y, y])]);
     opts($('fState'), [['', t('सबै अवस्था', 'All statuses')], ...Object.keys(STATUS).map(s => [s, statusLabel(s)])]);
@@ -489,13 +492,14 @@ function paintRecords() {
     $('count').textContent = t('अभिलेख: ', 'Records: ') + list.length;
     $('results').innerHTML = list.map(card).join('') || '<p>' + t('अभिलेख भेटिएन।', 'No matching records.') + '</p>';
 }
+document.addEventListener('click', e => { const p = e.target.closest('[data-preview]'); if (p) NCPreview.open(p.dataset.preview); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (!b) return; const r = DATA.records.find(x => String(x.id) === b.dataset.view); if (r) { load(r); openForm(true); $('budForm').scrollIntoView({behavior: 'smooth', block: 'start'}); } });
 $('recordsToggle').onclick = () => { $('records').hidden = !$('records').hidden; $('recordsToggle').setAttribute('aria-expanded', String(!$('records').hidden)); $('recordsToggle').querySelector('.nc-fold-arrow').textContent = $('records').hidden ? '👇' : '👆'; };
 $('filtersToggle').onclick = () => { $('filters').hidden = !$('filters').hidden; };
 $('fq').oninput = () => { F.q = $('fq').value; paintRecords(); };
 $('fYear').onchange = () => { F.year = $('fYear').value; paintRecords(); };
 $('fState').onchange = () => { F.state = $('fState').value; paintRecords(); };
-$('fClear').onclick = () => { F.q = F.year = F.state = ''; $('fq').value = $('fYear').value = $('fState').value = ''; paintRecords(); };
+$('fClear').onclick = () => { F.q = F.year = F.state = ''; $('fq').value = $('fYear').value = $('fState').value = ''; period.reset(); paintRecords(); };
 $('csv').onclick = () => {
     const head = [t('आर्थिक वर्ष', 'Fiscal year'), t('शीर्षक', 'Title'), t('अवस्था', 'Status'), t('अनुमानित आम्दानी', 'Estimated income'), t('क्षेत्रगत बाँडफाँट', 'Allocated'), t('निर्णय नं.', 'Decision no.')];
     const rows = filtered().map(r => [r.year, r.title, statusLabel(r.status), r.available, r.allocated, r.decision_no || '']);

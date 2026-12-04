@@ -117,6 +117,7 @@
                 <label><span id="fqLabel"></span><input type="search" id="fq" autocomplete="off"></label>
                 <label><span id="fYearLabel"></span><select id="fYear" data-no-search></select></label>
                 <label><span id="fStateLabel"></span><select id="fState" data-no-search></select></label>
+                @include('accounts.partials.archive-period', ['id' => 'f'])
                 <button type="button" id="fClear"></button>
             </div>
             <div class="archive-actions"><button type="button" id="csv"></button><button type="button" id="previewAll"></button></div>
@@ -294,20 +295,21 @@ function openForm(open) { $('planForm').hidden = !open; $('begin').setAttribute(
 $('begin').onclick = () => openForm($('planForm').hidden);
 
 const F = {q: '', year: '', state: ''};
-function filtered() { return DATA.records.filter(r => NCSearch.match([r.year, r.title, ...r.programs.flatMap(p => [p.name, p.sector, p.plan?.responsible, p.plan?.location, p.plan?.target])].join(' '), F.q) && (!F.year || r.year === F.year) && (!F.state || F.state === 'approved')); }
+const period = window.NCPeriod ? NCPeriod.bind('f', () => paintRecords()) : {test: () => true, reset() {}};
+function filtered() { return DATA.records.filter(r => period.test(r.updated || '') && NCSearch.match([r.year, r.title, ...r.programs.flatMap(p => [p.name, p.sector, p.plan?.responsible, p.plan?.location, p.plan?.target])].join(' '), F.q) && (!F.year || r.year === F.year) && (!F.state || F.state === 'approved')); }
 function card(r) {
     const made = r.programs.filter(p => p.plan).length;
     return '<article class="archive-card"><header><strong>' + esc((r.year || '—') + ' · ' + (r.title || t('वार्षिक बजेट', 'Annual budget'))) + '</strong><small>' + t('स्वीकृत', 'Approved') + ' · ' + cash(r.available) + '</small></header>'
         + '<div class="archive-metrics"><div><small>' + t('कार्यक्रम', 'Programs') + '</small><strong>' + r.programs.length + '</strong></div><div><small>' + t('कार्ययोजना बनेका', 'Plans made') + '</small><strong>' + made + '</strong></div><div><small>' + t('कार्ययोजना लागत', 'Plan cost') + '</small><strong>' + cash(r.programs.reduce((n, p) => n + num(p.plan ? p.plan.estimate : p.amount), 0)) + '</strong></div></div>'
         + '<div class="prog-list">' + r.programs.map(p => '<div>' + esc((p.sector ? p.sector + ' / ' : '') + p.name) + ' · ' + (p.plan ? esc(statusLabel(p.plan.progress)) + ' · ' + num(p.plan.percent) + '% · ' + cash(p.plan.estimate) : '<span class="field-hint">' + t('कार्ययोजना बाँकी', 'No plan yet') + '</span>') + '</div>').join('') + '</div>'
-        + '<footer><span class="badge-pos paid">' + t('स्वीकृत', 'Approved') + '</span><div><button type="button" data-view="' + r.id + '">' + t('हेर्नुहोस्', 'View') + '</button></div></footer></article>';
+        + '<footer><span class="badge-pos paid">' + t('स्वीकृत', 'Approved') + '</span><div><button type="button" data-view="' + r.id + '">' + t('हेर्नुहोस्', 'View') + '</button> <button type="button" data-preview="' + r.id + '">' + t('प्रिभ्यु', 'Preview') + '</button></div></footer></article>';
 }
 function paintRecords() {
     $('recordsTitle').textContent = t('अभिलेख', 'Records') + ' · ' + DATA.records.length;
     $('fqLabel').textContent = t('नाम वा कार्यक्रम खोज्नुहोस्', 'Search name or program'); $('fq').placeholder = t('नाम / कार्यक्रम / निर्णय खोज्नुहोस्', 'Name / program / decision');
     $('fYearLabel').textContent = t('आर्थिक वर्ष', 'Fiscal year'); $('fStateLabel').textContent = t('अवस्था', 'Status');
     $('fClear').textContent = t('रिसेट', 'Reset'); $('csv').textContent = t('CSV निकाल्नुहोस्', 'Export CSV');
-    $('previewAll').textContent = F.q || F.year || F.state ? t('फिल्टर अनुसार Preview / Print', 'Filtered preview / print') : t('सबै अभिलेख Preview / Print', 'Preview / print all');
+    $('previewAll').textContent = F.q || F.year || F.state || $('fPeriod').value ? t('फिल्टर अनुसार Preview / Print', 'Filtered preview / print') : t('सबै अभिलेख Preview / Print', 'Preview / print all');
     const opts = (el, list) => { const v = el.value; el.innerHTML = list.map(([k, n]) => '<option value="' + esc(k) + '">' + esc(n) + '</option>').join(''); el.value = v; };
     opts($('fYear'), [['', t('सबै आर्थिक वर्ष', 'All fiscal years')], ...[...new Set(DATA.records.map(r => r.year).filter(Boolean))].sort().reverse().map(y => [y, y])]);
     opts($('fState'), [['', t('सबै अवस्था', 'All statuses')], ['draft', t('तयारीमा', 'Preparing')], ['approved', t('स्वीकृत', 'Approved')]]);
@@ -323,7 +325,15 @@ function paintRecords() {
     }
 }
 function previewRows() { return filtered().flatMap(r => r.programs.map(p => [r.year, (p.sector ? p.sector + ' / ' : '') + p.name, p.plan ? p.plan.estimate : p.amount, p.plan ? statusLabel(p.plan.progress) : t('कार्ययोजना बाँकी', 'No plan yet'), p.plan ? num(p.plan.percent) + '%' : ''])); }
+/* One budget's work plan on an A4 sheet (NCPreview). */
+function previewPlan(r) {
+    const rows = r.programs.map(p => '<tr><td>' + esc((p.sector ? p.sector + ' / ' : '') + p.name) + '</td><td class="n">' + cash(p.amount) + '</td><td class="n">' + (p.plan ? cash(p.plan.estimate) : '') + '</td><td>' + esc(p.plan ? [p.plan.start, p.plan.end].filter(Boolean).join(' → ') : '') + '</td><td>' + esc(p.plan ? p.plan.responsible || '' : '') + '</td><td>' + (p.plan ? esc(statusLabel(p.plan.progress)) + ' · ' + num(p.plan.percent) + '%' : esc(t('कार्ययोजना बाँकी', 'No plan yet'))) + '</td></tr>').join('');
+    NCPreview.open(null, '<!doctype html><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;margin:0;padding:18mm 14mm;font-size:12px;color:#222}h2{color:#741128;margin:0 0 4px}table{border-collapse:collapse;width:100%;margin-top:12px}th,td{border:1px solid #bbb;padding:6px;text-align:left;vertical-align:top}th{background:#fbf2f5}.n{text-align:right}</style>'
+        + '<h2>' + esc(t('कार्ययोजना', 'Work plan')) + ' · ' + esc(r.year || '') + '</h2><div>' + esc(r.title || '') + ' · ' + esc(t('स्वीकृत बजेट ', 'Approved budget ')) + cash(r.available) + '</div>'
+        + '<table><thead><tr><th>' + t('कार्यक्रम', 'Program') + '</th><th class="n">' + t('बजेट', 'Budget') + '</th><th class="n">' + t('कार्ययोजना लागत', 'Plan cost') + '</th><th>' + t('अवधि', 'Period') + '</th><th>' + t('जिम्मेवार', 'Responsible') + '</th><th>' + t('प्रगति', 'Progress') + '</th></tr></thead><tbody>' + rows + '</tbody></table>');
+}
 $('results').onclick = e => {
+    const pv = e.target.closest('[data-preview]'); if (pv) { const r = DATA.records.find(x => String(x.id) === pv.dataset.preview); if (r) previewPlan(r); return; }
     const b = e.target.closest('[data-view]'); if (!b) return;
     $('planYear').value = b.dataset.view; $('planProgram').value = ''; fillPrograms(); loadPlan(); openForm(true);
     $('planForm').scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -333,7 +343,7 @@ $('filtersToggle').onclick = () => { $('filters').hidden = !$('filters').hidden;
 $('fq').oninput = () => { F.q = $('fq').value; paintRecords(); };
 $('fYear').onchange = () => { F.year = $('fYear').value; paintRecords(); };
 $('fState').onchange = () => { F.state = $('fState').value; paintRecords(); };
-$('fClear').onclick = () => { F.q = F.year = F.state = ''; $('fq').value = $('fYear').value = $('fState').value = ''; paintRecords(); };
+$('fClear').onclick = () => { F.q = F.year = F.state = ''; $('fq').value = $('fYear').value = $('fState').value = ''; period.reset(); paintRecords(); };
 $('csv').onclick = () => {
     const head = [t('आर्थिक वर्ष', 'Fiscal year'), t('कार्यक्रम', 'Program'), t('कार्ययोजना लागत', 'Plan cost'), t('अवस्था', 'Status'), t('प्रगति', 'Progress')];
     const c = v => '"' + String(/^[=+@\-\t\r]/.test(String(v ?? '')) ? "'" + v : (v ?? '')).replace(/"/g, '""') + '"';
