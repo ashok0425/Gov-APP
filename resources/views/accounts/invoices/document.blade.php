@@ -9,10 +9,10 @@
     // Which page the bill belongs to: its signature lines and wording follow the reference's.
     $billSide = \App\Http\Controllers\Accounts\BillController::isBill($invoice) ? \App\Http\Controllers\Accounts\BillController::sideOf($invoice) : null;
     $ne = str_starts_with(app()->getLocale(), 'ne');
-    $signLines = [
-        'sales' => $ne ? ['तयार गर्ने', 'स्वीकृत गर्ने', 'सामान बुझ्ने', 'रकम बुझ्ने', 'रकम बुझाउने'] : ['Prepared by', 'Approved by', 'Goods received by', 'Amount received by', 'Amount paid by'],
-        'purchases' => $ne ? ['तयार गर्ने', 'स्वीकृत गर्ने', 'सामान बुझ्ने', 'भुक्तानी गर्ने', 'रकम बुझ्ने'] : ['Prepared by', 'Approved by', 'Goods received by', 'Paid by', 'Payment received by'],
-    ][$billSide] ?? [__('Received by'), __('Authorised signature')];
+    // Sales and purchases: the lines ticked on the bill page (बिलको हस्ताक्षर सेटिङ); the money lines once something was paid.
+    $signLines = in_array($billSide, ['sales', 'purchases'], true)
+        ? $settings->signLabels($billSide, (float) $invoice->paid > 0, $ne)
+        : [__('Received by'), __('Authorised signature')];
 @endphp
 <div class="acc-doc">
     @if ($invoice->exists && $invoice->is_saved)
@@ -129,7 +129,7 @@
         <p class="mb-2 small"><span class="text-muted">{{ __('Terms & conditions') }}:</span><br>{!! nl2br(e($settings->terms)) !!}</p>
     @endif
 
-    @if ($settings->show_signature)
+    @if ($settings->show_signature && $signLines)
         <div class="sign" @if (count($signLines) > 2) style="gap:14px" @endif>
             @foreach ($signLines as $sign)
                 <div>{{ $sign }}</div>

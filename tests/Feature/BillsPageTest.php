@@ -380,6 +380,30 @@ class BillsPageTest extends TestCase
         $this->assertEquals(100.0, (float) Invoice::withSaved()->latest('id')->first()->total);
     }
 
+    public function test_the_bill_signature_lines_are_chosen_once_on_the_page(): void
+    {
+        [, $buy] = $this->product('Sugar', 100, 150);
+        $supplier = Party::create(['type' => 'supplier', 'name' => 'Wholesaler', 'status' => 1]);
+        $this->get(route('accounts.bills.purchases'))->assertOk()->assertSee('id="signChecks"', false);
+
+        // Only "prepared" and the money line: an unpaid bill prints "prepared" alone, a paid one both.
+        $this->postJson(route('accounts.bills.signatures', 'purchases'), ['lines' => ['prepared', 'fundsPaid', 'nonsense']])->assertStatus(422);
+        $this->postJson(route('accounts.bills.signatures', 'purchases'), ['lines' => ['prepared', 'fundsPaid']])->assertOk()->assertJson(['lines' => ['prepared', 'fundsPaid']]);
+        InvoiceSetting::forget();
+        $settings = InvoiceSetting::current();
+        $this->assertSame(['Prepared by'], $settings->signLabels('purchases', false, false));
+        $this->assertSame(['तयार गर्ने', 'रकम बुझ्ने'], $settings->signLabels('purchases', true, true));
+        // Sales keep all five until chosen.
+        $this->assertCount(5, $settings->signLabels('sales', true, true));
+
+        $this->post(route('accounts.bills.store', 'purchases'), ['type' => 'expense', 'party_id' => $supplier->id, 'date' => today()->toDateString(), 'issue' => 1,
+            'lines' => [['account_item_id' => $buy->id, 'quantity' => 1, 'rate' => 100]], 'paid_now' => 0])->assertSessionHasNoErrors();
+        $bill = Invoice::withSaved()->latest('id')->firstOrFail();
+        $html = $this->get(route('accounts.invoices.show', $bill))->assertOk()->getContent();
+        $this->assertStringContainsString('Prepared by', $html);
+        $this->assertStringNotContainsString('Goods received by', $html);
+    }
+
     public function test_a_sale_is_saved_first_and_counts_nowhere_until_it_is_issued(): void
     {
         [$product, $buy, $sell] = $this->product('Sugar', 60, 90);

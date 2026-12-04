@@ -193,6 +193,18 @@ class BillController extends InvoiceController
     }
 
     /** An income or expense kept unfinished, to complete later. It touches nothing in the books. */
+    /** बिलको हस्ताक्षर सेटिङ: the signature lines this office's sale or purchase bills print, chosen once. */
+    public function signatures(Request $request, $side)
+    {
+        $this->allow('edit');
+        $data = $request->validate(['lines' => 'nullable|array', 'lines.*' => ['string', Rule::in(array_keys(InvoiceSetting::SIGN_LINES))]]);
+        $settings = InvoiceSetting::current();
+        abort_unless($settings->exists, 404);
+        $settings->update(['bill_signatures' => array_merge($settings->bill_signatures ?? [], [$side => array_values(array_unique($data['lines'] ?? []))])]);
+
+        return response()->json(['lines' => $settings->signKeys($side)]);
+    }
+
     public function saveDraft(Request $request, $side)
     {
         $this->allow('create');

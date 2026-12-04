@@ -21,7 +21,38 @@ class InvoiceSetting extends Model
         'default_tax_percent' => 'float',
         'show_signature' => 'boolean',
         'funds' => 'array',
+        'bill_signatures' => 'array',
     ];
+
+    /** The signature lines a bill can print, by key: [ne, en] for sales and for purchases. */
+    public const SIGN_LINES = [
+        'prepared' => [['तयार गर्ने', 'Prepared by'], ['तयार गर्ने', 'Prepared by']],
+        'approved' => [['स्वीकृत गर्ने', 'Approved by'], ['स्वीकृत गर्ने', 'Approved by']],
+        'goods' => [['सामान बुझ्ने', 'Goods received by'], ['सामान बुझ्ने', 'Goods received by']],
+        'fundsReceived' => [['रकम बुझ्ने', 'Amount received by'], ['भुक्तानी गर्ने', 'Paid by']],
+        'fundsPaid' => [['रकम बुझाउने', 'Amount paid by'], ['रकम बुझ्ने', 'Payment received by']],
+    ];
+
+    /** The lines ticked for sales or purchases (all, until someone chooses). */
+    public function signKeys(string $side): array
+    {
+        $chosen = ($this->bill_signatures ?? [])[$side] ?? null;
+
+        return is_array($chosen) ? array_values(array_intersect(array_keys(self::SIGN_LINES), $chosen)) : array_keys(self::SIGN_LINES);
+    }
+
+    /**
+     * The labels a bill prints: the lines ticked, and the money lines only
+     * once something was received or paid, as in the reference.
+     */
+    public function signLabels(string $side, bool $paid, bool $nepali): array
+    {
+        $i = $side === 'purchases' ? 1 : 0;
+
+        return collect($this->signKeys($side))
+            ->reject(fn ($k) => ! $paid && in_array($k, ['fundsReceived', 'fundsPaid'], true))
+            ->map(fn ($k) => self::SIGN_LINES[$k][$i][$nepali ? 0 : 1])->values()->all();
+    }
 
     /** The column defaults, for the stand-in used when no office is open. */
     protected $attributes = [

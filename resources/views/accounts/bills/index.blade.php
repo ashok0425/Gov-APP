@@ -11,6 +11,7 @@
     // Income and Expenses: one source and amount with its tax, as in the reference (BillController::simple).
     $free = in_array($side, ['income', 'expenses'], true);
     $oldInput = session()->getOldInput();
+    $signs = in_array($side, ['sales', 'purchases'], true) ? ['lines' => $settings->signKeys($side), 'url' => route('accounts.bills.signatures', $side), 'edit' => (bool) ($can['edit'] ?? false)] : null;
     $business = ['name' => $settings->business_name, 'address' => $settings->address, 'phone' => $settings->phone, 'pan' => $settings->tax_number, 'sign' => (bool) $settings->show_signature];
     $productsStore = \Illuminate\Support\Facades\Route::has('accounts.products.store') ? route('accounts.products.store') : null;
 @endphp
@@ -385,6 +386,7 @@
         <details class="fold">
             <summary id="signTitle"></summary>
             <p class="field-hint" id="signText" style="font-size:14px"></p>
+            @if (in_array($side, ['sales', 'purchases'], true))<div id="signChecks" style="display:grid;gap:6px;margin:8px 0"></div><p class="field-hint" id="signStatus" role="status"></p>@endif
             @if ($can['settings'] && Auth::user()->isSuperAdmin())<a class="link-btn" href="{{ route('accounts.settings.edit') }}" id="signLink"></a>@endif
         </details>
     </div>
@@ -537,6 +539,8 @@ const DATA = {
     agreements: @json($agreements),
     headings: @json($headings ?? []),
     business: @json($business),
+    // बिलको हस्ताक्षर सेटिङ: the lines ticked for this side, and where a change is kept (sales and purchases).
+    signs: @json($signs),
     issuedBill: @json(session('issued_bill')),
     openBill: @json(request()->integer('bill') ?: null),
     corrections: @json($corrections),
@@ -1607,6 +1611,29 @@ $('results').onclick = e => {
     const d = e.target.closest('[data-open-draft]'); if (d) { $('draftList')?.querySelector('[data-complete="' + d.dataset.openDraft + '"]')?.click(); }
 };
 
+/* ---------- बिलको हस्ताक्षर सेटिङ: the signature lines, chosen once for the office ---------- */
+const SIGNS = DATA.signs, B_SIGN = () => !!DATA.business.sign;
+const SIGN_NAMES = () => SALES
+    ? {prepared: t('तयार गर्ने', 'Prepared by'), approved: t('स्वीकृत गर्ने', 'Approved by'), goods: t('सामान बुझ्ने', 'Goods received by'), fundsReceived: t('रकम बुझ्ने', 'Amount received by'), fundsPaid: t('रकम बुझाउने', 'Amount paid by')}
+    : {prepared: t('तयार गर्ने', 'Prepared by'), approved: t('स्वीकृत गर्ने', 'Approved by'), goods: t('सामान बुझ्ने', 'Goods received by'), fundsReceived: t('भुक्तानी गर्ने', 'Paid by'), fundsPaid: t('रकम बुझ्ने', 'Payment received by')};
+/* The lines a bill prints: the ones ticked, the money lines only once something was received or paid. */
+function signLabels(paid) {
+    const names = SIGN_NAMES(), keys = SIGNS ? SIGNS.lines : Object.keys(names);
+    return keys.filter(k => paid || !['fundsReceived', 'fundsPaid'].includes(k)).map(k => names[k]);
+}
+function paintSigns() {
+    if (!SIGNS || !$('signChecks')) return;
+    const names = SIGN_NAMES();
+    $('signChecks').innerHTML = Object.keys(names).map(k => '<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" data-sign="' + k + '"' + (SIGNS.lines.includes(k) ? ' checked' : '') + (SIGNS.edit ? '' : ' disabled') + ' style="width:18px;min-height:18px">' + esc(names[k]) + '</label>').join('');
+}
+if ($('signChecks')) $('signChecks').addEventListener('change', async e => {
+    const box = e.target.closest('[data-sign]'); if (!box) return;
+    const before = SIGNS.lines.slice(), lines = [...$('signChecks').querySelectorAll('[data-sign]:checked')].map(x => x.dataset.sign), body = new FormData();
+    lines.forEach(k => body.append('lines[]', k));
+    try { SIGNS.lines = (await post(SIGNS.url, body)).lines || lines; $('signStatus').textContent = t('हस्ताक्षर सेटिङ सुरक्षित भयो।', 'Signature settings saved.'); }
+    catch (err) { SIGNS.lines = before; paintSigns(); $('signStatus').textContent = t('सेटिङ सुरक्षित भएन: ', 'Settings could not be saved: ') + err.message; }
+});
+
 /* ---------- a bill opened from the records: in the page, as the reference has it ---------- */
 const METHOD_NAMES = () => ({cash: t('नगद', 'Cash'), bank: t('बैंक', 'Bank'), online: t('अनलाइन', 'Online'), wallet: t('डिजिटल वालेट', 'Digital wallet'), cheque: t('चेक', 'Cheque'), other: t('अन्य', 'Other'), credit: t('उधारो', 'Credit'), tds: t('कर कट्टी', 'Tax withheld'), tds_final: t('अन्तिम कर कट्टी', 'Final withholding')});
 function billDoc(b) {
@@ -1619,8 +1646,8 @@ function billDoc(b) {
     const paid = issued(b) ? b.paid : (b.paidNow || 0), due = round(b.total - paid);
     const sums = [[t('उपजम्मा', 'Subtotal'), b.subtotal], ...(b.discount > 0 ? [[t('छुट', 'Discount'), b.discount]] : []), ...(b.tax > 0 ? [[b.taxName || t('कर', 'Tax'), b.tax]] : []),
         [t('कुल', 'Total'), b.total], [S(t('प्राप्त रकम', 'Received'), t('भुक्तानी रकम', 'Paid')) + ' (' + (METHOD_NAMES()[b.method] || b.method || '') + ')', paid], [S(t('लिन बाँकी रकम', 'Still to collect'), t('तिर्न बाँकी रकम', 'Still to pay')), due]];
-    const signs = B.sign ? '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:40px">' + (SALES ? [t('तयार गर्ने', 'Prepared by'), t('स्वीकृत गर्ने', 'Approved by'), t('सामान बुझ्ने', 'Goods received by'), t('रकम बुझ्ने', 'Amount received by'), t('रकम बुझाउने', 'Amount paid by')]
-        : [t('तयार गर्ने', 'Prepared by'), t('स्वीकृत गर्ने', 'Approved by'), t('सामान बुझ्ने', 'Goods received by'), t('भुक्तानी गर्ने', 'Paid by'), t('रकम बुझ्ने', 'Payment received by')]).map(x => '<div style="flex:1 1 110px;border-top:1px solid #888;text-align:center;font-size:12px;padding-top:4px">' + esc(x) + '</div>').join('') + '</div>' : '';
+    const signLines = signLabels(paid > 0);
+    const signs = B.sign && signLines.length ? '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:40px">' + signLines.map(x => '<div style="flex:1 1 110px;border-top:1px solid #888;text-align:center;font-size:12px;padding-top:4px">' + esc(x) + '</div>').join('') + '</div>' : '';
     const extra = [b.agreement ? t('सम्झौता: ', 'Agreement: ') + b.agreement : '', b.budgetLabel ? t('बजेट / कार्यक्रम: ', 'Budget / programme: ') + b.budgetLabel : '', b.referenceNote, b.note].filter(Boolean);
     const files = (b.files || []).length ? '<p><small>' + t('प्रमाण: ', 'Proof: ') + b.files.map(f => '<a href="' + esc(f.url) + '" target="_blank">' + esc(f.name) + '</a>').join(' · ') + '</small></p>' : '';
     return head + who + lines + '<div style="margin-top:10px">' + sums.map(([l, n], i) => '<div class="sumrow' + (i === sums.length - 1 ? ' total' : '') + '"><span>' + esc(l) + '</span><b>' + money(n) + '</b></div>').join('') + '</div>'
@@ -1783,7 +1810,11 @@ function paintCorrections() {
     $('histTitle').textContent = t('परिवर्तनको इतिहास · ', 'Change history · ') + done.length;
     $('histList').innerHTML = done.map(corrCard).join('') || '<p class="field-hint">' + t('अहिलेसम्म कुनै परिवर्तन छैन।', 'No changes yet.') + '</p>';
     $('signTitle').textContent = t('बिलको हस्ताक्षर सेटिङ', 'Signature on bills');
-    $('signText').textContent = t('छापिने बिलमा हस्ताक्षर देखाउने वा नदेखाउने, सर्त र तलको टिप्पणी संस्थाको सेटिङबाट मिलाउनुहोस्।', 'Whether printed bills show a signature, their terms and footer note are set in the organization setup.');
+    $('signText').textContent = SIGNS ? (B_SIGN()
+            ? t('एकपटक छान्नुहोस्। नयाँ बिल र सच्याएको बिलमा यही सेटिङ आफैँ लागू हुन्छ। प्राप्त/भुक्तानी भइसकेको बिलमा मात्रै रकमको हस्ताक्षर लाइन देखिन्छ।', 'Choose once. It applies to new and corrected bills by itself. The money lines appear only once something was received or paid.')
+            : t('संस्थाको सेटिङमा बिलमा हस्ताक्षर देखाउने बन्द छ; खोलेपछि यी लाइन छापिन्छन्।', 'Signatures on bills are off in the organization setup; once on, these lines print.'))
+        : t('छापिने बिलमा हस्ताक्षर देखाउने वा नदेखाउने, सर्त र तलको टिप्पणी संस्थाको सेटिङबाट मिलाउनुहोस्।', 'Whether printed bills show a signature, their terms and footer note are set in the organization setup.');
+    paintSigns();
     if ($('signLink')) $('signLink').textContent = t('संस्थाको सेटिङ खोल्नुहोस् →', 'Open organization setup →');
     if (pending.length && DATA.can.approve) $('corrFold').open = true;
 }
