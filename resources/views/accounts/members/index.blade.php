@@ -12,6 +12,10 @@
 <link href="{{ asset('admin/css/pos.css') }}?v=4" rel="stylesheet" />
 <link href="{{ asset('admin/css/bills.css') }}?v=3" rel="stylesheet" />
 <link href="{{ asset('admin/css/members.css') }}?v=1" rel="stylesheet" />
+<style>
+.ncmem .rdate{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.ncmem .rdate .dp-mode{min-width:46px;border:1px solid #e3cfd7;background:#fff;border-radius:8px;color:#641920}
+</style>
 
 <div class="ncpos ncbill ncmem" id="ncmem">
     <section class="pos-intro">
@@ -86,10 +90,11 @@
                     <div class="fields" id="extraFields"></div>
                 </section>
                 <div class="form-errors" id="formErrors" role="alert">@if ($errors->any())@foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach @endif</div>
-                <div class="cart-actions" style="grid-template-columns:repeat(3,1fr);padding:14px 0 0">
+                <div class="cart-actions" style="grid-template-columns:repeat(4,1fr);padding:14px 0 0">
                     <button type="submit" class="primary" id="save"></button>
                     <button type="submit" id="saveNew"></button>
                     @include('accounts.partials.draft-button', ['module' => 'members'])
+                    <button type="button" id="formPrint"></button>
                 </div>
             </section>
         </form>
@@ -198,6 +203,20 @@ const both = (bs, ad) => bs ? bs + (ad ? ' (' + ad + ')' : '') : (ad || '');
 function note(message) { $('notice').textContent = message; $('notice').hidden = false; setTimeout(() => $('notice').hidden = true, 6500); }
 document.querySelectorAll('[data-bs-for]').forEach(n => { const el = $(n.dataset.bsFor), paint = () => { const b = bsOf(el.value); n.textContent = b ? t('वि.सं. ', 'BS ') + b : ''; }; el.addEventListener('input', paint); el.addEventListener('change', paint); n.paint = paint; });
 const paintBs = () => document.querySelectorAll('[data-bs-for]').forEach(n => n.paint && n.paint());
+/* AD / BS beside each date, as in the reference: the AD input keeps its name and is what is sent; in BS the date is typed or picked in BS. */
+function adOf(bs) { try { const v = NepaliFunctions.ConvertToNumber(String(bs)).trim(), m = v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/); if (!m) return ''; const b = m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2), ad = NepaliFunctions.BS2AD(b, 'YYYY-MM-DD', 'YYYY-MM-DD'); return ad && NepaliFunctions.AD2BS(ad, 'YYYY-MM-DD', 'YYYY-MM-DD') === b ? ad : ''; } catch (e) { return ''; } }
+document.querySelectorAll('[data-bs-for]').forEach(n => {
+    const ad = $(n.dataset.bsFor), box = document.createElement('div'), bs = document.createElement('input'), mode = document.createElement('button'), required = ad.required;
+    box.className = 'rdate'; bs.type = 'text'; bs.hidden = true; bs.autocomplete = 'off'; bs.placeholder = '२०८३-०८-१७'; bs.setAttribute('aria-label', 'BS');
+    mode.type = 'button'; mode.className = 'dp-mode'; mode.textContent = 'AD';
+    ad.before(box); box.append(ad, bs, mode);
+    const fromBs = () => { if (bs.readOnly) return; const v = adOf(bs.value); if (v || !bs.value.trim()) { ad.value = v; ad.dispatchEvent(new Event('change')); } };
+    bs.onchange = bs.onblur = fromBs;
+    if (window.jQuery && jQuery.fn.NepaliDatePicker) { try { jQuery(bs).NepaliDatePicker({dateFormat: 'YYYY-MM-DD', language: 'nepali', onSelect: () => setTimeout(fromBs)}); } catch (e) {} }
+    mode.onclick = () => { const toBs = mode.textContent === 'AD' && !!window.NepaliFunctions; bs.value = bsOf(ad.value); ad.hidden = toBs; bs.hidden = !toBs; ad.required = required && !toBs; mode.textContent = toBs ? 'BS' : 'AD'; };
+    // The page sets the AD value (a record opened, a new form): the BS box follows.
+    const paint = n.paint; n.paint = () => { paint(); bs.readOnly = ad.readOnly; if (document.activeElement !== bs) bs.value = bsOf(ad.value); };
+});
 
 /* ---------- The ID card (ported from the reference's cardHTML) ---------- */
 let settings = JSON.parse(JSON.stringify(DATA.card));
@@ -298,7 +317,7 @@ function paintForm() {
     for (const [id, ne, en] of [['mGallery', 'ग्यालरीबाट फोटो', 'Choose photo'], ['mCamera', 'क्यामेराबाट खिच्नुहोस्', 'Take photo'], ['mCropAgain', 'फोटो मिलाउनुहोस्', 'Adjust photo'], ['mRemovePhoto', 'फोटो हटाउनुहोस्', 'Remove photo']]) { $(id).title = t(ne, en); $(id).setAttribute('aria-label', t(ne, en)); }
     $('formTitle').textContent = editing ? t('सदस्य विवरण सच्याउने', 'Edit member details') : t('नयाँ सदस्य दर्ता', 'New member registration');
     $('formSub').textContent = t('सदस्यता नम्बर संस्थाले दिएको अनुसार भर्नुहोस्। दर्ता र परिचयपत्रले लेजरमा आर्थिक प्रविष्टि गर्दैन।', 'Enter the membership number the office gives. Registration and ID cards post nothing to the books.');
-    $('save').textContent = t('सुरक्षित गर्नुहोस्', 'Save'); $('saveNew').textContent = t('सुरक्षित गरी अर्को', 'Save & new'); $('saveNew').hidden = !!editing;
+    $('save').textContent = t('सुरक्षित गर्नुहोस्', 'Save'); $('formPrint').textContent = t('प्रिन्ट', 'Print'); $('saveNew').textContent = t('सुरक्षित गरी अर्को', 'Save & new'); $('saveNew').hidden = !!editing;
     $('editTitle').textContent = editing ? t('सच्याउँदै: ', 'Editing: ') + editing.membershipNo + ' · ' + editing.name : '';
     $('cancelEdit').textContent = t('रद्द गर्नुहोस्', 'Cancel');
     $('cropTitle').textContent = t('फोटो मिलाउनुहोस्', 'Adjust photo'); $('cropSave').textContent = t('ठीक छ', 'Apply'); $('cropCancel').textContent = t('रद्द', 'Cancel');
@@ -381,6 +400,15 @@ $('results').addEventListener('change', e => { const s = e.target.closest('[data
 $('selectAll').onclick = () => { const ids = filtered().map(r => r.id), all = ids.every(id => selected.has(id)); ids.forEach(id => all ? selected.delete(id) : selected.add(id)); paintRecords(); };
 $('printSelected').onclick = () => { const rows = DATA.records.filter(r => selected.has(r.id)); if (!rows.length) { note(t('पहिले सदस्य छान्नुहोस्।', 'Select members first.')); return; } showCards(rows); };
 $('closeView').onclick = () => $('viewDialog').close();
+$('formPrint').onclick = () => {
+    // The form as filled so far, on paper (the reference's प्रिन्ट beside सुरक्षित गर्नुहोस्).
+    const rows = [...$('memForm').querySelectorAll('label[for]')].map(l => { const el = $(l.htmlFor); const v = !el || el.type === 'file' ? '' : el.tagName === 'SELECT' ? (el.value ? el.selectedOptions[0].textContent : '') : el.type === 'date' ? both(bsOf(el.value), el.value) : el.value; return [l.textContent, v]; }).filter(([, v]) => v);
+    const photo = $('photoThumb').hidden ? null : $('photoThumb');
+    const w = window.open('', '_blank'); if (!w) return;
+    w.document.write('<!doctype html><meta charset="utf-8"><title>' + esc(t('सदस्य विवरण', 'Member details')) + '</title><style>body{font-family:"Noto Sans Devanagari",Arial,sans-serif;padding:30px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:8px;text-align:left}img{max-width:120px;margin-bottom:12px}</style><h2>' + esc(t('सदस्य विवरण', 'Member details')) + '</h2>'
+        + (photo && photo.src ? '<img src="' + esc(photo.src) + '">' : '') + '<table>' + rows.map(([k, v]) => '<tr><th>' + esc(k) + '</th><td>' + esc(v) + '</td></tr>').join('') + '</table>');
+    w.document.close(); setTimeout(() => w.print(), 300);
+};
 $('printView').onclick = () => { const w = window.open('', '_blank'); if (!w) return; w.document.write('<!doctype html><meta charset="utf-8"><title>Members</title><style>body{font-family:"Noto Sans Devanagari",Arial,sans-serif;padding:30px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:6px;text-align:left}.actions,button{display:none}img{max-width:120px}</style>' + $('viewContent').innerHTML); w.document.close(); setTimeout(() => w.print(), 300); };
 $('recordsToggle').onclick = () => { $('records').hidden = !$('records').hidden; $('recordsToggle').querySelector('.nc-fold-arrow').textContent = $('records').hidden ? '👇' : '👆'; };
 $('filtersToggle').onclick = () => { $('filters').hidden = !$('filters').hidden; };
