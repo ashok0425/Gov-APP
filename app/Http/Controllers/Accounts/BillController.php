@@ -923,7 +923,8 @@ class BillController extends InvoiceController
             'description' => 'nullable|string|max:255',
             'amount' => 'required|numeric|min:0.01',
             'tax_mode' => 'required|in:none,withheld,self,collected',
-            'tax_rate' => 'nullable|required_unless:tax_mode,none|numeric|min:0|max:100',
+            'tax_rate' => 'nullable|required_unless:tax_mode,none,withheld|numeric|min:0|max:100',
+            'withheld_amount' => 'nullable|numeric|min:0.01',
             'withholding_type' => 'nullable|in:advance,final',
             'withholding_reference' => 'nullable|string|max:100',
             'receipt_state' => 'required|in:received,partial,due',
@@ -943,12 +944,20 @@ class BillController extends InvoiceController
 
         $net = round((float) $data['amount'], 2);
         $mode = $data['tax_mode'];
-        $rate = $mode === 'none' ? 0.0 : (float) $data['tax_rate'];
+        $rate = $mode === 'none' ? 0.0 : (float) ($data['tax_rate'] ?? 0);
         $calculated = round($net * $rate / 100, 2);
         $tax = $mode === 'collected' ? $calculated : 0.0;
         $gross = round($net + $tax, 2);
         $state = $data['receipt_state'];
-        $withheld = $mode === 'withheld' && $state !== 'due' ? $calculated : 0.0;
+        // काटिएको कर (रु.): the amount on the certificate when typed, else rate × amount.
+        $typed = $mode === 'withheld' && isset($data['withheld_amount']) ? round((float) $data['withheld_amount'], 2) : null;
+        if ($mode === 'withheld' && $typed === null && $rate <= 0) {
+            throw ValidationException::withMessages(['tax_rate' => __('Enter the tax rate.')]);
+        }
+        if ($typed !== null && $typed >= $gross) {
+            throw ValidationException::withMessages(['withheld_amount' => __('The tax withheld must be less than the total.')]);
+        }
+        $withheld = $mode === 'withheld' && $state !== 'due' ? ($typed ?? $calculated) : 0.0;
         $payable = round($gross - $withheld, 2);
         $received = match ($state) {
             'due' => 0.0,

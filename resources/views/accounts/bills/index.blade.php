@@ -176,6 +176,12 @@
                         <input id="sRate" name="tax_rate" type="number" min="0" max="100" step="0.001" inputmode="decimal" value="0" style="margin-top:8px">
                         <p class="field-hint" id="sRateHint"></p>
                     </div>
+                    {{-- काटिएको कर (रु.), as in the reference: the amount on the deduction certificate; empty = rate × amount. --}}
+                    <div id="sWithheldWrap" hidden>
+                        <label for="sWithheld" id="sWithheldLabel"></label>
+                        <input id="sWithheld" name="withheld_amount" type="number" min="0" step="0.01" inputmode="decimal">
+                        <p class="field-hint" id="sWithheldHint"></p>
+                    </div>
                 </div>
                 <p class="field-hint" id="sTaxHint"></p>
                 <details id="sWithholding" class="fold" hidden>
@@ -564,7 +570,7 @@ function simpleSources() {
 function simpleTotals() {
     const net = round(Number($('sAmount').value || 0)), mode = $('sTaxMode').value, rate = mode === 'none' ? 0 : Number($('sRate').value || 0),
         calc = round(net * rate / 100), tax = mode === 'collected' ? calc : 0, gross = round(net + tax), state = $('sState').value,
-        withheld = mode === 'withheld' && state !== 'due' ? calc : 0, payable = round(gross - withheld),
+        typed = $('sWithheld').value.trim(), withheld = mode === 'withheld' && state !== 'due' ? (typed !== '' ? round(Number(typed)) : calc) : 0, payable = round(gross - withheld),
         paid = state === 'due' || !state ? 0 : state === 'received' ? payable : round(Number($('paidNow').value || 0));
     return {net, rate, calc, tax, gross, withheld, payable, paid, selfTax: mode === 'self' ? calc : 0, total: gross, subtotal: net, discount: 0, taxAmount: tax, balance: round(payable - paid)};
 }
@@ -574,6 +580,7 @@ function paintSimple(v) {
     // Picked from the office's tax list; typed only when there is none.
     $('sTaxPick').hidden = !DATA.taxes.length; $('sRate').hidden = !!DATA.taxes.length && $('sTaxPick').value !== 'other';
     $('sWithholding').hidden = mode !== 'withheld';
+    $('sWithheldWrap').hidden = mode !== 'withheld'; $('sWithheld').disabled = mode !== 'withheld'; $('sWithheld').placeholder = money(v.calc);
     $('sTaxHint').textContent = {
         withheld: INCOMING ? t('कर काट्ने व्यक्ति/संस्थाले नै दाखिला गर्छ। यहाँ तपाईंको नाममा काटिएको करको हिसाब राख्ने हो; फेरि तिर्ने होइन।', 'The payer deposits the tax. This records tax withheld in your name; it is not a second payment.')
             : t('तपाईंले काटेको कर कर कार्यालयमा दाखिला गर्नुपर्छ; त्यो रकम तिर्न बाँकी करमा रहन्छ।', 'Tax you deducted must be deposited with the tax office; it stays as tax payable.'),
@@ -624,6 +631,8 @@ function paintSimpleLabels() {
     $('sTaxPick').value = pick;
     $('sRate').placeholder = t('करको दर (%)', 'Tax rate (%)');
     $('sRateHint').textContent = t('करको रकम जम्मा रकमबाट स्वतः गणना हुन्छ।', 'Tax is calculated from the total.');
+    $('sWithheldLabel').textContent = INCOMING ? t('दिने संस्थाले काटेको कर (रु.)', 'Tax withheld by payer (Rs.)') : t('काटिएको कर (रु.)', 'Tax withheld (Rs.)');
+    $('sWithheldHint').textContent = t('प्रमाणपत्रमा लेखिएको रकम; खाली छोडे दरअनुसार गणना हुन्छ। प्राप्त/भुक्तानी नभएसम्म लागू हुँदैन।', 'The amount on the certificate; left empty it is worked out from the rate. Applies once money has changed hands.');
     $('sWithholdingTitle').textContent = t('करको प्रकार तथा प्रमाण', 'Tax classification and evidence');
     $('sWhTypeLabel').textContent = t('करको प्रकार', 'Tax classification');
     const wt = $('sWhType').value || 'advance';
@@ -678,6 +687,7 @@ function fillSimple(bill) {
     $('sTaxMode').value = bill.taxMode || (Number(bill.tax_percent) > 0 ? 'collected' : 'none');
     $('sRate').value = bill.taxMode ? bill.taxRate : bill.tax_percent; pickTaxFor($('sRate').value);
     $('sWhType').value = bill.withholdingType || 'advance'; $('sWhRef').value = bill.withholdingRef || '';
+    $('sWithheld').value = bill.withheld && Math.abs(bill.withheld - round(Number(bill.subtotal) * Number($('sRate').value || 0) / 100)) > 0.004 ? bill.withheld : '';
     $('sState').value = bill.receiptState || (bill.due <= 0 ? 'received' : bill.paid > 0 ? 'partial' : 'due');
     $('autoNumber').value = bill.number;
     paintTotals();
@@ -685,7 +695,7 @@ function fillSimple(bill) {
 function restoreSimple(o) {
     paintSimpleLabels();
     $('sSource').value = o.source || ''; $('sAmount').value = o.amount || ''; $('sTaxMode').value = o.tax_mode || 'none'; $('sRate').value = o.tax_rate || 0; pickTaxFor($('sRate').value);
-    $('sWhType').value = o.withholding_type || 'advance'; $('sWhRef').value = o.withholding_reference || ''; $('sDescription').value = o.description || '';
+    $('sWhType').value = o.withholding_type || 'advance'; $('sWhRef').value = o.withholding_reference || ''; $('sDescription').value = o.description || ''; $('sWithheld').value = o.withheld_amount ?? '';
     $('sState').value = o.receipt_state || ''; $('paidNow').value = o.received || o.paid_now || ''; $('method').value = o.method || ''; $('payRef').value = o.payment_reference || '';
     paintTotals();
 }
@@ -695,7 +705,8 @@ function simpleProblems() {
     if (!$('partyId').value) out.push([INCOMING ? t('भुक्तानी दिने व्यक्ति/संस्था छान्नुहोस्।', 'Choose who paid.') : t('भुक्तानी पाउने व्यक्ति/संस्था छान्नुहोस्।', 'Choose who was paid.'), 'partySearch']);
     if (!datepairs.date.get()) out.push([t('मिति राख्नुहोस्।', 'Enter the date.'), 'dateAd']);
     if (!(v.net > 0)) out.push([t('जम्मा रकम लेख्नुहोस्।', 'Enter the amount.'), 'sAmount']);
-    if ($('sTaxMode').value !== 'none' && !(Number($('sRate').value) > 0)) out.push([t('कर छान्नुहोस्।', 'Choose the tax.'), DATA.taxes.length ? 'sTaxPick' : 'sRate']);
+    if ($('sTaxMode').value === 'withheld' && $('sWithheld').value.trim() !== '' && !(Number($('sWithheld').value) > 0 && Number($('sWithheld').value) < v.gross)) out.push([t('काटिएको कर शून्यभन्दा बढी र जम्मा रकमभन्दा कम हुनुपर्छ।', 'The tax withheld is more than nothing and less than the total.'), 'sWithheld']);
+    if ($('sTaxMode').value !== 'none' && !($('sTaxMode').value === 'withheld' && Number($('sWithheld').value) > 0) && !(Number($('sRate').value) > 0)) out.push([t('कर छान्नुहोस्।', 'Choose the tax.'), DATA.taxes.length ? 'sTaxPick' : 'sRate']);
     if (!editing && !$('sState').value) out.push([INCOMING ? t('प्राप्तिको अवस्था छान्नुहोस्।', 'Select the receipt status.') : t('भुक्तानीको अवस्था छान्नुहोस्।', 'Select the payment status.'), 'sState']);
     if (!editing && $('sState').value === 'partial' && !(v.paid > 0 && v.paid < v.payable)) out.push([t('आंशिक रकम शून्यभन्दा बढी र जम्मा रकमभन्दा कम हुनुपर्छ।', 'A part payment is more than nothing and less than the total.'), 'paidNow']);
     if (!editing && v.paid > 0 && !$('method').value) out.push([INCOMING ? t('प्राप्ति माध्यम छान्नुहोस्।', 'Pick how it was received.') : t('भुक्तानी माध्यम छान्नुहोस्।', 'Pick how it was paid.'), 'method']);
@@ -1847,7 +1858,7 @@ if ($('draftList')) $('draftList').onclick = e => {
 
 /* Income / Expenses: the simple form's own fields. */
 if (FREE) {
-    for (const id of ['sAmount', 'sRate']) $(id).addEventListener('input', paintTotals);
+    for (const id of ['sAmount', 'sRate', 'sWithheld']) $(id).addEventListener('input', paintTotals);
     for (const id of ['sTaxMode', 'sState', 'sWhType']) $(id).addEventListener('change', paintTotals);
     $('sTaxPick').addEventListener('change', () => { const x = DATA.taxes.find(tx => String(tx.id) === $('sTaxPick').value); if (x) $('sRate').value = x.rate; else if (!$('sTaxPick').value) $('sRate').value = 0; paintTotals(); });
 }

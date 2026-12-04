@@ -261,6 +261,13 @@ class BillsPageTest extends TestCase
             'amount' => 12000, 'reason' => 'Rent was 12,000']))->assertSessionHasNoErrors();
         $a->refresh();
         $this->assertSame([12000.0, 1200.0, 10200.0], [$a->total, (float) $a->payments()->where('method', 'tds')->sum('amount'), $a->paid]);
+
+        // काटिएको कर (रु.) typed from the certificate, with no rate: 750 withheld, 9,250 received.
+        $this->post(route('accounts.bills.store', 'income'), $base + ['tax_mode' => 'withheld', 'withheld_amount' => 750, 'receipt_state' => 'received', 'method' => 'cash'])->assertSessionHasNoErrors();
+        $typed = Invoice::latest('id')->first();
+        $this->assertSame([9250.0, 750.0], [(float) $typed->payments()->where('method', 'cash')->sum('amount'), (float) $typed->payments()->where('method', 'tds')->sum('amount')]);
+        $this->post(route('accounts.bills.store', 'income'), $base + ['tax_mode' => 'withheld', 'receipt_state' => 'received', 'method' => 'cash'])->assertSessionHasErrors('tax_rate');
+        $this->post(route('accounts.bills.store', 'income'), $base + ['tax_mode' => 'withheld', 'withheld_amount' => 10000, 'receipt_state' => 'received', 'method' => 'cash'])->assertSessionHasErrors('withheld_amount');
     }
 
     public function test_income_keeps_drafts_links_a_budget_programme_and_shows_the_references_figures(): void
