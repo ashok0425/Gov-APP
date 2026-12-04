@@ -10,6 +10,8 @@
 @php
     $logo = $settings->logo ? getImage($settings->logo) : null;
     $letter = $record->module === 'writing';
+    // An agreement written here prints as the agreement itself, on the letterhead when ticked.
+    $agreement = $record->isComposed();
     $ne = str_starts_with(app()->getLocale(), 'ne');
     $label = fn ($pair) => $ne ? $pair[0] : $pair[1];
     $status = $config['statuses'][$record->status] ?? null;
@@ -46,6 +48,11 @@
         .doc .doc-subject{text-align:center;font-weight:700;margin:16px 0}
         .doc .doc-body{text-align:justify}
         .doc .doc-signer{text-align:right;margin:24px 0 16px auto}
+        .doc .doc-agreement-title{text-align:center;color:#111;font-size:22px;margin:10px 0 14px}
+        .doc .doc-parties,.doc .doc-signatures{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:14px 0}
+        .doc .doc-parties p{margin:0}
+        .doc .doc-clauses{padding-left:22px}
+        .doc .doc-sign-space{height:56px;border-bottom:1px solid #444;margin-bottom:6px}
         .doc .doc-footer{border-top:1px solid #aaa;margin-top:22px;padding-top:5px;font-size:11px;text-align:center}
         table{width:100%;border-collapse:collapse;font-size:14px}
         th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #e5d8dd;vertical-align:top}
@@ -58,8 +65,10 @@
 </head>
 <body>
 <div class="actions"><button class="ghost" onclick="history.back()">{{ $ne ? 'फर्कनुहोस्' : 'Back' }}</button><button onclick="window.print()">{{ $ne ? 'प्रिन्ट' : 'Print' }}</button></div>
-<div class="sheet{{ $letter ? ' doc' : '' }}">
-    @if ($letter)
+<div class="sheet{{ $letter || $agreement ? ' doc' : '' }}">
+    @if ($agreement)
+        @include('accounts.office-records.agreement-paper', ['record' => $record, 'letterhead' => $letterhead, 'ne' => $ne])
+    @elseif ($letter)
         @php
             $present = fn ($v) => trim((string) $v) !== '';
             $nums = array_values(array_filter([$doc['letter_number'], $doc['reference']], $present));

@@ -82,11 +82,13 @@ class OfficeRecordController extends Controller implements ReplaysApprovals
     {
         $this->allow('create');
         $data = $this->validated($request, $module);
-        if (! empty(OfficeRecord::MODULES[$module]['files_required']) && ! $request->hasFile('files')) {
+        // An agreement written here is the document itself; only an uploaded one needs its copy.
+        $composed = $module === 'agreements' && $request->input('document_mode') === 'compose';
+        if (! empty(OfficeRecord::MODULES[$module]['files_required']) && ! $composed && ! $request->hasFile('files')) {
             return back()->withInput()->withErrors(['files' => __('भइसकेको सम्झौताको प्रति अपलोड गर्नुहोस्। / Upload the existing agreement.')]);
         }
 
-        $record = DB::transaction(function () use ($module, $data, $request) {
+        $record = DB::transaction(function () use ($module, $data, $request, $composed) {
             $config = OfficeRecord::MODULES[$module];
             $record = new OfficeRecord($data + ['module' => $module, 'created_by' => Auth::id()]);
             $record->status = array_key_first($config['statuses']);
@@ -94,7 +96,7 @@ class OfficeRecordController extends Controller implements ReplaysApprovals
                 [$record->sequence, $record->number] = OfficeRecord::nextNumber($module, $record->kind, $record->date ?? today());
             }
             $record->data = $this->files($request, $data['data'] ?? [], [], isset($config['actions']) ? 10 : 4);
-            if ($module === 'writing') {
+            if ($module === 'writing' || $composed) {
                 // The letterhead as it was when the document was written (the reference's headerSnapshot).
                 $record->data = $record->data + ['header' => self::letterhead(false)];
             }
@@ -212,7 +214,7 @@ class OfficeRecordController extends Controller implements ReplaysApprovals
             'record' => $record,
             'config' => OfficeRecord::MODULES[$record->module],
             'settings' => InvoiceSetting::current(),
-            'letterhead' => $record->module === 'writing' ? array_merge(self::letterhead(), $record->data['header'] ?? []) : null,
+            'letterhead' => $record->module === 'writing' || $record->isComposed() ? array_merge(self::letterhead(), $record->data['header'] ?? []) : null,
             'doc' => $record->module === 'writing' ? self::document($record) : null,
         ]);
     }
@@ -343,6 +345,21 @@ class OfficeRecordController extends Controller implements ReplaysApprovals
             $rules['ref_note'] = 'nullable|string|max:2000';
         }
 
+        // सम्झौता तयार गर्ने: the parties, terms and witnesses; the period and purpose are then required.
+        $composed = $module === 'agreements' && $request->input('document_mode') === 'compose';
+        if ($module === 'agreements') {
+            $rules['document_mode'] = ['nullable', Rule::in(['compose', 'upload'])];
+        }
+        if ($composed) {
+            foreach (OfficeRecord::AGREEMENT_COMPOSE as $key => [, , $area, $required]) {
+                $rules[$key] = [$required ? 'required' : 'nullable', 'string', $area ? 'max:20000' : 'max:255'];
+            }
+            foreach (['start_date', 'end_date', 'body'] as $key) {
+                $rules[$key][0] = 'required';
+            }
+            $rules['show_letterhead'] = 'nullable|boolean';
+        }
+
         $valid = $request->validate($rules);
 
         // Columns the table has; anything else a register asks for is kept with the record's data.
@@ -353,6 +370,20 @@ class OfficeRecordController extends Controller implements ReplaysApprovals
             // Links left empty are taken off.
             foreach (['minute_id', 'agreement_id', 'ref_note'] as $link) {
                 $data['data'][$link] = $valid[$link] ?? null;
+            }
+        }
+        if ($module === 'agreements') {
+            $data['data']['document_mode'] = $composed ? 'compose' : 'upload';
+            if ($composed) {
+                $data['data']['show_letterhead'] = $request->boolean('show_letterhead');
+                // The parties are the agreement's "person / organization", for the records and the search.
+                $data['party'] = $valid['first_party_name'];
+                $data['second_party'] = $valid['second_party_name'];
+            } else {
+                // An agreement uploaded after being written keeps nothing of the written one.
+                foreach ([...array_keys(OfficeRecord::AGREEMENT_COMPOSE), 'show_letterhead'] as $key) {
+                    $data['data'][$key] = null;
+                }
             }
         }
         // A work plan dates itself by when the work starts.

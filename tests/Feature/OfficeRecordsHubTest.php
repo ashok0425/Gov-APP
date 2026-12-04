@@ -114,6 +114,50 @@ class OfficeRecordsHubTest extends TestCase
         $this->get(route('accounts.agreements.index'))->assertSee('Hall rent');
     }
 
+    public function test_an_agreement_is_prepared_on_the_page_and_prints_as_the_agreement(): void
+    {
+        $this->get(route('accounts.agreements.index'))->assertOk()->assertSee('id="modeNav"', false)->assertSee('id="liveFold"', false)
+            ->assertSee('प्रथम पक्षको नाम')->assertSee('सुपर एडमिन — लेटरहेड सेटिङ');
+
+        $base = ['document_mode' => 'compose', 'title' => 'Road repair agreement', 'date' => today()->toDateString(), 'reference' => 'AG-7', 'amount' => 50000];
+        // Written here: no copy needed, but the parties, period, purpose and terms are.
+        $this->post(route('accounts.office-records.store', 'agreements'), $base)
+            ->assertSessionHasErrors(['first_party_name', 'second_party_name', 'terms', 'start_date', 'end_date', 'body'])->assertSessionDoesntHaveErrors('files');
+        $this->post(route('accounts.office-records.store', 'agreements'), $base + [
+            'show_letterhead' => 1, 'first_party_name' => 'Ward Office', 'second_party_name' => 'Sharma Builders', 'second_party_representative' => 'Ram Sharma',
+            'start_date' => today()->toDateString(), 'end_date' => today()->addMonth()->toDateString(), 'body' => 'Repair of the ward road.',
+            'terms' => "Work done in 30 days
+Quality checked by the engineer", 'payment_terms' => 'On completion', 'witness_one' => 'Sita',
+        ])->assertSessionHasNoErrors();
+        $record = OfficeRecord::ofModule('agreements')->firstOrFail();
+        $this->assertTrue($record->isComposed());
+        $this->assertSame(['Ward Office', 'Sharma Builders'], [$record->party, $record->second_party]);
+
+        $html = $this->get(route('accounts.office-records.print', $record))->assertOk()->getContent();
+        foreach (['Road repair agreement', 'Sharma Builders', 'Ram Sharma', 'Quality checked by the engineer', 'On completion', 'Sita', 'AG-7'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        $this->get(route('accounts.agreements.index'))->assertSee('Road repair agreement');
+    }
+
+    public function test_the_super_admin_sets_the_letterhead_on_the_page(): void
+    {
+        $this->post(route('accounts.letterhead.update'), ['organization' => 'Ward No. 5 Office', 'address' => 'Lalitpur', 'phone' => '01-5555555', 'email' => 'ward5@example.com', 'footer' => 'Serving since 2050',
+            'header_image' => UploadedFile::fake()->image('head.png', 600, 120)])->assertSessionHasNoErrors();
+        InvoiceSetting::forget();
+        $settings = InvoiceSetting::current();
+        $this->assertSame(['Ward No. 5 Office', 'Lalitpur', 'ward5@example.com'], [$settings->business_name, $settings->address, $settings->email]);
+        $office = $this->office->fresh();
+        $this->assertSame('Serving since 2050', $office->letterhead_footer);
+        Storage::disk('public')->assertExists($office->letterhead_image);
+
+        // Others neither see nor use it.
+        $staff = User::create(['name' => 'Staff', 'email' => 'staff@example.com', 'phone' => '9800000001', 'password' => bcrypt('secret'), 'role' => 2, 'status' => 1]);
+        $this->actingAs($staff)->post(route('accounts.letterhead.update'), ['organization' => 'X']);
+        InvoiceSetting::forget();
+        $this->assertSame('Ward No. 5 Office', InvoiceSetting::withoutGlobalScopes()->where('office_id', $this->office->id)->value('business_name'));
+    }
+
     public function test_drafts_are_kept_by_and_for_their_writer(): void
     {
         $this->post(route('accounts.office-drafts.store'), ['draft_module' => 'letters', 'date' => today()->toDateString()])->assertSessionHasErrors('draft');

@@ -29,6 +29,33 @@ class OfficeRecord extends Model
      *   number: label [ne, en] of the number it gives each record, or null,
      * ]
      */
+    /**
+     * सम्झौता तयार गर्ने, as in the reference: an agreement written here (not
+     * uploaded) — both parties, the terms, payment terms and witnesses, kept
+     * with the record's data and printed as the agreement itself.
+     * [ne, en, textarea?, required?]
+     */
+    public const AGREEMENT_COMPOSE = [
+        'first_party_name' => ['प्रथम पक्षको नाम', 'First party name', false, true],
+        'first_party_address' => ['प्रथम पक्षको ठेगाना', 'First party address', true, false],
+        'first_party_representative' => ['प्रथम पक्षको प्रतिनिधि', 'First party representative', false, false],
+        'first_party_position' => ['प्रथम पक्षको प्रतिनिधिको पद', 'First party representative position', false, false],
+        'second_party_name' => ['द्वितीय पक्षको नाम', 'Second party name', false, true],
+        'second_party_address' => ['द्वितीय पक्षको ठेगाना', 'Second party address', true, false],
+        'second_party_representative' => ['द्वितीय पक्षको प्रतिनिधि', 'Second party representative', false, false],
+        'second_party_position' => ['द्वितीय पक्षको प्रतिनिधिको पद', 'Second party representative position', false, false],
+        'terms' => ['सर्तहरू — प्रत्येक सर्त नयाँ लाइनमा', 'Terms — one term per line', true, true],
+        'payment_terms' => ['भुक्तानीका सर्त — भएमा', 'Payment terms — optional', true, false],
+        'witness_one' => ['प्रथम पक्षको साक्षी / रोहबर — आवश्यक भएमा', 'First party witness — optional', false, false],
+        'witness_two' => ['द्वितीय पक्षको साक्षी / रोहबर — आवश्यक भएमा', 'Second party witness — optional', false, false],
+    ];
+
+    /** Whether an agreement was written here (सम्झौता तयार गर्ने) rather than uploaded. */
+    public function isComposed(): bool
+    {
+        return $this->module === 'agreements' && ($this->data['document_mode'] ?? 'upload') === 'compose';
+    }
+
     public const MODULES = [
         'letters' => [
             'ne' => 'पत्र दर्ता / चलानी', 'en' => 'Letters register',

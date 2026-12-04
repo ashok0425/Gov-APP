@@ -98,6 +98,8 @@ class OfficeRecordsHub
                 'delete' => $user->can("{$tab}:delete"),
             ],
             'saved' => session('saved'),
+            // A written agreement's live preview puts it on the office's letterhead.
+            'letterhead' => $tab === 'agreements' ? \App\Http\Controllers\Accounts\OfficeRecordController::letterhead() : null,
         ]);
     }
 
@@ -151,6 +153,14 @@ class OfficeRecordsHub
                 default => $r->{$f},
             }])->all();
             $fill += ['minute_id' => $r->data['minute_id'] ?? null, 'agreement_id' => $r->data['agreement_id'] ?? null, 'ref_note' => $r->data['ref_note'] ?? null];
+            if ($module === 'agreements') {
+                // Written here (सम्झौता तयार गर्ने) or uploaded; a written one brings back its parties and terms.
+                $fill['document_mode'] = $r->isComposed() ? 'compose' : 'upload';
+                $fill['show_letterhead'] = (bool) ($r->data['show_letterhead'] ?? false);
+                foreach (array_keys(OfficeRecord::AGREEMENT_COMPOSE) as $key) {
+                    $fill[$key] = $r->data[$key] ?? '';
+                }
+            }
 
             return [
                 'id' => $r->id, 'number' => $r->number ?: ($r->reference ?: ''), 'title' => $r->title,
@@ -168,7 +178,8 @@ class OfficeRecordsHub
                 ])),
                 'date' => $r->date?->toDateString(), 'bs' => $r->date ? bs_date($r->date) : '',
                 'status' => $r->status, 'actions' => $actions, 'kind' => $r->kind,
-                'search' => implode(' ', array_filter([$r->number, $r->title, $r->party, $r->second_party, $r->reference, $r->responsible, $r->body])),
+                'search' => implode(' ', array_filter([$r->number, $r->title, $r->party, $r->second_party, $r->reference, $r->responsible, $r->body, $r->data['terms'] ?? null])),
+                'composed' => $r->isComposed(),
                 'fill' => $fill,
                 'events' => array_values($r->data['events'] ?? []),
                 'files' => self::files($r->data['files'] ?? []),
@@ -191,8 +202,8 @@ class OfficeRecordsHub
         if ($tab === 'agreements') {
             return [
                 ['जम्मा सम्झौता', 'Total agreements', $records->count(), false],
-                ['तयार गरिएको', 'Prepared', Office::uses('writing') ? OfficeRecord::ofModule('writing')->count() : 0, false],
-                ['अपलोड / अभिलेख', 'Uploaded / on record', $records->filter(fn ($r) => count($r['files']) > 0)->count(), false],
+                ['तयार गरिएको', 'Prepared', $records->where('composed', true)->count(), false],
+                ['अपलोड / अभिलेख', 'Uploaded / on record', $records->where('composed', false)->count(), false],
             ];
         }
 

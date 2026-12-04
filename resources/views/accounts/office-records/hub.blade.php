@@ -57,6 +57,15 @@
 .ncor .form-buttons button.primary{background:#7d0d29;border-color:#7d0d29;color:#fff}
 .ncor .form-buttons button:disabled{opacity:.5}
 .ncor .archive-fold{margin:0 0 12px}
+.ncor .mode-nav{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+.ncor .mode-nav button{min-height:48px;border:1px solid #e3cfd7;border-radius:9px;background:#fff8fb;color:#641920;font-weight:700}
+.ncor .mode-nav button.selected{background:#8d0f2f;border-color:#8d0f2f;color:#fff}
+.ncor .lh-choice{display:flex;gap:8px;align-items:center;margin:0 0 14px;font-weight:700}
+.ncor .lh-choice input{width:18px;min-height:18px}
+.ncor .live-paper{border:1px solid #eadde3;border-radius:8px;background:#fff;padding:22px 26px;margin-top:10px;max-height:520px;overflow:auto;font-size:14px;line-height:1.8}
+.ncor .live-paper .doc-header-image,.agp .doc-header-image{display:block;width:100%;max-height:45mm;object-fit:contain}
+.agp .writer-letterhead{border-bottom:1px solid #555;margin-bottom:16px;padding-bottom:10px}.agp .doc-header{display:flex;align-items:center;gap:14px}.agp .doc-header>div{flex:1;text-align:center}.agp .doc-header img{width:60px;height:60px;object-fit:contain}.agp .doc-header h1{margin:0;color:#741128;font-size:22px}.agp .doc-header p{margin:2px 0;color:#555;font-size:13px}
+.agp .doc-agreement-title{text-align:center;font-size:20px;margin:8px 0 12px}.agp .doc-metadata{display:flex;justify-content:space-between;gap:12px;margin:0 0 10px}.agp .doc-parties,.agp .doc-signatures{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:12px 0}.agp .doc-parties p{margin:0}.agp .doc-body{white-space:pre-wrap;text-align:justify}.agp .doc-subject{text-align:center;font-weight:700;font-size:16px;margin:14px 0 6px}.agp .doc-clauses{padding-left:22px}.agp .doc-sign-space{height:48px;border-bottom:1px solid #444;margin-bottom:6px}.agp .doc-footer{border-top:1px solid #aaa;margin-top:18px;padding-top:4px;font-size:11px;text-align:center}
 .ncor .archive-fold .cnt{background:#ffffff30;color:#fff;margin-left:auto;margin-right:10px}
 .ncor .archive-panel{border:1px solid #eadde3;border-top:3px solid #741128;border-radius:14px;background:#fff;padding:16px 14px}
 .ncor .archive-panel .ahead{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #eadde3;padding-bottom:12px;margin-bottom:14px}
@@ -125,6 +134,11 @@
                     <input type="hidden" name="editing" id="editing" value="">
                     @if ($isMinutes)<input type="hidden" name="full" value="1">@endif
 
+                    @if ($tab === 'agreements')
+                        {{-- सम्झौता तयार गर्ने / भइसकेको सम्झौता अपलोड, as in the reference --}}
+                        <div class="mode-nav" id="modeNav" data-no-dirty><button type="button" data-mode="compose" data-ne="सम्झौता तयार गर्ने" data-en="Prepare agreement"></button><button type="button" data-mode="upload" data-ne="भइसकेको सम्झौता अपलोड" data-en="Upload existing agreement"></button></div>
+                        <input type="hidden" name="document_mode" id="f_document_mode" value="upload">
+                    @endif
                     <div class="act-head" id="actHead" hidden><strong id="actHeadTitle"></strong><p id="actHeadSub"></p></div>
                     <div class="act-bar" data-no-dirty>
                         <select id="action" name="rec_action" aria-label="Action" data-no-search></select>
@@ -186,6 +200,19 @@
                                 </div>
                             @endforeach
                             </div>
+                            @if ($tab === 'agreements')
+                                <div id="composeBox" hidden>
+                                    <div class="lh-choice"><input type="hidden" name="show_letterhead" value="0"><input type="checkbox" id="f_show_letterhead" name="show_letterhead" value="1" checked><label for="f_show_letterhead" data-ne="लेटरहेडसहित प्रिन्ट गर्ने — बन्द गर्दा लेटरहेडबिना" data-en="Print with letterhead — uncheck for plain paper"></label></div>
+                                    <div class="fields2">
+                                    @foreach (\App\Models\OfficeRecord::AGREEMENT_COMPOSE as $key => [$cne, $cen, $area, $creq])
+                                        <div class="rec-field {{ $key === 'terms' || $key === 'payment_terms' ? 'wide' : '' }}"><label for="f_{{ $key }}" data-ne="{{ $cne }}{{ $creq ? ' *' : '' }}" data-en="{{ $cen }}{{ $creq ? ' *' : '' }}"></label>
+                                            @if ($area)<textarea id="f_{{ $key }}" name="{{ $key }}" rows="{{ $key === 'terms' ? 5 : 2 }}" data-compose @required($creq)></textarea>@else<input id="f_{{ $key }}" name="{{ $key }}" maxlength="255" data-compose @required($creq)>@endif
+                                        </div>
+                                    @endforeach
+                                    </div>
+                                </div>
+                                <details class="link-fold" id="liveFold" hidden><summary data-ne="प्रत्यक्ष प्रिभ्यु" data-en="Live preview"></summary><div id="liveView" class="live-paper agp"></div></details>
+                            @endif
                             <div class="rec-field" id="reasonMainBox" hidden><label for="f_reason_main" data-ne="सच्याउनुपरेको कारण{{ ($config['actions']['update'][3] ?? false) ? ' *' : '' }}" data-en="Reason for the change{{ ($config['actions']['update'][3] ?? false) ? ' *' : '' }}"></label>
                                 <textarea id="f_reason_main" name="reason" rows="2" @required($config['actions']['update'][3] ?? false) data-ph-ne="किन सच्याउन वा कारबाही गर्नुपरेको हो, स्पष्ट कारण लेख्नुहोस्।" data-ph-en="State clearly why this is being changed."></textarea></div>
                         @endif
@@ -231,10 +258,13 @@
                         <button type="submit" class="primary" id="save" data-ne="सुरक्षित गर्नुहोस्" data-en="Save"></button>
                         <button type="submit" id="saveDraft" formaction="{{ $urls['draft'] }}" formnovalidate data-ne="मस्यौदामा राख्नुहोस्" data-en="Keep as draft"></button>
                         <button type="button" id="formPrint" data-ne="प्रिन्ट" data-en="Print"></button>
+                        @if ($tab === 'agreements')<button type="button" id="composePreview" hidden data-ne="प्रिभ्यु हेर्नुहोस्" data-en="Preview"></button>@endif
                     </div>
                 </form>
             </div>
         </details>
+
+        @if ($tab === 'agreements')@include('accounts.partials.letterhead-settings')@endif
 
         {{-- मस्यौदा: the user's own unfinished forms (shared partial; NCDrafts below) --}}
         @include('accounts.partials.drafts', ['module' => $tab, 'drafts' => $drafts])
@@ -286,9 +316,11 @@ const DATA = {
     hasErrors: @json($errors->any()),
     lang: @json(str_starts_with(app()->getLocale(), 'ne') ? 'ne' : 'en'),
     localeUrl: @json(url('locale')),
+    letterhead: @json($letterhead ?? null),
 };
 const C = DATA.config, MIN = DATA.tab === 'minutes', $ = id => document.getElementById(id), NCSearch = window.NCSearch;
-let lang = DATA.lang, current = 'new', editing = null, attendees = [], agenda = [];
+let lang = DATA.lang, current = 'new', editing = null, attendees = [], agenda = [], mode = 'upload';
+const AG = DATA.tab === 'agreements';
 const t = (n, e) => lang === 'en' ? e : n,
     esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])),
     today = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date()),
@@ -385,8 +417,9 @@ function setAction(action, record, refill = true) {
     $('save').disabled = !isNew && !editing;
     $('saveDraft').hidden = !(isNew || isUpdate);
     $('keptFiles').innerHTML = editing && isUpdate && !MIN && editing.files.length ? editing.files.map(f => '<label style="display:inline-flex;gap:6px;margin-right:12px;font-weight:400"><input type="checkbox" name="remove_files[]" value="' + esc(f.path) + '" style="width:auto;min-height:0"> ' + t('हटाउने: ', 'Remove: ') + esc(f.name) + '</label>').join('') : '';
-    if ($('files')) $('files').required = isNew && !!C.files_required;
+    if ($('files')) $('files').required = isNew && !!C.files_required && !(AG && mode === 'compose');
     if (isUpdate && editing && refill) fill(editing.fill);
+    if (AG) { $('modeNav').hidden = !isNew; if (!isNew && !isUpdate) { $('composeBox').hidden = true; $('liveFold').hidden = true; $('composePreview').hidden = true; } else setMode(mode); }
     paintActionBar();
 }
 function blank() {
@@ -408,6 +441,11 @@ function fill(r) {
     }
     for (const f of ['minute_id', 'agreement_id', 'ref_note']) if ($('f_' + f)) { $('f_' + f).value = r[f] ?? ''; if (window.jQuery) jQuery($('f_' + f)).trigger('change.select2'); }
     if ($('f_reason_main')) $('f_reason_main').value = r.reason || '';
+    if (AG) {
+        document.querySelectorAll('[data-compose]').forEach(el => el.value = r[el.name] ?? '');
+        $('f_show_letterhead').checked = r.show_letterhead === undefined ? true : !!r.show_letterhead && r.show_letterhead !== '0';
+        setMode(r.document_mode === 'compose' ? 'compose' : 'upload');
+    }
     if ($('linkFold') && (r.minute_id || r.agreement_id || r.ref_note)) $('linkFold').open = true;
 }
 function drawRows() {
@@ -458,6 +496,66 @@ if (form) {
         const url = DATA.saved ? DATA.saved.print : (editing ? editing.print : null);
         if (url) preview(url); else alert(t('पहिले सुरक्षित गर्नुहोस्, अनि प्रिन्ट गर्नुहोस्।', 'Save first, then print.'));
     };
+}
+
+/* ---------- सम्झौता तयार गर्ने: the agreement written here, its live preview ---------- */
+function setMode(m) {
+    if (!AG) return;
+    mode = m; $('f_document_mode').value = m;
+    const compose = m === 'compose', open = current === 'new' || current === 'update';
+    $('modeNav').querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('selected', b.dataset.mode === m));
+    section($('composeBox'), compose && open);
+    // Written here: the parties stand for "person / organization"; the period and purpose are needed.
+    const partyBox = $('f_party') && $('f_party').closest('.rec-field');
+    if (partyBox) section(partyBox, !compose && open);
+    ['start_date', 'end_date'].forEach(f => { const box = document.querySelector('[data-date="' + f + '"]'); if (box) box.querySelector('.dp-ad').required = compose; });
+    if ($('f_body')) $('f_body').required = compose;
+    if ($('files')) $('files').required = current === 'new' && !!C.files_required && !compose;
+    $('liveFold').hidden = $('composePreview').hidden = !(compose && open);
+    paintLive();
+}
+const dayText = v => v ? (lang === 'en' ? v : (bsOf(v) || v)) : '................';
+function agreementHTML(r) {
+    const cfg = DATA.letterhead || {}, present = v => String(v ?? '').trim() !== '';
+    const party = p => '<div><strong>' + t(p === 'first' ? 'प्रथम पक्ष' : 'द्वितीय पक्ष', p === 'first' ? 'First party' : 'Second party') + '</strong><p>' + esc(r[p + '_party_name'] || '................') + '</p>'
+        + (present(r[p + '_party_address']) ? '<p>' + esc(r[p + '_party_address']) + '</p>' : '')
+        + (present(r[p + '_party_representative']) ? '<p>' + esc(r[p + '_party_representative']) + (present(r[p + '_party_position']) ? ' · ' + esc(r[p + '_party_position']) : '') + '</p>' : '') + '</div>';
+    let head = '';
+    if (r.show_letterhead) {
+        head = cfg.headerImage ? '<img class="doc-header-image" src="' + esc(cfg.headerImage) + '" alt="">'
+            : present(cfg.organization) ? '<header class="doc-header">' + (cfg.logo ? '<img src="' + esc(cfg.logo) + '" alt="">' : '') + '<div><h1>' + esc(cfg.organization) + '</h1>' + [cfg.address, [cfg.phone, cfg.email].filter(present).join(' · ')].filter(present).map(v => '<p>' + esc(v) + '</p>').join('') + '</div>' + (cfg.logo ? '<span style="width:60px"></span>' : '') + '</header>'
+            : '<p style="text-align:center;color:#999">' + t('संस्थाको लेटरहेड', 'Institution letterhead') + '</p>';
+        head = '<div class="writer-letterhead">' + head + '</div>';
+    }
+    const terms = String(r.terms || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    return head + '<h1 class="doc-agreement-title">' + esc(r.title || t('सम्झौतापत्र', 'Agreement')) + '</h1>'
+        + '<div class="doc-metadata"><div>' + (present(r.reference) ? t('सम्झौता नं.: ', 'Agreement No.: ') + esc(r.reference) : '') + '</div><div>' + t('मिति: ', 'Date: ') + esc(dayText(r.date)) + '</div></div>'
+        + '<div class="doc-parties">' + party('first') + party('second') + '</div><div class="doc-body">' + esc(r.body || '................') + '</div>'
+        + '<p><strong>' + t('सम्झौताको अवधि: ', 'Agreement period: ') + '</strong>' + esc(dayText(r.start_date)) + ' — ' + esc(dayText(r.end_date)) + '</p>'
+        + '<h2 class="doc-subject">' + t('सर्तहरू', 'Terms') + '</h2><ol class="doc-clauses">' + terms.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol>'
+        + (Number(r.amount) > 0 ? '<p><strong>' + t('सम्झौता रकम: ', 'Agreement amount: ') + '</strong>' + t('रु. ', 'Rs. ') + Number(r.amount).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '</p>' : '')
+        + (present(r.payment_terms) ? '<p><strong>' + t('भुक्तानीका सर्त:', 'Payment terms:') + '</strong><br><span style="white-space:pre-wrap">' + esc(r.payment_terms) + '</span></p>' : '')
+        + '<div class="doc-signatures"><div><div class="doc-sign-space"></div>' + party('first') + '</div><div><div class="doc-sign-space"></div>' + party('second') + '</div></div>'
+        + (present(r.witness_one) || present(r.witness_two) ? '<div class="doc-parties"><div>' + t('साक्षी / रोहबर: ', 'Witness: ') + esc(r.witness_one || '') + '<div class="doc-sign-space"></div></div><div>' + t('साक्षी / रोहबर: ', 'Witness: ') + esc(r.witness_two || '') + '<div class="doc-sign-space"></div></div></div>' : '')
+        + (r.show_letterhead && present(cfg.footer) ? '<footer class="doc-footer">' + esc(cfg.footer) + '</footer>' : '');
+}
+function readCompose() {
+    const r = {show_letterhead: $('f_show_letterhead').checked};
+    ['title', 'reference', 'amount', 'body'].forEach(f => r[f] = $('f_' + f) ? $('f_' + f).value : '');
+    ['date', 'start_date', 'end_date'].forEach(f => r[f] = dates[f] ? dates[f].get() : '');
+    document.querySelectorAll('[data-compose]').forEach(el => r[el.name] = el.value);
+    return r;
+}
+let liveTimer = null;
+function paintLive() { if (AG && !$('liveFold').hidden && $('liveFold').open) $('liveView').innerHTML = agreementHTML(readCompose()); }
+if (AG && form) {
+    $('modeNav').onclick = e => { const b = e.target.closest('[data-mode]'); if (b && b.dataset.mode !== mode) setMode(b.dataset.mode); };
+    form.addEventListener('input', () => { clearTimeout(liveTimer); liveTimer = setTimeout(paintLive, 120); });
+    form.addEventListener('change', () => { clearTimeout(liveTimer); liveTimer = setTimeout(paintLive, 120); });
+    $('liveFold').addEventListener('toggle', paintLive);
+    $('composePreview').onclick = () => preview(null, '<!doctype html><html lang="' + lang + '"><head><meta charset="utf-8"><style>@page{size:A4;margin:15mm}body{margin:0;padding:15mm 16mm;color:#111;font:15px/1.8 "NC Devanagari","Noto Sans Devanagari",Arial,sans-serif}'
+        + [...document.styleSheets].flatMap(s => { try { return [...s.cssRules].map(x => x.cssText).filter(x => x.startsWith('.agp')); } catch (e) { return []; } }).join('')
+        + '</style></head><body class="agp"><p style="color:#a3192b;font-size:12px">' + esc(t('प्रिन्ट गर्न पहिले सुरक्षित गर्नुहोस्।', 'Save before printing.')) + '</p>' + agreementHTML(readCompose()) + '</body></html>');
 }
 
 /* ---------- मस्यौदा: drafts (shared fold, NCDrafts) ---------- */

@@ -74,6 +74,7 @@
             </form>
         @endif
 
+        @include('accounts.partials.letterhead-settings')
         @include('accounts.partials.drafts', ['module' => 'writing'])
         @include('accounts.partials.approval-requests', ['module' => 'writing'])
 

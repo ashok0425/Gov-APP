@@ -86,6 +86,7 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         foreach (array_diff(array_keys(\App\Models\OfficeRecord::MODULES), ['plans']) as $module) {
             Route::get($module, [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'page'])->defaults('module', $module)->name("{$module}.index");
         }
+        Route::post('letterhead', [\App\Http\Controllers\Accounts\LetterheadController::class, 'update'])->name('letterhead.update');
         Route::post('office-records/{module}', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'store'])->name('office-records.store');
         Route::put('office-records/record/{record}', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'update'])->name('office-records.update');
         Route::post('office-records/record/{record}/status', [\App\Http\Controllers\Accounts\OfficeRecordController::class, 'status'])->name('office-records.status');
