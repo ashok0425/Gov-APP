@@ -6,6 +6,13 @@
  * A page never opened online shows /mobile/offline.html.
  *
  * Files. Styles, scripts, fonts and pictures the pages load are kept too.
+ * A versioned file (?v=…) and a font never change under their address, so
+ * a kept copy is used at once (cache first); a new version has a new address.
+ *
+ * Slow server. When the server cannot be reached but the request hangs
+ * instead of failing (a dead connection), a kept page or file is shown
+ * after WAIT ms rather than after the browser gives up; the server's answer,
+ * if it comes, still refreshes what is kept.
  * Data the pages fetch (lists, figures) is kept the same way as pages.
  *
  * Saving. A form sent (or a background save) that cannot reach the server
@@ -25,6 +32,7 @@ var DATA = 'nc-data-v1';
 var KEEP = [SHELL, PAGES, FILES, DATA];
 var OFFLINE_URL = '/mobile/offline.html';
 var MAX_PAGES = 400, MAX_DATA = 400, MAX_FILES = 600;
+var WAIT = 6000;
 
 /* Never kept, never queued: signing in and out, language, office switch, previews. */
 var SKIP = /^\/(login|logout|register|forgot-password|reset-password|two-factor|user\/|locale|offices\/(leave|\d+\/open)|sw\.js)/;
@@ -92,6 +100,33 @@ function isFile(request) {
     return u.origin === self.location.origin && /\.(css|js|woff2?|ttf|eot|svg|png|jpe?g|gif|webp|ico)$/i.test(u.pathname);
 }
 
+/* A file whose address names its version, or a font: the same address always has the same contents. */
+function isVersioned(request) {
+    var u = new URL(request.url);
+    return u.origin === self.location.origin && (/[?&](v|ver|version|id)=/.test(u.search) || request.destination === 'font' || /\.(woff2?|ttf|eot)$/i.test(u.pathname));
+}
+
+/*
+ * The network, but a kept copy (looked up by find()) once ms pass with no
+ * answer. With no kept copy it keeps waiting for the network. After one
+ * request has waited in vain the server counts as down for DOWN_FOR ms:
+ * kept copies are then given at once (the rest of the page's files do not
+ * each wait again), while the network is still asked, and any answer that
+ * comes back counts the server as up again.
+ */
+var downUntil = 0, DOWN_FOR = 30000;
+function networkOr(network, find, ms) {
+    return new Promise(function (resolve, reject) {
+        var done = false;
+        var give = function () {
+            find().then(function (hit) { if (hit && !done) { done = true; resolve(hit); } }).catch(function () {});
+        };
+        var timer = setTimeout(function () { downUntil = Date.now() + DOWN_FOR; give(); }, Date.now() < downUntil ? 0 : ms);
+        network.then(function (res) { downUntil = 0; clearTimeout(timer); if (!done) { done = true; resolve(res); } },
+            function (err) { clearTimeout(timer); if (!done) { done = true; reject(err); } });
+    });
+}
+
 function trim(name, max) {
     return caches.open(name).then(function (cache) {
         return cache.keys().then(function (keys) {
@@ -150,11 +185,21 @@ self.addEventListener('fetch', function (event) {
     }
 
     if (isFile(request)) {
-        event.respondWith(fetch(request).then(function (res) {
-            if (res.ok || res.type === 'opaque') keep(FILES, request.url, res.clone(), MAX_FILES, false);
-            return res;
-        }).catch(function () {
-            return caches.match(request.url, { ignoreVary: true, cacheName: FILES }).then(function (hit) { return hit || Response.error(); });
+        var kept = function () { return caches.match(request.url, { ignoreVary: true, cacheName: FILES }); };
+        var fresh = function () {
+            return fetch(request).then(function (res) {
+                if (res.ok || res.type === 'opaque') keep(FILES, request.url, res.clone(), MAX_FILES, false);
+                return res;
+            });
+        };
+        if (isVersioned(request)) {
+            event.respondWith(kept().then(function (hit) {
+                return hit || fresh().catch(function () { return Response.error(); });
+            }));
+            return;
+        }
+        event.respondWith(networkOr(fresh(), kept, WAIT).catch(function () {
+            return kept().then(function (hit) { return hit || Response.error(); });
         }));
         return;
     }
@@ -171,22 +216,26 @@ self.addEventListener('fetch', function (event) {
 });
 
 function page(request) {
-    return fetch(request).then(function (res) {
+    // The server's answer is kept whenever it comes, even after a kept copy was shown.
+    var network = fetch(request).then(function (res) {
         var type = res.headers.get('Content-Type') || '';
         // A redirect means signed out or sent elsewhere: not a page to keep under this address.
-        if (res.ok && !res.redirected && type.indexOf('text/html') > -1) {
-            keep(PAGES, request.url, res.clone(), MAX_PAGES, true);
-            return res;
-        }
+        if (res.ok && !res.redirected && type.indexOf('text/html') > -1) keep(PAGES, request.url, res.clone(), MAX_PAGES, true);
+        return res;
+    });
+    var kept = function () {
+        return caches.match(request.url, { cacheName: PAGES }).then(function (hit) { return hit ? savedCopy(hit) : null; });
+    };
+    return networkOr(network, kept, WAIT).then(function (res) {
         // The server down or unreachable behind its proxy: the kept copy. A fault in the app itself (500)
         // is shown as it is, so it is seen and fixed, not hidden behind an old copy.
         if (res.status === 502 || res.status === 503 || res.status === 504) {
-            return caches.match(request.url, { cacheName: PAGES }).then(function (hit) { return hit ? savedCopy(hit) : res; });
+            return kept().then(function (hit) { return hit || res; });
         }
         return res;
     }).catch(function () {
-        return caches.match(request.url, { cacheName: PAGES }).then(function (hit) {
-            if (hit) return savedCopy(hit);
+        return kept().then(function (hit) {
+            if (hit) return hit;
             // Same page with other filters, if that one was kept.
             return caches.match(request.url, { cacheName: PAGES, ignoreSearch: true }).then(function (near) {
                 return near ? savedCopy(near) : offlinePage();
