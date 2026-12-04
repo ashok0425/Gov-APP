@@ -132,7 +132,7 @@ class BillController extends InvoiceController
             ->latest('id')->limit(200)->get();
 
         [, $nextNumber] = Invoice::nextNumber($type, $side);
-        $agreements = Office::uses('agreements') ? OfficeRecord::ofModule('agreements')->latest('date')->get(['id', 'title', 'reference', 'date', 'summary']) : null;
+        $agreements = Office::uses('agreements') ? OfficeRecord::ofModule('agreements')->latest('date')->get(['id', 'title', 'reference', 'date', 'body']) : null;
 
         return view('accounts.bills.index', [
             'side' => $side,
@@ -153,7 +153,7 @@ class BillController extends InvoiceController
                     ->map(fn ($m) => ['id' => $m->id, 'number' => $m->number, 'title' => $m->title, 'summary' => $m->summary,
                         'date' => $m->date?->toDateString(), 'bs' => $m->date ? bs_date($m->date) : null])->values()
                 : null,
-            'agreements' => $agreements?->map(fn ($a) => ['id' => $a->id, 'title' => $a->title, 'number' => $a->reference, 'summary' => $a->summary,
+            'agreements' => $agreements?->map(fn ($a) => ['id' => $a->id, 'title' => $a->title, 'number' => $a->reference, 'summary' => $a->body ? \Illuminate\Support\Str::limit(strip_tags($a->body), 300) : null,
                 'date' => $a->date?->toDateString(), 'bs' => $a->date ? bs_date($a->date) : null])->values(),
             'corrections' => $corrections->map(fn ($c) => $this->correctionData($c))->values(),
             'can' => [

@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceSetting;
 use App\Models\LedgerAccount;
 use App\Models\MoneyAccount;
+use App\Models\OfficeRecord;
 use App\Models\Office;
 use App\Models\Party;
 use App\Models\StockProduct;
@@ -439,5 +440,16 @@ class BillsPageTest extends TestCase
         InvoiceSetting::forget();
         $this->post(route('accounts.bills.store', 'income'), $entry)->assertSessionHasNoErrors();
         $this->assertSame('KP-0001', Invoice::latest('id')->first()->number);
+    }
+
+    /** An agreement offered as a bill's reference shows its own text (office_records keeps it in "body"; there is no "summary" column). */
+    public function test_the_bill_pages_offer_agreements_with_their_text(): void
+    {
+        OfficeRecord::create(['office_id' => $this->office->id, 'module' => 'agreements', 'date' => now()->toDateString(),
+            'title' => 'Shop rent', 'reference' => 'AGR-7', 'body' => 'Rent of the ground floor shop for two years.', 'status' => 'registered']);
+
+        foreach (['sales', 'purchases', 'income', 'expenses'] as $side) {
+            $this->get(route('accounts.bills.'.$side))->assertOk()->assertSee('Rent of the ground floor shop for two years.');
+        }
     }
 }
